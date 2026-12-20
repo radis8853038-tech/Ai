@@ -132,11 +132,11 @@
     <main class="main-panel">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="icon-button" id="sidebar-toggle" type="button" aria-label="Открыть боковую панель">
+          <button class="icon-button" id="sidebar-toggle" type="button" aria-label="Открыть боковую панель" aria-controls="sidebar" aria-expanded="false">
             <i data-lucide="menu"></i>
           </button>
           <div class="model-selector" id="model-selector">
-            <button class="model-selector-button" id="model-selector-button" type="button" aria-haspopup="true" aria-expanded="false">
+            <button class="model-selector-button" id="model-selector-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="model-dropdown">
               <svg class="model-selector-logo" id="model-quasar-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                 <path d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z" fill="url(#selector-gradient)"/>
                 <circle cx="12" cy="12" r="2.4" fill="white"/>
@@ -146,16 +146,16 @@
               <span id="model-selector-label">Quasar v1.0</span>
               <i class="model-selector-chevron" data-lucide="chevron-down"></i>
             </button>
-            <div class="model-dropdown" id="model-dropdown" hidden>
-              <button class="model-option active" type="button" data-model-option="v1">
+            <div class="model-dropdown" id="model-dropdown" role="menu" aria-label="Выбор модели" hidden>
+              <button class="model-option active" type="button" role="menuitemradio" aria-checked="true" data-model-option="v1">
                 <span class="model-option-copy"><span class="model-option-title">Quasar v1.0 <span class="model-badge">Флагман</span></span><small>Дружелюбный интеллект для общения, учёбы, текстов, анализа фото и любых задач</small></span>
                 <span class="model-option-check" data-model-check="v1">✓</span>
               </button>
-              <button class="model-option" type="button" data-model-option="coder">
+              <button class="model-option" type="button" role="menuitemradio" aria-checked="false" data-model-option="coder">
                 <span class="model-option-copy"><span class="model-option-title">Quasar Coder <span class="model-badge">Pro Code</span></span><small>Специализированная модель для написания чистого кода, поиска багов, алгоритмов и архитектуры</small></span>
                 <span class="model-option-check" data-model-check="coder" hidden>✓</span>
               </button>
-              <button class="model-option" type="button" data-model-option="v2">
+              <button class="model-option" type="button" role="menuitemradio" aria-checked="false" data-model-option="v2">
                 <span class="model-option-copy"><span class="model-option-title">Quasar v2.0 Ultra <span class="model-badge soon">Скоро</span></span><small>Сверхбольшая модель нового поколения для научных исследований (в разработке)</small></span>
                 <i class="model-option-clock" data-lucide="clock"></i>
               </button>
@@ -163,7 +163,7 @@
           </div>
           <div class="current-chat-copy">
             <h1 id="current-chat-title">Новый диалог</h1>
-            <p><span class="status-dot"></span><span id="brand-status">Quasar · онлайн</span></p>
+            <p><span class="status-dot"></span><span id="brand-status" aria-live="polite">Quasar · онлайн</span></p>
           </div>
         </div>
         <div class="topbar-actions">
@@ -174,7 +174,7 @@
         </div>
       </header>
 
-      <section class="conversation" id="conversation" aria-label="Диалог с ассистентом">
+      <section class="conversation" id="conversation" aria-label="Диалог с ассистентом" aria-busy="false">
         <div class="welcome" id="welcome-screen">
           <div class="welcome-glow" aria-hidden="true"></div>
           <div class="welcome-content">
@@ -260,17 +260,17 @@
               <button class="attach-button" id="attach-button" type="button" aria-label="Прикрепить фото или файл" title="Прикрепить фото или файл">
                 <i data-lucide="paperclip"></i>
               </button>
-              <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите что-нибудь у Quasar..." aria-label="Сообщение для нейросети"></textarea>
+              <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите что-нибудь у Quasar..." aria-label="Сообщение для нейросети" enterkeyhint="send" spellcheck="true"></textarea>
             </div>
             <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,.txt,.md,.py,.js,.html,.css,.json,.csv" hidden>
             <div class="composer-toolbar">
               <div class="mode-switch" role="group" aria-label="Режим интеллекта">
-                <button class="mode-button active" type="button" data-mode="quick" aria-label="Quasar Flash"><span class="mode-emoji">⚡</span><span class="mode-label">Quasar Flash</span></button>
-                <button class="mode-button" type="button" data-mode="think" aria-label="Quasar DeepThink"><span class="mode-emoji">🧠</span><span class="mode-label">Quasar DeepThink</span></button>
+                <button class="mode-button active" type="button" data-mode="quick" aria-label="Quasar Flash" aria-pressed="true"><span class="mode-emoji">⚡</span><span class="mode-label">Quasar Flash</span></button>
+                <button class="mode-button" type="button" data-mode="think" aria-label="Quasar DeepThink" aria-pressed="false"><span class="mode-emoji">🧠</span><span class="mode-label">Quasar DeepThink</span></button>
               </div>
               <div class="composer-actions">
                 <span class="input-hint">Enter — отправить · Shift+Enter — строка</span>
-                <button class="send-button" id="send-button" type="submit">
+                <button class="send-button" id="send-button" type="submit" aria-label="Отправить сообщение">
                   <i data-lucide="send"></i><span>Отправить</span>
                 </button>
               </div>

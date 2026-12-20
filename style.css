@@ -273,7 +273,7 @@ html[data-theme="light"] .sidebar {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  padding: 20px 14px 16px;
+  padding: 20px 14px max(16px, env(safe-area-inset-bottom));
 }
 
 .app-shell.sidebar-collapsed .sidebar {
@@ -859,6 +859,11 @@ html[data-theme="light"] .topbar {
   box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.1), 0 0 12px rgba(52, 211, 153, 0.35);
 }
 
+.current-chat-copy p.offline .status-dot {
+  background: var(--warning);
+  box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.1), 0 0 12px rgba(251, 191, 36, 0.35);
+}
+
 .model-pill {
   display: inline-flex;
   align-items: center;
@@ -1269,6 +1274,7 @@ html[data-theme="light"] .model-dropdown {
 .welcome h2 {
   margin: 18px 0 12px;
   color: var(--text);
+  text-wrap: balance;
   font-size: clamp(48px, 6vw, 72px);
   font-weight: 780;
   letter-spacing: -0.065em;
@@ -1316,6 +1322,7 @@ html[data-theme="light"] .welcome-title-ai {
   max-width: 740px;
   margin: 0 auto;
   color: var(--text-soft);
+  text-wrap: balance;
   font-size: 14px;
   line-height: 1.65;
 }
@@ -1517,6 +1524,7 @@ html[data-theme="light"] .prompt-card {
   max-width: 940px;
   margin: 0 auto;
   padding: 38px 28px 32px;
+  scroll-padding-bottom: 24px;
 }
 
 .message {
@@ -1854,6 +1862,8 @@ html[data-theme="light"] .user-bubble {
   align-items: center;
   gap: 5px;
   min-height: 30px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .typing-indicator span {
@@ -1902,6 +1912,7 @@ html[data-theme="light"] .user-bubble {
 
 .markdown-body p {
   margin: 0 0 14px;
+  text-wrap: pretty;
 }
 
 .markdown-body h1,
@@ -2887,7 +2898,28 @@ html[data-theme="light"] .send-button.stop {
   }
 
   .current-chat-copy {
+    display: block;
+  }
+
+  .current-chat-copy h1 {
     display: none;
+  }
+
+  .current-chat-copy p {
+    display: flex;
+    margin: 0;
+  }
+
+  .current-chat-copy p #brand-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   .welcome {
@@ -2919,9 +2951,10 @@ html[data-theme="light"] .send-button.stop {
     gap: 5px;
   }
 
-  .topbar-actions .icon-button {
-    width: 34px;
-    height: 34px;
+  .topbar-actions .icon-button,
+  .topbar-left > .icon-button {
+    width: 40px;
+    height: 40px;
   }
 
   .model-pill {
@@ -3087,7 +3120,7 @@ html[data-theme="light"] .send-button.stop {
   }
 
   .composer-area {
-    padding: 8px 0 10px;
+    padding: 8px 0 max(10px, env(safe-area-inset-bottom));
   }
 
   .composer {
@@ -3104,8 +3137,8 @@ html[data-theme="light"] .send-button.stop {
   }
 
   .attach-button {
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
   }
 
   .composer-toolbar {
@@ -3117,6 +3150,7 @@ html[data-theme="light"] .send-button.stop {
   }
 
   .mode-button {
+    min-height: 36px;
     padding: 0 7px;
     font-size: 10px;
   }
@@ -3126,9 +3160,9 @@ html[data-theme="light"] .send-button.stop {
   }
 
   .send-button {
-    width: 38px;
-    min-width: 38px;
-    height: 38px;
+    width: 42px;
+    min-width: 42px;
+    height: 42px;
   }
 
   .send-button svg {
@@ -3290,4 +3324,14 @@ html[data-theme="light"] .message-avatar.assistant {
 
 html[data-theme="light"] .code-copy {
   color: #8b949e;
+}
+
+@media (hover: none) {
+  .prompt-card:hover,
+  .new-chat-button:hover,
+  .model-selector-button:hover,
+  .attach-button:hover:not(:disabled),
+  .send-button:hover:not(:disabled) {
+    transform: none;
+  }
 }
