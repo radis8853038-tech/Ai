@@ -124,21 +124,26 @@
           </button>
           <div class="model-selector" id="model-selector">
             <button class="model-selector-button" id="model-selector-button" type="button" aria-haspopup="true" aria-expanded="false">
-              <svg class="model-selector-logo" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <svg class="model-selector-logo" id="model-quasar-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                 <path d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z" fill="url(#selector-gradient)"/>
                 <circle cx="12" cy="12" r="2.4" fill="white"/>
                 <defs><linearGradient id="selector-gradient" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse"><stop stop-color="#A5B4FC"/><stop offset="1" stop-color="#38BDF8"/></linearGradient></defs>
               </svg>
-              <span>Quasar v1.0</span>
+              <span class="model-code-icon" id="model-code-icon" hidden>&lt;/&gt;</span>
+              <span id="model-selector-label">Quasar v1.0</span>
               <i class="model-selector-chevron" data-lucide="chevron-down"></i>
             </button>
             <div class="model-dropdown" id="model-dropdown" hidden>
               <button class="model-option active" type="button" data-model-option="v1">
-                <span class="model-option-copy"><span class="model-option-title">Quasar v1.0 <span class="model-badge">Флагман</span></span><small>Универсальная модель нового поколения для кода, текстов, анализа фото и логики</small></span>
-                <span class="model-option-check">✓</span>
+                <span class="model-option-copy"><span class="model-option-title">Quasar v1.0 <span class="model-badge">Флагман</span></span><small>Дружелюбный интеллект для общения, учёбы, текстов, анализа фото и любых задач</small></span>
+                <span class="model-option-check" data-model-check="v1">✓</span>
+              </button>
+              <button class="model-option" type="button" data-model-option="coder">
+                <span class="model-option-copy"><span class="model-option-title">Quasar Coder <span class="model-badge">Pro Code</span></span><small>Специализированная модель для написания чистого кода, поиска багов, алгоритмов и архитектуры</small></span>
+                <span class="model-option-check" data-model-check="coder" hidden>✓</span>
               </button>
               <button class="model-option" type="button" data-model-option="v2">
-                <span class="model-option-copy"><span class="model-option-title">Quasar v2.0 Ultra <span class="model-badge soon">Скоро</span></span><small>Сверхбольшая модель для научных исследований и сложных проектов (в разработке)</small></span>
+                <span class="model-option-copy"><span class="model-option-title">Quasar v2.0 Ultra <span class="model-badge soon">Скоро</span></span><small>Сверхбольшая модель нового поколения для научных исследований (в разработке)</small></span>
                 <i class="model-option-clock" data-lucide="clock"></i>
               </button>
             </div>

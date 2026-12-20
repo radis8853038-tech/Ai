@@ -3580,3 +3580,21 @@ html[data-theme="light"] .composer-box {
     height: 76px;
   }
 }
+
+.model-code-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  color: var(--accent);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.08em;
+}
+
+.model-option-check[hidden],
+.model-code-icon[hidden],
+.model-selector-logo[hidden] {
+  display: none !important;
+}
