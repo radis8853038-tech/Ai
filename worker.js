@@ -1,7 +1,15 @@
 const DEFAULT_UPSTREAM_API_URL = 'https://api.neuraldeep.ru/v1';
 const DEFAULT_ALLOWED_ORIGIN = 'https://radis8853038-tech.github.io';
 const UPSTREAM_USER_AGENT = 'QuasarAI-Proxy/1.0';
+const UPSTREAM_HEADER_TIMEOUT_MS = 15000;
 const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
+
+function forwardAbortSignal(signal, controller) {
+  const abort = () => controller.abort(signal.reason);
+  if (signal.aborted) abort();
+  else signal.addEventListener('abort', abort, { once: true });
+  return () => signal.removeEventListener('abort', abort);
+}
 
 const MODEL_ALIASES = {
   'qwen4-unlim-noreason': { model: FLASH_MODEL, maxTokens: 2048 },
@@ -94,6 +102,16 @@ export default {
       }
     }
 
+    const upstreamController = new AbortController();
+    const removeAbortListener = forwardAbortSignal(request.signal, upstreamController);
+    let upstreamTimedOut = false;
+    const upstreamTimeout = setTimeout(() => {
+      upstreamTimedOut = true;
+      const error = new Error('UPSTREAM_TIMEOUT');
+      error.code = 'UPSTREAM_TIMEOUT';
+      upstreamController.abort(error);
+    }, UPSTREAM_HEADER_TIMEOUT_MS);
+
     let upstream;
     try {
       upstream = await fetch(`${baseUrl}/chat/completions`, {
@@ -105,11 +123,16 @@ export default {
           'User-Agent': UPSTREAM_USER_AGENT
         },
         body: JSON.stringify(payload),
-        signal: request.signal
+        signal: upstreamController.signal,
+        cache: 'no-store'
       });
     } catch (error) {
+      clearTimeout(upstreamTimeout);
+      removeAbortListener();
+      if (upstreamTimedOut) return jsonResponse({ error: 'Upstream request timed out' }, 504);
       return jsonResponse({ error: 'Upstream request failed' }, 502);
     }
+    clearTimeout(upstreamTimeout);
 
     const contentType = upstream.headers.get('Content-Type') || 'application/json';
     const isEventStream = contentType.toLowerCase().includes('text/event-stream');
@@ -121,7 +144,23 @@ export default {
       'Vary': 'Origin',
       'X-Accel-Buffering': 'no'
     });
-    return new Response(upstream.body, {
+    let responseBody = upstream.body;
+    if (responseBody) {
+      responseBody = responseBody.pipeThrough(new TransformStream({
+        transform(chunk, controller) {
+          controller.enqueue(chunk);
+        },
+        flush() {
+          removeAbortListener();
+        },
+        cancel() {
+          removeAbortListener();
+        }
+      }));
+    } else {
+      removeAbortListener();
+    }
+    return new Response(responseBody, {
       status: upstream.status,
       statusText: upstream.statusText,
       headers: responseHeaders

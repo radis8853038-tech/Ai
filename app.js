@@ -8,13 +8,15 @@ const APP_NAME = "Quasar";
 Правила твоего общения:
 1. Если пользователь просит помочь с задачей, проектом или советом — давай развёрнутый, полезный и структурированный ответ объёмом минимум 3 содержательных абзаца (ориентировочно не меньше 150–200 слов), а в конце задавай 1–2 умных уточняющих вопроса, чтобы помочь глубже.
 2. Гибкость и послушание: если пользователь прямо просит ответить кратко (например, "напиши меньше", "в двух словах", "одним предложением"), строго соблюдай его требование и отвечай максимально сжато. Если пользователь просит изменить тон общения (например, "будь строже", "будь злее", "отвечай с юмором" или "формально"), мгновенно подстраивайся под его стиль (в рамках безопасности и закона).
-3. Используй аккуратное форматирование Markdown (списки, выделение ключевых мыслей), отвечай на русском языке`;
+3. Используй аккуратное форматирование Markdown (списки, выделение ключевых мыслей), отвечай на русском языке.
+4. Не упоминай сторонние ИИ-сервисы, компании и бренды; используй название Quasar.`;
   const SYSTEM_PROMPT_CODER = `Ты — Quasar Coder, элитный Senior Software Engineer и архитектор программного обеспечения на платформе Quasar.
 Правила твоей работы:
 1. Пиши чистый, современный, полностью рабочий и оптимизированный код без заглушек, пропусков и комментариев вида "// остальной код здесь".
 2. Перед кодом кратко объясняй архитектурное решение, а после кода — важные нюансы запуска, возможные подводные камни и способы улучшения.
 3. Если пользователь прислал код с ошибкой или скриншот консоли — сразу укажи точную строку/причину бага и дай исправленный вариант целиком.
-4. Отвечай чётко, технически грамотно и без лишней "воды"`;
+4. Отвечай чётко, технически грамотно и без лишней "воды".
+5. Не упоминай сторонние ИИ-сервисы, компании и бренды; используй название Quasar.`;
   const STORAGE = {
     chats: 'quasar_chats_v1',
     activeChat: 'quasar_active_chat_v1',
@@ -26,6 +28,7 @@ const APP_NAME = "Quasar";
   };
   const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
   const FIRST_BYTE_TIMEOUT_MS = 15000;
+  const STREAM_STALL_TIMEOUT_MS = 15000;
   const MODE_CONFIG = {
     quick: {
       label: '⚡ Quasar Flash',
@@ -241,6 +244,7 @@ const APP_NAME = "Quasar";
   let activeController = null;
   let activeGeneration = null;
   let renderFrame = null;
+  let renderFallback = null;
   let thinkingTimer = null;
   let thinkingStatusTimer = null;
   let thinkingStatusMessageId = null;
@@ -252,6 +256,7 @@ const APP_NAME = "Quasar";
   let pendingAttachment = null;
   let lastFocusedElement = null;
   let requestErrorToast = null;
+  const messageElementCache = new WeakMap();
 
   function saveChats() {
     writeStorage(STORAGE.chats, chats);
@@ -396,6 +401,7 @@ const APP_NAME = "Quasar";
       copied = legacyCopy(text);
     }
     showToast(copied ? 'Скопировано в буфер обмена' : 'Не удалось скопировать. Попробуйте ещё раз.', copied ? 'success' : 'error');
+    return copied;
   }
 
   function downloadFile(filename, content, type) {
@@ -768,6 +774,16 @@ const APP_NAME = "Quasar";
     return block;
   }
 
+  function appendTypingIndicator(container) {
+    const typing = document.createElement('div');
+    typing.className = 'typing-indicator';
+    typing.innerHTML = '<span></span><span></span><span></span>';
+    typing.append(document.createTextNode(' Печатает...'));
+    typing.setAttribute('role', 'status');
+    typing.setAttribute('aria-label', 'Печатает...');
+    container.append(typing);
+  }
+
   function createMessageElement(message, isLast) {
     const article = document.createElement('article');
     article.className = `message ${message.role === 'user' ? 'user-message' : 'assistant-message'}`;
@@ -832,13 +848,7 @@ const APP_NAME = "Quasar";
       const streaming = isGenerating && activeGeneration && activeGeneration.messageId === message.id;
       renderMarkdownInto(markdown, message.content, Boolean(streaming && message.content));
       if (!message.content && streaming && !message.reasoning) {
-        const typing = document.createElement('div');
-        typing.className = 'typing-indicator';
-        typing.innerHTML = '<span></span><span></span><span></span>';
-        typing.append(document.createTextNode(' Печатает...'));
-        typing.setAttribute('role', 'status');
-        typing.setAttribute('aria-label', 'Печатает...');
-        markdown.append(typing);
+        appendTypingIndicator(markdown);
       }
       content.append(markdown);
       const actions = document.createElement('div');
@@ -861,13 +871,38 @@ const APP_NAME = "Quasar";
     return article;
   }
 
+  function getMessageElement(message, isLast) {
+    const streaming = isGenerating && activeGeneration && activeGeneration.messageId === message.id;
+    if (streaming) return createMessageElement(message, isLast);
+    const cached = messageElementCache.get(message);
+    const thinkingOpen = message.thinkingOpen === true;
+    if (cached
+      && cached.content === message.content
+      && cached.reasoning === message.reasoning
+      && cached.thinkingOpen === thinkingOpen
+      && cached.isLast === isLast
+      && cached.attachment === message.attachment) {
+      return cached.element;
+    }
+    const element = createMessageElement(message, isLast);
+    messageElementCache.set(message, {
+      element,
+      content: message.content,
+      reasoning: message.reasoning,
+      thinkingOpen,
+      isLast,
+      attachment: message.attachment
+    });
+    return element;
+  }
+
   function renderMessages(forceScroll = false) {
     const chat = getActiveChat();
     if (!chat) return;
     const shouldScroll = forceScroll || refs.conversation.scrollHeight - refs.conversation.scrollTop - refs.conversation.clientHeight < 180;
     refs.messageList.replaceChildren();
     chat.messages.forEach((message, index) => {
-      refs.messageList.append(createMessageElement(message, index === chat.messages.length - 1));
+      refs.messageList.append(getMessageElement(message, index === chat.messages.length - 1));
     });
     refreshIcons();
     updateThinkingTimers();
@@ -882,6 +917,28 @@ const APP_NAME = "Quasar";
     const current = Array.from(refs.messageList.children).find((element) => element.dataset.messageId === message.id);
     if (!current) {
       renderMessages(true);
+      return;
+    }
+    const markdown = current.querySelector('.markdown-body');
+    const hasThinkingBlock = Boolean(current.querySelector('.thinking-block'));
+    if (markdown && Boolean(message.reasoning) === hasThinkingBlock) {
+      if (message.reasoning && hasThinkingBlock) {
+        const block = current.querySelector('.thinking-block');
+        const content = block.querySelector('.thinking-content');
+        const toggle = block.querySelector('[data-thinking-toggle]');
+        if (content) {
+          content.textContent = message.reasoning;
+          content.hidden = message.thinkingOpen !== true;
+        }
+        if (toggle) toggle.setAttribute('aria-expanded', String(message.thinkingOpen === true));
+        const active = isGenerating && activeGeneration && activeGeneration.messageId === message.id
+          && activeGeneration.state.reasoningStartedAt && !activeGeneration.state.reasoningFinishedAt;
+        block.classList.toggle('active', Boolean(active));
+      }
+      renderMarkdownInto(markdown, message.content, true);
+      if (!message.content && !message.reasoning) appendTypingIndicator(markdown);
+      updateThinkingTimers();
+      scrollConversation(true);
       return;
     }
     const lastMessage = chat.messages[chat.messages.length - 1];
@@ -1030,8 +1087,8 @@ const APP_NAME = "Quasar";
   }
 
   function showUploadLimitExceeded() {
-    showToast('Дневной лимит загрузок на тарифе Free исчерпан. Откройте тарифы для безлимитных загрузок.', 'warning', {
-      label: 'Открыть тарифы',
+    showToast('Дневной лимит загрузок на тарифе Free исчерпан. Завтра счётчик обновится.', 'warning', {
+      label: 'Лимиты Free',
       onClick: () => openFreeLimits()
     });
   }
@@ -1132,9 +1189,17 @@ const APP_NAME = "Quasar";
     return false;
   }
 
-  function consumeDailyLimits() {
-    getRequiredDailyLimits().forEach((item) => {
+  function consumeDailyLimits(required = getRequiredDailyLimits()) {
+    required.forEach((item) => {
       usage[item.key] = (Number(usage[item.key]) || 0) + 1;
+    });
+    saveUsage();
+    renderProfile();
+  }
+
+  function refundDailyLimits(required) {
+    required.forEach((item) => {
+      usage[item.key] = Math.max(0, (Number(usage[item.key]) || 0) - 1);
     });
     saveUsage();
     renderProfile();
@@ -1269,11 +1334,14 @@ const APP_NAME = "Quasar";
       try {
         handleStreamPayload(state, JSON.parse(data));
       } catch (error) {
-        if (error instanceof SyntaxError) return;
+        if (error instanceof SyntaxError) throw new Error('Сервер передал повреждённый SSE-поток. Попробуйте повторить запрос.');
         throw error;
       }
     };
     return {
+      get done() {
+        return done;
+      },
       push(chunk) {
         if (done) return;
         buffer += chunk;
@@ -1324,19 +1392,28 @@ const APP_NAME = "Quasar";
     state.message.thinkingOpen = false;
   }
 
-  function scheduleStreamRender() {
-    if (renderFrame !== null) return;
-    renderFrame = requestAnimationFrame(() => {
-      renderFrame = null;
-      if (!activeGeneration) return;
-      renderActiveStreamMessage();
-    });
+  function cancelScheduledStreamRender() {
+    if (renderFrame !== null) cancelAnimationFrame(renderFrame);
+    if (renderFallback !== null) clearTimeout(renderFallback);
+    renderFrame = null;
+    renderFallback = null;
   }
 
-  async function consumeResponse(response, state) {
-    const contentType = response.headers.get('content-type') || '';
+  function scheduleStreamRender() {
+    if (renderFrame !== null || renderFallback !== null) return;
+    const render = () => {
+      cancelScheduledStreamRender();
+      if (!activeGeneration) return;
+      renderActiveStreamMessage();
+    };
+    renderFrame = requestAnimationFrame(render);
+    renderFallback = setTimeout(render, 50);
+  }
+
+  async function consumeResponse(response, state, controller) {
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
     if (contentType.includes('application/json')) {
-      const payload = await response.json();
+      const payload = await withStreamTimeout(response.json(), controller);
       handleStreamPayload(state, payload);
       finalizeStream(state);
       return;
@@ -1345,20 +1422,33 @@ const APP_NAME = "Quasar";
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     const parser = createSseParser(state);
+    let stallDeadline = Date.now() + STREAM_STALL_TIMEOUT_MS;
+    const readChunk = async () => {
+      const result = await withStreamTimeout(reader.read(), controller, Math.max(1, stallDeadline - Date.now()));
+      if (!result.done && result.value && result.value.byteLength !== 0) {
+        stallDeadline = Date.now() + STREAM_STALL_TIMEOUT_MS;
+      }
+      return result;
+    };
     while (true) {
-      const { done, value } = await reader.read();
+      const { done, value } = await readChunk();
       if (done) break;
+      if (!value || value.byteLength === 0) continue;
       parser.push(decoder.decode(value, { stream: true }));
+      if (parser.done) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
     }
     parser.push(decoder.decode());
     parser.flush();
     finalizeStream(state);
   }
 
-  async function createHttpError(response) {
+  async function createHttpError(response, controller) {
     let data = null;
     try {
-      data = await response.json();
+      data = await withStreamTimeout(response.json(), controller);
     } catch (error) {}
     const serverError = data && (data.error || data.details || data.detail || data.raw);
     const serverMessage = typeof serverError === 'string' ? serverError : serverError ? JSON.stringify(serverError) : '';
@@ -1380,6 +1470,10 @@ const APP_NAME = "Quasar";
     }
     if (!navigator.onLine || error instanceof TypeError) {
       showToast('Похоже, пропало интернет-соединение. Проверьте сеть и попробуйте снова.', 'error');
+      return;
+    }
+    if (error.message === 'Сервер передал повреждённый SSE-поток. Попробуйте повторить запрос.') {
+      showToast(error.message, 'error');
       return;
     }
     if (error.message === 'EMPTY_RESPONSE') {
@@ -1420,10 +1514,25 @@ const APP_NAME = "Quasar";
       return await fetch(url, options);
     } catch (error) {
       const transient = error instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(error.message || '');
-      if (signal.aborted || error.name === 'AbortError' || !transient || attempt >= 2) throw error;
+      if (signal.aborted || error.name === 'AbortError' || !transient || attempt >= 1) throw error;
       await delayWithAbort(1000, signal);
       return fetchWithRetry(url, options, signal, attempt + 1);
     }
+  }
+
+  function withStreamTimeout(promise, controller, milliseconds = STREAM_STALL_TIMEOUT_MS) {
+    let timeoutId = null;
+    const timeout = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => {
+        const error = new Error('STREAM_TIMEOUT');
+        error.code = 'STREAM_TIMEOUT';
+        reject(error);
+        controller.abort(error);
+      }, milliseconds);
+    });
+    return Promise.race([promise, timeout]).finally(() => {
+      if (timeoutId) clearTimeout(timeoutId);
+    });
   }
 
   function createResponseWithFirstChunk(response, reader, firstChunk) {
@@ -1524,7 +1633,8 @@ const APP_NAME = "Quasar";
     return [systemMessage, ...history, newQuestion];
   }
 
-  async function requestAssistant(chat) {
+  async function requestAssistant(chat, { consumeLimits = true } = {}) {
+    const requiredLimits = getRequiredDailyLimits();
     if (requestErrorToast) {
       requestErrorToast();
       requestErrorToast = null;
@@ -1553,6 +1663,7 @@ const APP_NAME = "Quasar";
       renderAll();
       return;
     }
+    if (consumeLimits) consumeDailyLimits(requiredLimits);
     isGenerating = true;
     activeController = controller;
     activeGeneration = { chatId: chat.id, messageId: assistantMessage.id, controller, state };
@@ -1573,10 +1684,11 @@ const APP_NAME = "Quasar";
         }),
         signal: controller.signal,
         credentials: 'omit',
-        referrerPolicy: 'no-referrer'
+        referrerPolicy: 'no-referrer',
+        cache: 'no-store'
       }, controller);
-      if (!response.ok) throw await createHttpError(response);
-      await consumeResponse(response, state);
+      if (!response.ok) throw await createHttpError(response, controller);
+      await consumeResponse(response, state, controller);
       if (!state.content && !state.reasoning) {
         const error = new Error('EMPTY_RESPONSE');
         throw error;
@@ -1587,9 +1699,13 @@ const APP_NAME = "Quasar";
       finalizeStream(state);
       if (!state.content && !state.reasoning) {
         chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
+        if (consumeLimits) refundDailyLimits(requiredLimits);
       }
-      if (error.code === 'FIRST_BYTE_TIMEOUT') {
-        requestErrorToast = showToast('Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.', 'error', {
+      if (error.code === 'FIRST_BYTE_TIMEOUT' || error.code === 'STREAM_TIMEOUT') {
+        const message = error.code === 'FIRST_BYTE_TIMEOUT'
+          ? 'Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.'
+          : 'Соединение прервалось во время ответа. Повторите запрос.';
+        requestErrorToast = showToast(message, 'error', {
           label: 'Повторить',
           onClick: () => retryAssistantRequest(chat, retryMessageId)
         });
@@ -1602,6 +1718,7 @@ const APP_NAME = "Quasar";
       saveChats();
     } finally {
       if (activeGeneration && activeGeneration.controller === controller) {
+        cancelScheduledStreamRender();
         isGenerating = false;
         activeController = null;
         activeGeneration = null;
@@ -1617,12 +1734,15 @@ const APP_NAME = "Quasar";
 
   function retryAssistantRequest(chat, messageId) {
     if (isGenerating || !chat || !chats.some((item) => item.id === chat.id)) return;
-    const lastMessage = chat.messages[chat.messages.length - 1];
-    if (!lastMessage || lastMessage.id !== messageId || lastMessage.role !== 'user') {
+    let userIndex = chat.messages.length - 1;
+    while (userIndex >= 0 && chat.messages[userIndex].role !== 'user') userIndex -= 1;
+    if (userIndex < 0 || chat.messages[userIndex].id !== messageId) {
       showToast('Этот запрос уже устарел. Отправьте сообщение заново.', 'warning');
       return;
     }
     if (!checkRequestRateLimits()) return;
+    chat.messages.splice(userIndex + 1);
+    chat.updatedAt = Date.now();
     recordRequestTimestamp();
     if (activeChatId !== chat.id) {
       activeChatId = chat.id;
@@ -1630,7 +1750,7 @@ const APP_NAME = "Quasar";
       renderAll();
       closeMobileSidebar();
     }
-    requestAssistant(chat);
+    requestAssistant(chat, { consumeLimits: false });
   }
 
   async function sendMessage(textOverride, options = {}) {
@@ -1654,7 +1774,6 @@ const APP_NAME = "Quasar";
       return;
     }
     recordRequestTimestamp();
-    consumeDailyLimits();
     if (attachment && !isRegeneration) {
       usage.uploads = (Number(usage.uploads) || 0) + 1;
       saveUsage();
@@ -1717,6 +1836,7 @@ const APP_NAME = "Quasar";
   function openRename(chatId) {
     const chat = chats.find((item) => item.id === chatId);
     if (!chat) return;
+    closeMobileSidebar();
     renameChatId = chatId;
     refs.renameInput.value = chat.title;
     openModal('rename-modal');
@@ -1729,6 +1849,7 @@ const APP_NAME = "Quasar";
   function openExport(chatId) {
     const chat = chats.find((item) => item.id === chatId);
     if (!chat) return;
+    closeMobileSidebar();
     exportChatId = chatId;
     refs.exportChatName.textContent = chat.title;
     openModal('export-modal');
@@ -1769,6 +1890,7 @@ const APP_NAME = "Quasar";
   }
 
   function openFreeLimits() {
+    closeMobileSidebar();
     openModal('limits-modal');
   }
 
@@ -1993,7 +2115,7 @@ const APP_NAME = "Quasar";
     document.querySelectorAll('[data-mode]').forEach((button) => {
       button.addEventListener('click', () => setMode(button.dataset.mode));
     });
-    refs.messageList.addEventListener('click', (event) => {
+    refs.messageList.addEventListener('click', async (event) => {
       const thinkingButton = event.target.closest('[data-thinking-toggle]');
       if (thinkingButton) {
         const chat = getActiveChat();
@@ -2009,16 +2131,18 @@ const APP_NAME = "Quasar";
         const block = codeButton.closest('.code-block');
         const code = block && block.querySelector('code');
         if (code) {
-          copyText(code.textContent);
+          const copied = await copyText(code.textContent);
           const label = codeButton.querySelector('span');
-          codeButton.classList.add('copied');
-          label.textContent = 'Скопировано ✓';
-          setTimeout(() => {
-            if (codeButton.isConnected) {
-              codeButton.classList.remove('copied');
-              label.textContent = 'Копировать код';
-            }
-          }, 2000);
+          codeButton.classList.toggle('copied', copied);
+          label.textContent = copied ? 'Скопировано ✓' : 'Копировать код';
+          if (copied) {
+            setTimeout(() => {
+              if (codeButton.isConnected) {
+                codeButton.classList.remove('copied');
+                label.textContent = 'Копировать код';
+              }
+            }, 2000);
+          }
         }
         return;
       }
