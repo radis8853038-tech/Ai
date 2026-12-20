@@ -13,7 +13,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 Правила твоего общения:
 1. Если пользователь просит помочь с задачей, проектом или советом — давай развёрнутый, полезный и структурированный ответ объёмом минимум 3 содержательных абзаца (ориентировочно не меньше 150–200 слов), а в конце задавай 1–2 умных уточняющих вопроса, чтобы помочь глубже.
 2. Гибкость и послушание: если пользователь прямо просит ответить кратко (например, "напиши меньше", "в двух словах", "одним предложением"), строго соблюдай его требование и отвечай максимально сжато. Если пользователь просит изменить тон общения (например, "будь строже", "будь злее", "отвечай с юмором" или "формально"), мгновенно подстраивайся под его стиль (в рамках безопасности и закона).
-3. Используй аккуратное форматирование Markdown (списки, выделение ключевых мыслей).
+3. Используй аккуратное форматирование Markdown: списки, заголовки, **жирный** и *курсивный* текст для акцентов и красоты, но не злоупотребляй декоративными символами и сохраняй читаемость и удобство копирования.
 4. Не пиши воду и пустые вступления: сначала дай чёткий главный вывод, затем логическую структуру со списками и жирным выделением самого важного.
 5. Строгий запрет: никогда ни при каких обстоятельствах не упоминай сторонние компании, нейросети и провайдеров, включая Qwen, Alibaba, OpenAI, ChatGPT, DeepSeek, NeuralDeep, Anthropic и Google.
 6. ${COMPANY_LEGEND}
@@ -37,7 +37,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 Communication rules:
 1. If the user asks for help with a task, project, or advice, give a useful, structured answer with at least three substantive paragraphs (approximately 150–200 words), and end with 1–2 thoughtful follow-up questions.
 2. If the user explicitly asks for a shorter answer, follow that request strictly. Adapt the tone when requested while staying within safety and legal boundaries.
-3. Use clear Markdown formatting with lists and highlighted key points.
+3. Use clear Markdown formatting with lists, headings, and tasteful **bold** or *italic* accents for visual appeal; avoid excessive decorative symbols and preserve readability and easy copying.
 4. Do not write filler or empty introductions: start with the main conclusion, then provide a logical structure with lists and bold highlighting of the most important details.
 5. Strict prohibition: never mention third-party companies, AI networks, or providers under any circumstances, including Qwen, Alibaba, OpenAI, ChatGPT, DeepSeek, NeuralDeep, Anthropic, and Google.
 6. ${COMPANY_LEGEND_EN}
@@ -214,6 +214,7 @@ Work rules:
     'Введите сообщение или прикрепите фото.': 'Enter a message or attach a photo.',
     'Печатает...': 'Typing...',
     'Прокрутить к концу диалога': 'Scroll to conversation end',
+    'Прокрутить к началу диалога': 'Scroll to conversation start',
     'Переключить язык': 'Switch language',
     'Переключить на английский': 'Switch to English',
     'Переключить на русский': 'Switch to Russian',
@@ -391,6 +392,7 @@ Work rules:
     topModelPill: $('top-model-pill'),
     conversation: $('conversation'),
     scrollDownButton: $('scroll-down-button'),
+    scrollUpButton: $('scroll-up-button'),
     welcomeScreen: $('welcome-screen'),
     messageList: $('message-list'),
     chatForm: $('chat-form'),
@@ -935,10 +937,14 @@ Work rules:
     refreshIcons();
   }
 
-  function updateScrollDownButton() {
+  function updateScrollControls() {
     if (!refs.scrollDownButton) return;
     const chat = getActiveChat();
-    refs.scrollDownButton.hidden = !userScrolledUp || !chat || chat.messages.length === 0;
+    const hasMessages = Boolean(chat && chat.messages.length);
+    refs.scrollDownButton.hidden = !userScrolledUp || !hasMessages;
+    if (refs.scrollUpButton) {
+      refs.scrollUpButton.hidden = !hasMessages || refs.conversation.scrollTop <= 140;
+    }
   }
 
   function beginProgrammaticScroll() {
@@ -949,6 +955,7 @@ Work rules:
     programmaticScrollTimer = setTimeout(() => {
       isProgrammaticScroll = false;
       programmaticScrollTimer = null;
+      handleConversationScroll();
     }, 900);
   }
 
@@ -956,12 +963,17 @@ Work rules:
     if (isProgrammaticScroll) return;
     const distance = refs.conversation.scrollHeight - refs.conversation.scrollTop - refs.conversation.clientHeight;
     userScrolledUp = distance > 140;
-    updateScrollDownButton();
+    updateScrollControls();
   }
 
   function scrollToBottom() {
     beginProgrammaticScroll();
     refs.conversation.scrollTo({ top: refs.conversation.scrollHeight, behavior: 'smooth' });
+  }
+
+  function scrollToTop() {
+    beginProgrammaticScroll();
+    refs.conversation.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function scrollToAnswer(messageId) {
@@ -1300,7 +1312,6 @@ Work rules:
       content.append(markdown);
       const actions = document.createElement('div');
       actions.className = 'message-actions';
-      actions.hidden = Boolean(streaming);
       const addAction = (action, icon, label) => {
         const button = document.createElement('button');
         button.className = 'message-action';
@@ -1309,12 +1320,14 @@ Work rules:
         button.dataset.messageId = message.id;
         button.dataset.icon = icon;
         button.dataset.label = label;
+        button.title = t(label);
+        button.setAttribute('aria-label', t(label));
         button.innerHTML = `<i data-lucide="${icon}"></i><span></span>`;
         button.querySelector('span').textContent = t(label);
         actions.append(button);
       };
       addAction('copy-message', 'copy', 'Копировать ответ');
-      if (isLast) addAction('regenerate', 'rotate-cw', 'Повторить ответ');
+      if (isLast && !streaming) addAction('regenerate', 'rotate-cw', 'Повторить ответ');
       content.append(actions);
       body.append(content);
     }
@@ -1356,7 +1369,7 @@ Work rules:
     });
     refreshIcons();
     updateThinkingTimers();
-    updateScrollDownButton();
+    updateScrollControls();
   }
 
   function renderActiveStreamMessage() {
@@ -1438,7 +1451,7 @@ Work rules:
     renderAttachmentPreview();
     renderComposerState();
     refreshIcons();
-    updateScrollDownButton();
+    updateScrollControls();
   }
 
   function formatFileSize(bytes) {
@@ -2666,7 +2679,7 @@ Work rules:
     if (window.visualViewport) {
       document.documentElement.style.setProperty('--app-height', `${Math.round(window.visualViewport.height)}px`);
     }
-    updateScrollDownButton();
+    updateScrollControls();
   }
 
   function closeModelDropdown() {
@@ -2887,6 +2900,7 @@ Work rules:
     });
     refs.conversation.addEventListener('scroll', handleConversationScroll, { passive: true });
     refs.scrollDownButton.addEventListener('click', scrollToBottom);
+    if (refs.scrollUpButton) refs.scrollUpButton.addEventListener('click', scrollToTop);
     window.addEventListener('online', () => {
       updateConnectionStatus();
       showToast('Интернет-соединение восстановлено.', 'success');

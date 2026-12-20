@@ -1078,7 +1078,7 @@ html[data-theme="light"] .model-dropdown {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
 }
 
 .welcome {
@@ -1569,14 +1569,19 @@ html[data-theme="light"] .user-bubble {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
-  padding: 0 9px;
+  min-height: 36px;
+  padding: 0 12px;
   border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
   color: var(--faint);
-  font-size: 11px;
+  font-size: 12px;
   transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.message-action[data-action="copy-message"] {
+  border-color: var(--border);
+  color: var(--text-soft);
 }
 
 .message-action:hover {
@@ -3286,8 +3291,8 @@ html[data-theme="light"] .code-copy {
   right: 24px;
   bottom: calc(100% + 10px);
   display: grid;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   place-items: center;
   border: 1px solid var(--border-strong);
@@ -3304,6 +3309,14 @@ html[data-theme="light"] .code-copy {
   border-color: var(--accent);
   color: var(--accent);
   transform: translateY(-2px);
+}
+
+.scroll-up-button {
+  right: 78px;
+}
+
+.scroll-up-button:hover {
+  transform: translateY(2px);
 }
 
 .scroll-down-button svg {
@@ -3334,7 +3347,7 @@ html[data-theme="light"] .code-copy {
 }
 
 .message-action {
-  min-height: 30px;
+  min-height: 36px;
   border-radius: 8px;
 }
 
@@ -3383,8 +3396,12 @@ html[data-theme="light"] .code-copy {
 
   .scroll-down-button {
     right: 14px;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .scroll-up-button {
+    right: 68px;
   }
 
   .message-list {
@@ -3400,6 +3417,10 @@ html[data-theme="light"] .code-copy {
 @media (hover: none) {
   .conversation {
     scroll-behavior: auto;
+  }
+
+  .message-action {
+    min-height: 40px;
   }
 
   .ambient-orb {
