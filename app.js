@@ -362,7 +362,7 @@ const APP_NAME = "Quasar";
     toast.querySelector('.toast-close').addEventListener('click', removeToast);
     refs.toastRegion.append(toast);
     refreshIcons();
-    setTimeout(removeToast, type === 'error' ? 8000 : 5000);
+    if (!actions.length) setTimeout(removeToast, type === 'error' ? 8000 : 5000);
   }
 
   function legacyCopy(text) {
@@ -516,6 +516,7 @@ const APP_NAME = "Quasar";
     document.querySelectorAll('[data-model-option]').forEach((option) => {
       const active = option.dataset.modelOption === selectedModel;
       option.classList.toggle('active', active);
+      option.setAttribute('aria-checked', String(active));
       const check = option.querySelector('[data-model-check]');
       if (check) check.hidden = !active;
     });
@@ -523,13 +524,24 @@ const APP_NAME = "Quasar";
 
   function renderMode() {
     document.querySelectorAll('[data-mode]').forEach((button) => {
-      button.classList.toggle('active', button.dataset.mode === currentMode);
+      const active = button.dataset.mode === currentMode;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
     });
     refs.topModelPill.textContent = MODE_CONFIG[currentMode].label;
   }
 
+  function updateConnectionStatus() {
+    const online = navigator.onLine !== false;
+    refs.brandStatus.textContent = `${APP_NAME} · ${online ? 'онлайн' : 'офлайн'}`;
+    const statusCopy = refs.brandStatus.closest('p');
+    if (statusCopy) statusCopy.classList.toggle('offline', !online);
+  }
+
   function renderComposerState() {
     const button = refs.sendButton;
+    button.setAttribute('aria-label', isGenerating ? 'Остановить генерацию' : 'Отправить сообщение');
+    refs.conversation.setAttribute('aria-busy', String(isGenerating));
     if (isGenerating) {
       button.classList.add('stop');
       button.disabled = false;
@@ -1536,7 +1548,7 @@ const APP_NAME = "Quasar";
     saveChats();
     renderAll();
     scrollConversation(true);
-    thinkingTimer = setInterval(updateThinkingTimers, 100);
+    thinkingTimer = setInterval(updateThinkingTimers, 250);
     try {
       const response = await fetchWithFirstByteTimeout(PROXY_URL, {
         method: 'POST',
@@ -1795,11 +1807,18 @@ const APP_NAME = "Quasar";
   function openMobileSidebar() {
     refs.appShell.classList.add('sidebar-open');
     refs.sidebarOverlay.hidden = false;
+    refs.sidebarToggle.setAttribute('aria-expanded', 'true');
+    refs.sidebarClose.focus();
   }
 
   function closeMobileSidebar() {
+    const wasOpen = refs.appShell.classList.contains('sidebar-open');
     refs.appShell.classList.remove('sidebar-open');
     refs.sidebarOverlay.hidden = true;
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      refs.sidebarToggle.setAttribute('aria-expanded', 'false');
+      if (wasOpen) refs.sidebarToggle.focus();
+    }
   }
 
   function toggleSidebar() {
@@ -1807,7 +1826,8 @@ const APP_NAME = "Quasar";
       if (refs.appShell.classList.contains('sidebar-open')) closeMobileSidebar();
       else openMobileSidebar();
     } else {
-      refs.appShell.classList.toggle('sidebar-collapsed');
+      const collapsed = refs.appShell.classList.toggle('sidebar-collapsed');
+      refs.sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
     }
   }
 
@@ -1845,8 +1865,10 @@ const APP_NAME = "Quasar";
   }
 
   function closeModelDropdown() {
+    const focusWasInside = refs.modelDropdown.contains(document.activeElement);
     refs.modelDropdown.hidden = true;
     refs.modelSelectorButton.setAttribute('aria-expanded', 'false');
+    if (focusWasInside) refs.modelSelectorButton.focus();
   }
 
   function toggleModelDropdown() {
@@ -1876,6 +1898,26 @@ const APP_NAME = "Quasar";
     refs.sidebarClose.addEventListener('click', closeMobileSidebar);
     refs.sidebarOverlay.addEventListener('click', closeMobileSidebar);
     refs.modelSelectorButton.addEventListener('click', toggleModelDropdown);
+    refs.modelSelectorButton.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      if (refs.modelDropdown.hidden) toggleModelDropdown();
+      const options = Array.from(refs.modelDropdown.querySelectorAll('[data-model-option]'));
+      const target = event.key === 'ArrowDown' ? options[0] : options[options.length - 1];
+      if (target) target.focus();
+    });
+    refs.modelDropdown.addEventListener('keydown', (event) => {
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const options = Array.from(refs.modelDropdown.querySelectorAll('[data-model-option]'));
+      const currentIndex = options.indexOf(document.activeElement);
+      let nextIndex = currentIndex;
+      if (event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % options.length;
+      if (event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + options.length) % options.length;
+      if (event.key === 'Home') nextIndex = 0;
+      if (event.key === 'End') nextIndex = options.length - 1;
+      event.preventDefault();
+      if (options[nextIndex]) options[nextIndex].focus();
+    });
     document.querySelectorAll('[data-model-option]').forEach((option) => {
       option.addEventListener('click', () => {
         const model = option.dataset.modelOption;
@@ -2009,15 +2051,21 @@ const APP_NAME = "Quasar";
         newChat();
       }
     });
-    window.addEventListener('online', () => showToast('Интернет-соединение восстановлено.', 'success'));
-    window.addEventListener('offline', () => showToast('Интернет-соединение потеряно. Ответы будут доступны после восстановления сети.', 'warning'));
+    window.addEventListener('online', () => {
+      updateConnectionStatus();
+      showToast('Интернет-соединение восстановлено.', 'success');
+    });
+    window.addEventListener('offline', () => {
+      updateConnectionStatus();
+      showToast('Интернет-соединение потеряно. Ответы будут доступны после восстановления сети.', 'warning');
+    });
     window.addEventListener('beforeunload', saveChats);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewportHeight);
   }
 
   function init() {
     refs.brandName.textContent = APP_NAME;
-    refs.brandStatus.textContent = `${APP_NAME} · онлайн`;
+    updateConnectionStatus();
     const savedTheme = getPreferredTheme();
     document.documentElement.dataset.theme = savedTheme;
     syncThemeColor(savedTheme);
