@@ -992,18 +992,26 @@ const APP_NAME = 'NeuroPulse AI';
   }
 
   async function createHttpError(response) {
+    let data = null;
+    try {
+      data = await response.json();
+    } catch (error) {}
+    const serverError = data && (data.error || data.details || data.raw);
+    const serverMessage = typeof serverError === 'string' ? serverError : serverError ? JSON.stringify(serverError) : '';
     const error = new Error(`HTTP ${response.status}`);
     error.status = response.status;
+    error.serverMessage = serverMessage;
     return error;
   }
 
   function showRequestError(error) {
-    if (error.status === 403) {
-      showToast('Доступ по этому домену запрещён сервером (403). Проверьте адрес Worker или настройки доступа.', 'error');
-      return;
-    }
-    if (error.status === 429) {
-      showToast('Все потоки сейчас заняты (429). Повторите запрос через 3 секунды.', 'warning');
+    if (error.status) {
+      const fallbackMessage = error.status === 403
+        ? 'Доступ по этому домену запрещён сервером. Проверьте адрес Worker или настройки доступа.'
+        : error.status === 429
+          ? 'Все потоки сейчас заняты. Повторите запрос через 3 секунды.'
+          : 'Не удалось получить ответ. Попробуйте ещё раз немного позже.';
+      showToast(`HTTP ${error.status}: ${error.serverMessage || fallbackMessage}`, error.status === 429 ? 'warning' : 'error');
       return;
     }
     if (!navigator.onLine || error instanceof TypeError) {
