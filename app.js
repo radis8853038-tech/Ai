@@ -63,6 +63,38 @@ const APP_NAME = "Quasar";
       price: '299 ₽'
     }
   };
+  const THINKING_STATUSES = [
+    'Анализирую запрос...',
+    'Изучаю детали задачи...',
+    'Глубоко рассуждаю...',
+    'Строю логическую цепочку...',
+    'Взвешиваю варианты решения...',
+    'Проверяю факты и связи...',
+    'Продумываю архитектуру ответа...',
+    'Ищу нестандартный подход...',
+    'Сверяю логику выводов...',
+    'Оцениваю возможные нюансы...',
+    'Сопоставляю данные...',
+    'Структурирую мысли...',
+    'Формулирую точный ответ...',
+    'Оттачиваю детали...',
+    'Проверяю качество решения...',
+    'Пишу ответ...',
+    'Сопоставляю альтернативы...',
+    'Проверяю предположения...',
+    'Уточняю ограничения задачи...',
+    'Строю пошаговый план...',
+    'Сверяю расчёты...',
+    'Оцениваю возможные риски...',
+    'Подбираю наглядные примеры...',
+    'Упрощаю сложные места...',
+    'Формирую структурированный ответ...',
+    'Финально сверяю логику...',
+    'Готовлю понятное объяснение...',
+    'Проверяю полноту ответа...',
+    'Завершаю рассуждение...',
+    'Формирую итог...'
+  ];
   const $ = (id) => document.getElementById(id);
   const refs = {
     appShell: $('app-shell'),
@@ -79,6 +111,10 @@ const APP_NAME = "Quasar";
     currentChatTitle: $('current-chat-title'),
     themeToggle: $('theme-toggle'),
     sidebarThemeToggle: $('sidebar-theme-toggle'),
+    modelSelector: $('model-selector'),
+    modelSelectorButton: $('model-selector-button'),
+    modelDropdown: $('model-dropdown'),
+    welcomeHeroScene: $('welcome-hero-scene'),
     topModelPill: $('top-model-pill'),
     conversation: $('conversation'),
     welcomeScreen: $('welcome-screen'),
@@ -213,6 +249,11 @@ const APP_NAME = "Quasar";
   let activeGeneration = null;
   let renderFrame = null;
   let thinkingTimer = null;
+  let thinkingStatusTimer = null;
+  let thinkingStatusMessageId = null;
+  let thinkingStatusIndex = 0;
+  let welcomeExitTimer = null;
+  let welcomeExitPending = false;
   let paymentTimer = null;
   let renameChatId = null;
   let exportChatId = null;
@@ -625,6 +666,69 @@ const APP_NAME = "Quasar";
         timer.textContent = `Думал ${(duration / 1000).toFixed(1)} сек`;
       }
     });
+    updateThinkingStatus();
+    scrollActiveThinkingContent();
+  }
+
+  function getActiveThinkingMessage() {
+    if (!isGenerating || !activeGeneration) return null;
+    return activeGeneration.state.message;
+  }
+
+  function updateThinkingStatus(animate = false) {
+    const message = getActiveThinkingMessage();
+    if (!message || !activeGeneration) return;
+    const state = activeGeneration.state;
+    document.querySelectorAll('.thinking-block').forEach((block) => {
+      const toggle = block.querySelector('[data-thinking-toggle]');
+      if (!toggle || toggle.dataset.thinkingToggle !== message.id) return;
+      const title = toggle.querySelector('.thinking-title');
+      const thinking = Boolean(state.reasoningStartedAt && !state.reasoningFinishedAt);
+      if (thinking) {
+        if (thinkingStatusMessageId !== message.id) {
+          thinkingStatusMessageId = message.id;
+          thinkingStatusIndex = 0;
+        }
+        if (animate) {
+          title.classList.remove('status-fade');
+          void title.offsetWidth;
+          title.classList.add('status-fade');
+        }
+        title.textContent = THINKING_STATUSES[thinkingStatusIndex];
+      } else {
+        const duration = state.reasoningStartedAt ? (state.reasoningFinishedAt || Date.now()) - state.reasoningStartedAt : Number(message.reasoningDuration) || 0;
+        title.textContent = `Мыслительный процесс завершён за ${(duration / 1000).toFixed(1)} сек (нажмите, чтобы скрыть/показать ход мыслей)`;
+      }
+    });
+  }
+
+  function startThinkingStatus(messageId) {
+    if (thinkingStatusTimer) return;
+    thinkingStatusMessageId = messageId;
+    thinkingStatusIndex = 0;
+    updateThinkingStatus();
+    thinkingStatusTimer = setInterval(() => {
+      thinkingStatusIndex = (thinkingStatusIndex + 1) % THINKING_STATUSES.length;
+      updateThinkingStatus(true);
+    }, 2200);
+  }
+
+  function stopThinkingStatus() {
+    if (thinkingStatusTimer) clearInterval(thinkingStatusTimer);
+    thinkingStatusTimer = null;
+    thinkingStatusMessageId = null;
+    updateThinkingStatus();
+  }
+
+  function scrollActiveThinkingContent() {
+    const message = getActiveThinkingMessage();
+    if (!message) return;
+    document.querySelectorAll('.thinking-block').forEach((block) => {
+      const toggle = block.querySelector('[data-thinking-toggle]');
+      if (!toggle || toggle.dataset.thinkingToggle !== message.id || !message.thinkingOpen) return;
+      const content = block.querySelector('.thinking-content');
+      if (content) content.scrollTop = content.scrollHeight;
+    });
   }
 
   function createThinkingBlock(message) {
@@ -645,7 +749,13 @@ const APP_NAME = "Quasar";
       <span class="thinking-timer" data-thinking-timer data-message-id="${escapeHtml(message.id)}"></span>
       <i class="chevron" data-lucide="chevron-down"></i>
     `;
-    toggle.querySelector('.thinking-title').textContent = isThinking ? 'Quasar DeepThink размышляет...' : 'Процесс размышления (нажмите, чтобы развернуть)';
+    const duration = startedAt ? (finishedAt || Date.now()) - startedAt : Number(message.reasoningDuration) || 0;
+    const title = isThinking
+      ? THINKING_STATUSES[thinkingStatusIndex]
+      : duration > 0
+        ? `Мыслительный процесс завершён за ${(duration / 1000).toFixed(1)} сек (нажмите, чтобы скрыть/показать ход мыслей)`
+        : 'Процесс размышления (нажмите, чтобы развернуть)';
+    toggle.querySelector('.thinking-title').textContent = title;
     const content = document.createElement('div');
     content.className = 'thinking-content';
     content.hidden = message.thinkingOpen !== true;
@@ -764,11 +874,30 @@ const APP_NAME = "Quasar";
     const messages = chat ? chat.messages : [];
     refs.currentChatTitle.textContent = chat ? chat.title : 'Новый диалог';
     const hasMessages = messages.length > 0;
-    refs.welcomeScreen.hidden = hasMessages;
-    refs.messageList.hidden = !hasMessages;
-    if (hasMessages) {
-      renderMessages(true);
+    if (!hasMessages) {
+      if (welcomeExitTimer) clearTimeout(welcomeExitTimer);
+      welcomeExitTimer = null;
+      welcomeExitPending = false;
+      refs.welcomeScreen.hidden = false;
+      refs.welcomeScreen.classList.remove('welcome-leaving');
+      refs.messageList.hidden = true;
+      return;
     }
+    refs.messageList.hidden = false;
+    if (welcomeExitPending) {
+      if (!refs.welcomeScreen.classList.contains('welcome-leaving')) {
+        refs.welcomeScreen.classList.add('welcome-leaving');
+        welcomeExitTimer = setTimeout(() => {
+          refs.welcomeScreen.hidden = true;
+          refs.welcomeScreen.classList.remove('welcome-leaving');
+          welcomeExitPending = false;
+          welcomeExitTimer = null;
+        }, 650);
+      }
+    } else {
+      refs.welcomeScreen.hidden = true;
+    }
+    renderMessages(true);
   }
 
   function renderAll() {
@@ -984,6 +1113,7 @@ const APP_NAME = "Quasar";
       state.reasoningFinishedAt = Date.now();
       state.message.reasoningDuration = state.reasoningFinishedAt - state.reasoningStartedAt;
       state.message.thinkingOpen = false;
+      stopThinkingStatus();
     }
   }
 
@@ -995,6 +1125,7 @@ const APP_NAME = "Quasar";
     state.message.reasoning = state.reasoning;
     state.message.reasoningDuration = Date.now() - state.reasoningStartedAt;
     state.message.thinkingOpen = true;
+    startThinkingStatus(state.message.id);
     scheduleStreamRender();
   }
 
@@ -1308,6 +1439,7 @@ const APP_NAME = "Quasar";
         activeGeneration = null;
         if (thinkingTimer) clearInterval(thinkingTimer);
         thinkingTimer = null;
+        stopThinkingStatus();
         saveChats();
         renderAll();
         scrollConversation(true);
@@ -1346,7 +1478,11 @@ const APP_NAME = "Quasar";
       usage.uploads = (Number(usage.uploads) || 0) + 1;
       saveUsage();
     }
-    let chat = getActiveChat();
+    const previousChat = getActiveChat();
+    if (!hasOverride && (!previousChat || previousChat.messages.length === 0) && !refs.welcomeScreen.hidden) {
+      welcomeExitPending = true;
+    }
+    let chat = previousChat;
     if (!chat) {
       chat = createChat();
       chats.unshift(chat);
@@ -1601,11 +1737,52 @@ const APP_NAME = "Quasar";
     }
   }
 
+  function closeModelDropdown() {
+    refs.modelDropdown.hidden = true;
+    refs.modelSelectorButton.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleModelDropdown() {
+    const willOpen = refs.modelDropdown.hidden;
+    refs.modelDropdown.hidden = !willOpen;
+    refs.modelSelectorButton.setAttribute('aria-expanded', String(willOpen));
+  }
+
+  function handleHeroPointer(event) {
+    const scene = refs.welcomeHeroScene;
+    const rect = scene.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = (event.clientX - rect.left) / rect.width - 0.5;
+    const y = (event.clientY - rect.top) / rect.height - 0.5;
+    scene.style.setProperty('--hero-ry', `${(x * 18).toFixed(2)}deg`);
+    scene.style.setProperty('--hero-rx', `${(-y * 14).toFixed(2)}deg`);
+  }
+
+  function resetHeroPointer() {
+    refs.welcomeHeroScene.style.setProperty('--hero-ry', '0deg');
+    refs.welcomeHeroScene.style.setProperty('--hero-rx', '0deg');
+  }
+
   function bindEvents() {
     refs.newChatButton.addEventListener('click', newChat);
     refs.sidebarToggle.addEventListener('click', toggleSidebar);
     refs.sidebarClose.addEventListener('click', closeMobileSidebar);
     refs.sidebarOverlay.addEventListener('click', closeMobileSidebar);
+    refs.modelSelectorButton.addEventListener('click', toggleModelDropdown);
+    document.querySelectorAll('[data-model-option]').forEach((option) => {
+      option.addEventListener('click', () => {
+        if (option.dataset.modelOption === 'v2') {
+          showToast('Модель Quasar v2.0 Ultra сейчас проходит закрытое тестирование и скоро станет доступна пользователям!', 'info');
+          return;
+        }
+        closeModelDropdown();
+      });
+    });
+    document.addEventListener('click', (event) => {
+      if (!event.target.closest('#model-selector')) closeModelDropdown();
+    });
+    refs.welcomeHeroScene.addEventListener('pointermove', handleHeroPointer);
+    refs.welcomeHeroScene.addEventListener('pointerleave', resetHeroPointer);
     refs.themeToggle.addEventListener('click', toggleTheme);
     refs.sidebarThemeToggle.addEventListener('click', toggleTheme);
     refs.attachButton.addEventListener('click', () => refs.fileInput.click());
@@ -1746,6 +1923,7 @@ const APP_NAME = "Quasar";
       if (event.key === 'Escape') {
         closeVisibleModals();
         closeMobileSidebar();
+        closeModelDropdown();
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === 'k') {
         event.preventDefault();

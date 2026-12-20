@@ -122,6 +122,27 @@
           <button class="icon-button" id="sidebar-toggle" type="button" aria-label="Открыть боковую панель">
             <i data-lucide="menu"></i>
           </button>
+          <div class="model-selector" id="model-selector">
+            <button class="model-selector-button" id="model-selector-button" type="button" aria-haspopup="true" aria-expanded="false">
+              <svg class="model-selector-logo" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z" fill="url(#selector-gradient)"/>
+                <circle cx="12" cy="12" r="2.4" fill="white"/>
+                <defs><linearGradient id="selector-gradient" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse"><stop stop-color="#A5B4FC"/><stop offset="1" stop-color="#38BDF8"/></linearGradient></defs>
+              </svg>
+              <span>Quasar v1.0</span>
+              <i class="model-selector-chevron" data-lucide="chevron-down"></i>
+            </button>
+            <div class="model-dropdown" id="model-dropdown" hidden>
+              <button class="model-option active" type="button" data-model-option="v1">
+                <span class="model-option-copy"><span class="model-option-title">Quasar v1.0 <span class="model-badge">Флагман</span></span><small>Универсальная модель нового поколения для кода, текстов, анализа фото и логики</small></span>
+                <span class="model-option-check">✓</span>
+              </button>
+              <button class="model-option" type="button" data-model-option="v2">
+                <span class="model-option-copy"><span class="model-option-title">Quasar v2.0 Ultra <span class="model-badge soon">Скоро</span></span><small>Сверхбольшая модель для научных исследований и сложных проектов (в разработке)</small></span>
+                <i class="model-option-clock" data-lucide="clock"></i>
+              </button>
+            </div>
+          </div>
           <div class="current-chat-copy">
             <h1 id="current-chat-title">Новый диалог</h1>
             <p><span class="status-dot"></span><span id="brand-status">Quasar · онлайн</span></p>
@@ -139,29 +160,33 @@
         <div class="welcome" id="welcome-screen">
           <div class="welcome-glow" aria-hidden="true"></div>
           <div class="welcome-content">
-            <div class="welcome-hero-logo" aria-hidden="true">
-              <svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <defs>
-                  <linearGradient id="hero-gradient" x1="12" y1="8" x2="84" y2="88" gradientUnits="userSpaceOnUse">
-                    <stop stop-color="#A5B4FC"/>
-                    <stop offset="0.5" stop-color="#818CF8"/>
-                    <stop offset="1" stop-color="#38BDF8"/>
-                  </linearGradient>
-                  <radialGradient id="hero-core" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(48 48) rotate(90) scale(30)">
-                    <stop stop-color="white"/>
-                    <stop offset="1" stop-color="#818CF8" stop-opacity="0"/>
-                  </radialGradient>
-                </defs>
-                <circle cx="48" cy="48" r="42" fill="url(#hero-core)" opacity="0.32"/>
-                <ellipse cx="48" cy="48" rx="39" ry="15" stroke="url(#hero-gradient)" stroke-opacity="0.42" stroke-width="1.4" transform="rotate(-28 48 48)"/>
-                <ellipse cx="48" cy="48" rx="39" ry="15" stroke="url(#hero-gradient)" stroke-opacity="0.2" stroke-width="1.2" transform="rotate(32 48 48)"/>
-                <path d="M48 10L55.5 40.5L86 48L55.5 55.5L48 86L40.5 55.5L10 48L40.5 40.5L48 10Z" fill="url(#hero-gradient)"/>
-                <circle cx="48" cy="48" r="8" fill="white" fill-opacity="0.94"/>
-              </svg>
+            <div class="welcome-hero-scene" id="welcome-hero-scene">
+              <div class="welcome-hero-logo" aria-hidden="true">
+                <div class="welcome-hero-logo-3d">
+                  <svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                      <linearGradient id="hero-gradient" x1="12" y1="8" x2="84" y2="88" gradientUnits="userSpaceOnUse">
+                        <stop stop-color="#A5B4FC"/>
+                        <stop offset="0.5" stop-color="#818CF8"/>
+                        <stop offset="1" stop-color="#38BDF8"/>
+                      </linearGradient>
+                      <radialGradient id="hero-core" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(48 48) rotate(90) scale(30)">
+                        <stop stop-color="white"/>
+                        <stop offset="1" stop-color="#818CF8" stop-opacity="0"/>
+                      </radialGradient>
+                    </defs>
+                    <circle class="quasar-core" cx="48" cy="48" r="42" fill="url(#hero-core)" opacity="0.32"/>
+                    <g class="quasar-orbit orbit-one"><ellipse cx="48" cy="48" rx="39" ry="15" stroke="url(#hero-gradient)" stroke-opacity="0.42" stroke-width="1.4" transform="rotate(-28 48 48)"/></g>
+                    <g class="quasar-orbit orbit-two"><ellipse cx="48" cy="48" rx="39" ry="15" stroke="url(#hero-gradient)" stroke-opacity="0.2" stroke-width="1.2" transform="rotate(32 48 48)"/></g>
+                    <path d="M48 10L55.5 40.5L86 48L55.5 55.5L48 86L40.5 55.5L10 48L40.5 40.5L48 10Z" fill="url(#hero-gradient)"/>
+                    <circle cx="48" cy="48" r="8" fill="white" fill-opacity="0.94"/>
+                  </svg>
+                </div>
+              </div>
             </div>
             <div class="welcome-badge"><i data-lucide="sparkles"></i><span>Российская ИИ-платформа · Работает без VPN</span></div>
             <h2>Quasar <span>AI</span></h2>
-            <p class="welcome-subtitle">Открытая ИИ-модель на наших серверах в России <b>·</b> Без VPN</p>
+            <p class="welcome-subtitle">Открытая языковая модель нового поколения, развёрнутая на наших выделенных серверах в России <b>·</b> Работает без VPN</p>
             <p class="welcome-description">Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на наших выделенных серверах в России.</p>
             <div class="welcome-features" aria-label="Преимущества">
               <span><i data-lucide="zap"></i>Мгновенные ответы</span>
