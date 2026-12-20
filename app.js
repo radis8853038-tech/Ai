@@ -1,109 +1,68 @@
-const APP_NAME = 'NeuroPulse AI';
+const PROXY_URL = "https://yellow-disk-0bcc.radis8853038.workers.dev";
+const APP_NAME = "Quasar";
 
 (() => {
   'use strict';
 
-  const API_URL = 'https://yellow-disk-0bcc.radis8853038.workers.dev';
-  const SYSTEM_PROMPT = `Ты — вежливый и точный ассистент платформы ${APP_NAME}. Отвечай на русском языке, структурированно и по существу. Если задача требует рассуждений, сначала подумай, а затем дай понятный итоговый ответ. Не выдумывай факты и честно обозначай неопределённость.`;
+  const SYSTEM_PROMPT = "Ты — интеллектуальный ИИ-ассистент платформы Quasar. Отвечай на русском языке максимально точно, структурированно, вежливо и по делу. Используй Markdown для оформления кода, списков и таблиц.";
   const STORAGE = {
-    chats: 'neuropulse_chats_v1',
-    activeChat: 'neuropulse_active_chat_v1',
-    theme: 'neuropulse_theme_v1',
-    usage: 'neuropulse_usage_v1',
-    subscription: 'neuropulse_subscription_v1',
-    mode: 'neuropulse_mode_v1'
+    chats: 'quasar_chats_v1',
+    activeChat: 'quasar_active_chat_v1',
+    theme: 'quasar_theme_v1',
+    usage: 'quasar_usage_v1',
+    subscription: 'quasar_subscription_v1',
+    mode: 'quasar_mode_v1'
   };
   const MODE_CONFIG = {
     quick: {
-      label: '⚡ Быстрый',
-      model: 'qwen4-unlim-noreason',
+      label: '⚡ Quasar Flash',
+      model: 'qwen4-35b-a3b-noreason',
       maxTokens: 2048
     },
     think: {
-      label: '🧠 Думать (Deep Think)',
-      model: 'qwen4-unlim',
+      label: '🧠 Quasar DeepThink',
+      model: 'qwen4-35b-a3b',
       maxTokens: 8000
     }
   };
   const PLAN_CONFIG = {
     free: {
       name: 'Free',
-      quickLimit: 15,
-      thinkLimit: 2,
+      quickLimit: 10,
+      thinkLimit: 1,
+      uploadLimit: 1,
+      durationDays: 0,
+      contextMessages: 12,
       price: '0 ₽'
+    },
+    week: {
+      name: 'Неделя безлимита',
+      quickLimit: 9999,
+      thinkLimit: 3,
+      uploadLimit: 9999,
+      durationDays: 7,
+      contextMessages: 12,
+      price: '50 ₽'
     },
     lite: {
       name: 'Лайт',
       quickLimit: 9999,
       thinkLimit: 15,
+      uploadLimit: 9999,
+      durationDays: 30,
+      contextMessages: 12,
       price: '149 ₽'
     },
     pro: {
-      name: 'Профи',
+      name: 'Профи / DeepThink',
       quickLimit: 9999,
       thinkLimit: 9999,
+      uploadLimit: 9999,
+      durationDays: 30,
+      contextMessages: 30,
       price: '299 ₽'
     }
   };
-  const LEGAL_DOCS = {
-    terms: {
-      title: 'Пользовательское соглашение',
-      html: `
-        <p>Данное соглашение регулирует использование сервиса ${APP_NAME}. Начиная работать с сервисом, вы подтверждаете, что прочитали и приняли его условия.</p>
-        <h3>1. Предмет соглашения</h3>
-        <p>${APP_NAME} предоставляет доступ к генеративным моделям искусственного интеллекта через веб-интерфейс. Результат работы модели является помощником и не заменяет профессиональную юридическую, медицинскую, финансовую или иную консультацию.</p>
-        <h3>2. Допустимое использование</h3>
-        <ul>
-          <li>Не используйте сервис для незаконной деятельности, нарушения прав третьих лиц или распространения вредоносного кода.</li>
-          <li>Не пытайтесь обойти технические ограничения, получить доступ к служебным данным или нарушить работу сервиса.</li>
-          <li>Не загружайте материалы, на использование которых у вас нет прав.</li>
-        </ul>
-        <h3>3. Лимиты и доступность</h3>
-        <p>На бесплатном тарифе действуют дневные лимиты сообщений. Доступность моделей и скорость ответа могут зависеть от загруженности инфраструктуры. Мы можем изменять функциональность сервиса в интересах его стабильной работы.</p>
-        <h3>4. Демонстрационная оплата</h3>
-        <p>В настоящей презентационной версии оформление подписки имитируется. Реальное списание не происходит, банковские реквизиты не запрашиваются и не передаются. Промокод STARTPRO активирует демо-тариф «Профи» на 30 дней.</p>
-        <h3>5. Ответственность</h3>
-        <p>Вы самостоятельно проверяете важную информацию, сгенерированную моделью. Сервис предоставляется «как есть» в объёме, допустимом применимым законодательством.</p>
-        <h3>6. Контакты</h3>
-        <p>Вопросы по соглашению можно направить через <a href="https://github.com/radis8853038-tech/Ai" target="_blank" rel="noopener noreferrer">репозиторий проекта</a>.</p>
-      `
-    },
-    privacy: {
-      title: 'Политика конфиденциальности',
-      html: `
-        <p>Мы стремимся минимизировать данные и не хранить ключи доступа в браузере. Эта политика описывает, как используются данные в ${APP_NAME}.</p>
-        <h3>Данные в браузере</h3>
-        <p>История диалогов, выбранная тема, режим генерации, счётчики лимитов и демо-подписка сохраняются в localStorage вашего браузера. Эти данные остаются на вашем устройстве, пока вы не очистите хранилище сайта.</p>
-        <h3>Передача сообщений</h3>
-        <p>Для получения ответа текст сообщения и необходимый контекст отправляются на закрытый сервер-посредник Cloudflare Worker. В frontend-коде отсутствуют API-ключи и секреты; авторизация выполняется на серверной стороне.</p>
-        <h3>Файлы cookie и аналитика</h3>
-        <p>Приложение не использует собственные рекламные cookie и не добавляет аналитические трекеры. Подключённые CDN могут обрабатывать технические данные при загрузке статических ресурсов в соответствии со своими политиками.</p>
-        <h3>Удаление данных</h3>
-        <p>Вы можете удалить отдельный диалог в боковой панели или очистить данные сайта в настройках браузера. Это удалит локальную историю и настройки.</p>
-        <h3>Контакты</h3>
-        <p>По вопросам конфиденциальности обращайтесь через <a href="https://github.com/radis8853038-tech/Ai" target="_blank" rel="noopener noreferrer">репозиторий проекта</a>.</p>
-      `
-    },
-    about: {
-      title: 'О сервисе и контакты',
-      html: `
-        <p>${APP_NAME} — быстрый веб-ассистент для повседневных задач: программирования, математики, текстов, бизнес-планирования и редактуры.</p>
-        <h3>Возможности</h3>
-        <ul>
-          <li>Потоковый вывод ответа в реальном времени.</li>
-          <li>Режим глубокого размышления с сворачиваемым блоком рассуждений.</li>
-          <li>Подсветка кода, копирование ответов и экспорт истории.</li>
-          <li>Тёмная и светлая темы, адаптация под телефон и планшет.</li>
-        </ul>
-        <h3>Технологии</h3>
-        <p>Статический интерфейс на HTML5, CSS3 и JavaScript ES6+. Запросы отправляются через Cloudflare Worker без публикации секретных ключей во фронтенде.</p>
-        <h3>Контакты проекта</h3>
-        <p>Репозиторий и обратная связь: <a href="https://github.com/radis8853038-tech/Ai" target="_blank" rel="noopener noreferrer">github.com/radis8853038-tech/Ai</a>.</p>
-        <p>Это демонстрационная версия сервиса. Оплата в интерфейсе имитируется.</p>
-      `
-    }
-  };
-
   const $ = (id) => document.getElementById(id);
   const refs = {
     appShell: $('app-shell'),
@@ -119,6 +78,7 @@ const APP_NAME = 'NeuroPulse AI';
     brandStatus: $('brand-status'),
     currentChatTitle: $('current-chat-title'),
     themeToggle: $('theme-toggle'),
+    sidebarThemeToggle: $('sidebar-theme-toggle'),
     topModelPill: $('top-model-pill'),
     conversation: $('conversation'),
     welcomeScreen: $('welcome-screen'),
@@ -126,19 +86,24 @@ const APP_NAME = 'NeuroPulse AI';
     chatForm: $('chat-form'),
     messageInput: $('message-input'),
     sendButton: $('send-button'),
+    attachButton: $('attach-button'),
+    fileInput: $('file-input'),
+    attachmentPreview: $('attachment-preview'),
     quickUsageLabel: $('quick-usage-label'),
     quickUsageValue: $('quick-usage-value'),
     quickUsageBar: $('quick-usage-bar'),
     thinkUsageLabel: $('think-usage-label'),
     thinkUsageValue: $('think-usage-value'),
     thinkUsageBar: $('think-usage-bar'),
+    uploadUsageLabel: $('upload-usage-label'),
+    uploadUsageValue: $('upload-usage-value'),
+    uploadUsageBar: $('upload-usage-bar'),
     planBadge: $('plan-badge'),
     proBadge: $('pro-badge'),
     planExpiry: $('plan-expiry'),
     profileCard: $('profile-card'),
     upgradeButton: $('upgrade-button'),
     settingsButton: $('settings-button'),
-    currentYear: $('current-year'),
     toastRegion: $('toast-region'),
     pricingModal: $('pricing-modal'),
     pricingView: $('pricing-view'),
@@ -152,10 +117,7 @@ const APP_NAME = 'NeuroPulse AI';
     renameForm: $('rename-form'),
     renameInput: $('rename-input'),
     exportModal: $('export-modal'),
-    exportChatName: $('export-chat-name'),
-    legalModal: $('legal-modal'),
-    legalTitle: $('legal-title'),
-    legalContent: $('legal-content')
+    exportChatName: $('export-chat-name')
   };
 
   function readStorage(key, fallback) {
@@ -187,6 +149,26 @@ const APP_NAME = 'NeuroPulse AI';
     return `${year}-${month}-${day}`;
   }
 
+  const MAX_FILE_SIZE = 10 * 1024 * 1024;
+  const MAX_TEXT_FILE_SIZE = 2 * 1024 * 1024;
+  const TEXT_FILE_EXTENSIONS = ['txt', 'md', 'py', 'js', 'html', 'css', 'json', 'csv'];
+  const IMAGE_FILE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
+
+  function normalizeAttachment(value) {
+    if (!value || typeof value !== 'object') return null;
+    const type = value.type === 'image' ? 'image' : value.type === 'file' ? 'file' : null;
+    if (!type) return null;
+    const name = String(value.name || 'attachment').slice(0, 255);
+    const size = Math.max(0, Number(value.size) || 0);
+    const mime = String(value.mime || '').slice(0, 100);
+    if (type === 'image') {
+      const dataUrl = String(value.dataUrl || '');
+      if (!/^data:image\/(jpeg|png|webp);base64,/i.test(dataUrl)) return null;
+      return { type, name, size, mime, dataUrl };
+    }
+    return { type, name, size, mime, text: String(value.text || '').slice(0, MAX_TEXT_FILE_SIZE) };
+  }
+
   function normalizeChats(value) {
     if (!Array.isArray(value)) return [];
     return value
@@ -205,7 +187,8 @@ const APP_NAME = 'NeuroPulse AI';
             reasoning: String(message.reasoning || ''),
             createdAt: Number(message.createdAt) || Date.now(),
             reasoningDuration: Number(message.reasoningDuration) || 0,
-            thinkingOpen: false
+            thinkingOpen: false,
+            attachment: normalizeAttachment(message.attachment)
           }))
       }));
   }
@@ -216,10 +199,11 @@ const APP_NAME = 'NeuroPulse AI';
     activeChatId = null;
   }
   let currentMode = readStorage(STORAGE.mode, 'quick') === 'think' ? 'think' : 'quick';
-  let usage = readStorage(STORAGE.usage, { date: getDayKey(), quick: 0, think: 0 });
-  if (!usage || typeof usage !== 'object') usage = { date: getDayKey(), quick: 0, think: 0 };
+  let usage = readStorage(STORAGE.usage, { date: getDayKey(), quick: 0, think: 0, uploads: 0 });
+  if (!usage || typeof usage !== 'object') usage = { date: getDayKey(), quick: 0, think: 0, uploads: 0 };
   usage.quick = Number(usage.quick) || 0;
   usage.think = Number(usage.think) || 0;
+  usage.uploads = Number(usage.uploads) || 0;
   let subscription = readStorage(STORAGE.subscription, { tier: 'free', expiresAt: null });
   if (!subscription || typeof subscription !== 'object' || !PLAN_CONFIG[subscription.tier]) {
     subscription = { tier: 'free', expiresAt: null };
@@ -232,7 +216,8 @@ const APP_NAME = 'NeuroPulse AI';
   let paymentTimer = null;
   let renameChatId = null;
   let exportChatId = null;
-  let selectedPlan = 'lite';
+  let selectedPlan = 'week';
+  let pendingAttachment = null;
   let lastFocusedElement = null;
 
   function saveChats() {
@@ -266,7 +251,7 @@ const APP_NAME = 'NeuroPulse AI';
   function resetUsageIfNeeded() {
     const today = getDayKey();
     if (usage.date !== today) {
-      usage = { date: today, quick: 0, think: 0 };
+      usage = { date: today, quick: 0, think: 0, uploads: 0 };
       saveUsage();
     }
   }
@@ -483,7 +468,7 @@ const APP_NAME = 'NeuroPulse AI';
     const expired = validateSubscription();
     const planKey = getPlanKey();
     const plan = PLAN_CONFIG[planKey];
-    const limits = { quick: plan.quickLimit, think: plan.thinkLimit };
+    const limits = { quick: plan.quickLimit, think: plan.thinkLimit, uploads: plan.uploadLimit };
     refs.planBadge.textContent = plan.name;
     refs.proBadge.hidden = planKey !== 'pro';
     refs.profileCard.classList.toggle('pro', planKey === 'pro');
@@ -502,9 +487,10 @@ const APP_NAME = 'NeuroPulse AI';
       valueElement.textContent = unlimited ? '∞' : String(remaining);
       barElement.style.width = unlimited ? '100%' : `${Math.max(0, Math.min(100, (remaining / limit) * 100))}%`;
     };
-    renderUsage('quick', refs.quickUsageLabel, refs.quickUsageValue, refs.quickUsageBar, 'Быстрые ответы');
-    renderUsage('think', refs.thinkUsageLabel, refs.thinkUsageValue, refs.thinkUsageBar, 'Думающий режим');
-    refs.upgradeButton.querySelector('span').textContent = planKey === 'pro' ? 'Управление тарифом' : 'Улучшить тариф (Pro)';
+    renderUsage('quick', refs.quickUsageLabel, refs.quickUsageValue, refs.quickUsageBar, 'Quasar Flash');
+    renderUsage('think', refs.thinkUsageLabel, refs.thinkUsageValue, refs.thinkUsageBar, 'Quasar DeepThink');
+    renderUsage('uploads', refs.uploadUsageLabel, refs.uploadUsageValue, refs.uploadUsageBar, 'Загрузки');
+    refs.upgradeButton.querySelector('span').textContent = planKey === 'pro' ? 'Управление тарифом' : 'Улучшить тариф';
     if (expired) {
       showToast('Срок демо-подписки истёк. Тариф Free активирован снова.', 'info');
     }
@@ -525,12 +511,14 @@ const APP_NAME = 'NeuroPulse AI';
       button.innerHTML = '<i data-lucide="square"></i><span>Остановить</span>';
     } else {
       button.classList.remove('stop');
-      button.disabled = !refs.messageInput.value.trim();
+      button.disabled = !refs.messageInput.value.trim() && !pendingAttachment;
       button.innerHTML = '<i data-lucide="send"></i><span>Отправить</span>';
     }
     document.querySelectorAll('[data-mode]').forEach((modeButton) => {
       modeButton.disabled = isGenerating;
     });
+    refs.attachButton.disabled = isGenerating;
+    refs.fileInput.disabled = isGenerating;
     refreshIcons();
   }
 
@@ -657,7 +645,7 @@ const APP_NAME = 'NeuroPulse AI';
       <span class="thinking-timer" data-thinking-timer data-message-id="${escapeHtml(message.id)}"></span>
       <i class="chevron" data-lucide="chevron-down"></i>
     `;
-    toggle.querySelector('.thinking-title').textContent = isThinking ? 'Нейросеть размышляет...' : 'Процесс размышления (нажмите, чтобы развернуть)';
+    toggle.querySelector('.thinking-title').textContent = isThinking ? 'Quasar DeepThink размышляет...' : 'Процесс размышления (нажмите, чтобы развернуть)';
     const content = document.createElement('div');
     content.className = 'thinking-content';
     content.hidden = message.thinkingOpen !== true;
@@ -692,7 +680,33 @@ const APP_NAME = 'NeuroPulse AI';
     if (message.role === 'user') {
       const bubble = document.createElement('div');
       bubble.className = 'user-bubble';
-      bubble.textContent = message.content;
+      if (message.content) {
+        const text = document.createElement('span');
+        text.className = 'user-text';
+        text.textContent = message.content;
+        bubble.append(text);
+      }
+      if (message.attachment) {
+        if (message.attachment.type === 'image') {
+          const image = document.createElement('img');
+          image.className = 'message-attachment-image';
+          image.src = message.attachment.dataUrl;
+          image.alt = message.attachment.name;
+          bubble.append(image);
+        } else {
+          const file = document.createElement('span');
+          file.className = 'message-attachment-file';
+          file.innerHTML = '<i data-lucide="file-text"></i>';
+          const fileCopy = document.createElement('span');
+          const fileName = document.createElement('strong');
+          fileName.textContent = message.attachment.name;
+          const fileSize = document.createElement('small');
+          fileSize.textContent = formatFileSize(message.attachment.size);
+          fileCopy.append(fileName, fileSize);
+          file.append(fileCopy);
+          bubble.append(file);
+        }
+      }
       body.append(bubble);
     } else {
       const content = document.createElement('div');
@@ -762,8 +776,166 @@ const APP_NAME = 'NeuroPulse AI';
     renderProfile();
     renderMode();
     renderConversation();
+    renderAttachmentPreview();
     renderComposerState();
     refreshIcons();
+  }
+
+  function formatFileSize(bytes) {
+    const value = Number(bytes) || 0;
+    if (value < 1024) return `${value} Б`;
+    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1).replace('.', ',')} КБ`;
+    return `${(value / (1024 * 1024)).toFixed(1).replace('.', ',')} МБ`;
+  }
+
+  function clearAttachment() {
+    pendingAttachment = null;
+    refs.fileInput.value = '';
+    renderAttachmentPreview();
+    renderComposerState();
+  }
+
+  function renderAttachmentPreview() {
+    const container = refs.attachmentPreview;
+    container.replaceChildren();
+    if (!pendingAttachment) {
+      container.hidden = true;
+      return;
+    }
+    container.hidden = false;
+    const item = document.createElement('div');
+    item.className = `attachment-item ${pendingAttachment.type}`;
+    let visual;
+    if (pendingAttachment.type === 'image') {
+      visual = document.createElement('img');
+      visual.className = 'attachment-thumbnail';
+      visual.src = pendingAttachment.dataUrl;
+      visual.alt = pendingAttachment.name;
+    } else {
+      visual = document.createElement('span');
+      visual.className = 'attachment-file-icon';
+      visual.innerHTML = '<i data-lucide="file-text"></i>';
+    }
+    const copy = document.createElement('span');
+    copy.className = 'attachment-copy';
+    const name = document.createElement('strong');
+    name.textContent = pendingAttachment.name;
+    const meta = document.createElement('small');
+    meta.textContent = formatFileSize(pendingAttachment.size);
+    copy.append(name, meta);
+    const remove = document.createElement('button');
+    remove.className = 'attachment-remove';
+    remove.type = 'button';
+    remove.dataset.removeAttachment = 'true';
+    remove.setAttribute('aria-label', 'Удалить вложение');
+    remove.innerHTML = '<i data-lucide="x"></i>';
+    item.append(visual, copy, remove);
+    container.append(item);
+    refreshIcons();
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Не удалось прочитать изображение.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function readFileAsText(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Не удалось прочитать текстовый файл.'));
+      reader.readAsText(file, 'UTF-8');
+    });
+  }
+
+  async function compressImage(file) {
+    const dataUrl = await readFileAsDataUrl(file);
+    const image = await new Promise((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error('Не удалось открыть изображение.'));
+      element.src = dataUrl;
+    });
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    if (!width || !height) throw new Error('Изображение имеет нулевой размер.');
+    const scale = Math.min(1, 1280 / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Браузер не смог подготовить изображение.');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  }
+
+  function showUploadLimitExceeded() {
+    showToast('Дневной лимит загрузок на тарифе Free исчерпан. Откройте тарифы для безлимитных загрузок.', 'warning', {
+      label: 'Открыть тарифы',
+      onClick: () => openPricing()
+    });
+  }
+
+  async function handleFileSelection(file) {
+    if (!file) return;
+    const extension = file.name.includes('.') ? file.name.split('.').pop().toLocaleLowerCase('ru') : '';
+    const isImage = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || IMAGE_FILE_EXTENSIONS.includes(extension);
+    const isText = TEXT_FILE_EXTENSIONS.includes(extension) || file.type.startsWith('text/') || ['application/json', 'application/javascript'].includes(file.type);
+    if (!isImage && !isText) {
+      showToast('Поддерживаются JPG, PNG, WEBP, TXT, MD, PY, JS, HTML, CSS, JSON и CSV.', 'warning');
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE || (isText && file.size > MAX_TEXT_FILE_SIZE)) {
+      showToast(isText ? 'Текстовый файл слишком большой. Максимум 2 МБ.' : 'Изображение слишком большое. Максимум 10 МБ.', 'error');
+      return;
+    }
+    const plan = getPlan();
+    if (!pendingAttachment && (Number(usage.uploads) || 0) >= plan.uploadLimit) {
+      showUploadLimitExceeded();
+      return;
+    }
+    try {
+      if (isImage) {
+        const dataUrl = await compressImage(file);
+        pendingAttachment = { type: 'image', name: file.name, size: file.size, mime: 'image/jpeg', dataUrl };
+      } else {
+        const text = await readFileAsText(file);
+        pendingAttachment = { type: 'file', name: file.name, size: file.size, mime: file.type || 'text/plain', text };
+      }
+      renderAttachmentPreview();
+      renderComposerState();
+    } catch (error) {
+      showToast(error.message || 'Не удалось прикрепить файл. Попробуйте другой файл.', 'error');
+    } finally {
+      refs.fileInput.value = '';
+    }
+  }
+
+  function getMessageText(message) {
+    const attachment = message.attachment;
+    if (!attachment) return message.content;
+    if (attachment.type === 'image') return message.content || 'Опиши это изображение';
+    const prompt = message.content || `Проанализируй файл ${attachment.name}`;
+    return `${prompt}\n\nФайл «${attachment.name}»:\n${attachment.text}`;
+  }
+
+  function toApiMessage(message) {
+    if (message.role === 'user' && message.attachment && message.attachment.type === 'image') {
+      return {
+        role: 'user',
+        content: [
+          { type: 'text', text: getMessageText(message) },
+          { type: 'image_url', image_url: { url: message.attachment.dataUrl } }
+        ]
+      };
+    }
+    return { role: message.role, content: getMessageText(message) };
   }
 
   function autoResizeInput() {
@@ -783,7 +955,7 @@ const APP_NAME = 'NeuroPulse AI';
   }
 
   function showLimitExceeded(mode) {
-    const label = mode === 'think' ? 'глубокого размышления' : 'быстрых ответов';
+    const label = mode === 'think' ? 'Quasar DeepThink' : 'Quasar Flash';
     const actions = [
       {
         label: mode === 'think' ? 'Перейти на быстрый режим' : 'Открыть тарифы',
@@ -1029,6 +1201,39 @@ const APP_NAME = 'NeuroPulse AI';
     showToast('Не удалось получить ответ. Попробуйте ещё раз немного позже.', 'error');
   }
 
+  function delayWithAbort(milliseconds, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) {
+        const error = new Error('Запрос отменён');
+        error.name = 'AbortError';
+        reject(error);
+        return;
+      }
+      const timer = setTimeout(() => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, milliseconds);
+      const onAbort = () => {
+        clearTimeout(timer);
+        const error = new Error('Запрос отменён');
+        error.name = 'AbortError';
+        reject(error);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+
+  async function fetchWithRetry(url, options, signal, attempt = 0) {
+    try {
+      return await fetch(url, options);
+    } catch (error) {
+      const transient = error instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(error.message || '');
+      if (signal.aborted || error.name === 'AbortError' || !transient || attempt >= 2) throw error;
+      await delayWithAbort(1000, signal);
+      return fetchWithRetry(url, options, signal, attempt + 1);
+    }
+  }
+
   async function requestAssistant(chat) {
     const assistantMessage = {
       id: createId(),
@@ -1046,8 +1251,8 @@ const APP_NAME = 'NeuroPulse AI';
     const mode = MODE_CONFIG[currentMode];
     const history = chat.messages
       .filter((message) => message.id !== assistantMessage.id)
-      .slice(-12)
-      .map((message) => ({ role: message.role, content: message.content }));
+      .slice(-(getPlan().contextMessages || 12))
+      .map((message) => toApiMessage(message));
     const requestMessages = [{ role: 'system', content: SYSTEM_PROMPT }, ...history];
     usage[currentMode] = (Number(usage[currentMode]) || 0) + 1;
     saveUsage();
@@ -1059,7 +1264,7 @@ const APP_NAME = 'NeuroPulse AI';
     scrollConversation(true);
     thinkingTimer = setInterval(updateThinkingTimers, 100);
     try {
-      const response = await fetch(API_URL, {
+      const response = await fetchWithRetry(PROXY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1072,7 +1277,7 @@ const APP_NAME = 'NeuroPulse AI';
         signal: controller.signal,
         credentials: 'omit',
         referrerPolicy: 'no-referrer'
-      });
+      }, controller.signal);
       if (!response.ok) throw await createHttpError(response);
       await consumeResponse(response, state);
       if (!state.content && !state.reasoning) {
@@ -1110,15 +1315,17 @@ const APP_NAME = 'NeuroPulse AI';
     }
   }
 
-  async function sendMessage(textOverride) {
+  async function sendMessage(textOverride, options = {}) {
     if (isGenerating) {
       stopGeneration();
       return;
     }
     const hasOverride = typeof textOverride === 'string';
     const text = (hasOverride ? textOverride : refs.messageInput.value).trim();
-    if (!text) {
-      if (!hasOverride) showToast('Введите сообщение, чтобы начать диалог.', 'warning');
+    const attachment = normalizeAttachment(options.attachment !== undefined ? options.attachment : pendingAttachment);
+    const isRegeneration = Boolean(options.regeneration);
+    if (!text && !attachment) {
+      if (!hasOverride) showToast('Введите сообщение или прикрепите файл.', 'warning');
       return;
     }
     resetUsageIfNeeded();
@@ -1131,6 +1338,14 @@ const APP_NAME = 'NeuroPulse AI';
       showLimitExceeded(currentMode);
       return;
     }
+    if (attachment && !isRegeneration) {
+      if ((Number(usage.uploads) || 0) >= plan.uploadLimit) {
+        showUploadLimitExceeded();
+        return;
+      }
+      usage.uploads = (Number(usage.uploads) || 0) + 1;
+      saveUsage();
+    }
     let chat = getActiveChat();
     if (!chat) {
       chat = createChat();
@@ -1142,14 +1357,16 @@ const APP_NAME = 'NeuroPulse AI';
       id: createId(),
       role: 'user',
       content: text,
-      createdAt: Date.now()
+      createdAt: Date.now(),
+      attachment
     };
     chat.messages.push(userMessage);
-    if (firstUserMessage) chat.title = makeTitle(text);
+    if (firstUserMessage) chat.title = makeTitle(text || (attachment ? attachment.name : 'Новый диалог'));
     chat.updatedAt = Date.now();
     if (!hasOverride) {
       refs.messageInput.value = '';
       autoResizeInput();
+      clearAttachment();
     }
     saveChats();
     renderAll();
@@ -1170,12 +1387,14 @@ const APP_NAME = 'NeuroPulse AI';
     let userIndex = assistantIndex - 1;
     while (userIndex >= 0 && chat.messages[userIndex].role !== 'user') userIndex -= 1;
     if (userIndex < 0) return;
-    const text = chat.messages[userIndex].content;
+    const userMessage = chat.messages[userIndex];
+    const text = userMessage.content;
+    const attachment = userMessage.attachment || null;
     chat.messages.splice(userIndex, assistantIndex - userIndex + 1);
     chat.updatedAt = Date.now();
     saveChats();
     renderAll();
-    await sendMessage(text);
+    await sendMessage(text, { attachment, regeneration: true });
   }
 
   function openRename(chatId) {
@@ -1210,6 +1429,9 @@ const APP_NAME = 'NeuroPulse AI';
         if (message.reasoning) {
           parts.push('### Процесс размышления', '', message.reasoning, '');
         }
+        if (message.attachment) {
+          parts.push(`Приложение: ${message.attachment.name}`, message.attachment.type === 'file' ? message.attachment.text : '[Изображение]', '');
+        }
         parts.push(message.content || '—', '');
       });
       content = parts.join('\n');
@@ -1218,6 +1440,9 @@ const APP_NAME = 'NeuroPulse AI';
       const parts = [chat.title, `Экспортирован: ${new Date().toLocaleString('ru-RU')}`, ''];
       chat.messages.forEach((message) => {
         parts.push(`${message.role === 'user' ? 'Вы' : APP_NAME}:`, message.content || '—', '');
+        if (message.attachment) {
+          parts.push(`Приложение: ${message.attachment.name}`, message.attachment.type === 'file' ? message.attachment.text : '[Изображение]', '');
+        }
       });
       content = parts.join('\n');
       downloadFile(`${safeName}.txt`, content, 'text/plain;charset=utf-8');
@@ -1228,6 +1453,7 @@ const APP_NAME = 'NeuroPulse AI';
 
   function renderPricing() {
     const current = getPlanKey();
+    const labels = { free: 'Перейти на Free', week: 'Попробовать', lite: 'Оформить Лайт', pro: 'Оформить Профи' };
     document.querySelectorAll('[data-plan-card]').forEach((card) => {
       card.classList.toggle('current', card.dataset.planCard === current);
     });
@@ -1235,7 +1461,7 @@ const APP_NAME = 'NeuroPulse AI';
       const planKey = button.dataset.selectPlan;
       const isCurrent = planKey === current;
       button.disabled = isCurrent;
-      button.textContent = isCurrent ? 'Текущий тариф' : planKey === 'free' ? 'Перейти на Free' : planKey === 'lite' ? 'Оформить Лайт' : 'Оформить Профи';
+      button.textContent = isCurrent ? 'Текущий тариф' : labels[planKey] || 'Выбрать тариф';
     });
   }
 
@@ -1252,7 +1478,7 @@ const APP_NAME = 'NeuroPulse AI';
     refs.paymentView.hidden = false;
     refs.paymentSummary.replaceChildren();
     const name = document.createElement('strong');
-    name.textContent = `Тариф ${plan.name} · 30 дней`;
+    name.textContent = `Тариф ${plan.name} · ${plan.durationDays} дней`;
     const price = document.createElement('span');
     price.textContent = plan.price;
     refs.paymentSummary.append(name, price);
@@ -1271,14 +1497,15 @@ const APP_NAME = 'NeuroPulse AI';
 
   function activateTier(tier) {
     if (!PLAN_CONFIG[tier]) return;
+    const durationDays = PLAN_CONFIG[tier].durationDays;
     subscription = tier === 'free'
       ? { tier: 'free', expiresAt: null }
-      : { tier, expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 };
+      : { tier, expiresAt: Date.now() + durationDays * 24 * 60 * 60 * 1000 };
     saveSubscription();
     renderProfile();
     renderPricing();
     closeModal('pricing-modal');
-    showToast(tier === 'free' ? 'Тариф Free активирован.' : `Тариф ${PLAN_CONFIG[tier].name} активирован на 30 дней (демо).`, 'success');
+    showToast(tier === 'free' ? 'Тариф Free активирован.' : `Тариф ${PLAN_CONFIG[tier].name} активирован на ${durationDays} дней (демо).`, 'success');
   }
 
   function applyPromo() {
@@ -1291,14 +1518,6 @@ const APP_NAME = 'NeuroPulse AI';
     }
   }
 
-  function openLegal(key) {
-    const documentData = LEGAL_DOCS[key];
-    if (!documentData) return;
-    refs.legalTitle.textContent = documentData.title;
-    refs.legalContent.innerHTML = documentData.html;
-    openModal('legal-modal');
-  }
-
   function switchChat(chatId) {
     if (isGenerating) {
       showToast('Сначала остановите генерацию или дождитесь ответа.', 'warning');
@@ -1306,6 +1525,7 @@ const APP_NAME = 'NeuroPulse AI';
     }
     if (!chats.some((chat) => chat.id === chatId)) return;
     activeChatId = chatId;
+    clearAttachment();
     saveChats();
     renderAll();
     closeMobileSidebar();
@@ -1317,6 +1537,7 @@ const APP_NAME = 'NeuroPulse AI';
       return;
     }
     activeChatId = null;
+    clearAttachment();
     saveChats();
     refs.messageInput.value = '';
     autoResizeInput();
@@ -1366,9 +1587,11 @@ const APP_NAME = 'NeuroPulse AI';
       localStorage.setItem(STORAGE.theme, next);
     } catch (error) {}
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', next === 'light' ? '#f5f7fb' : '#0d0f14');
+    if (meta) meta.setAttribute('content', next === 'light' ? '#f5f7fb' : '#07080c');
     refs.themeToggle.innerHTML = `<i data-lucide="${next === 'light' ? 'moon' : 'sun'}"></i>`;
     refs.themeToggle.setAttribute('aria-label', next === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему');
+    refs.sidebarThemeToggle.innerHTML = `<i data-lucide="${next === 'light' ? 'moon' : 'sun'}"></i><span>${next === 'light' ? 'Тёмная тема' : 'Светлая тема'}</span>`;
+    refs.sidebarThemeToggle.setAttribute('aria-label', next === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему');
     refreshIcons();
   }
 
@@ -1384,6 +1607,12 @@ const APP_NAME = 'NeuroPulse AI';
     refs.sidebarClose.addEventListener('click', closeMobileSidebar);
     refs.sidebarOverlay.addEventListener('click', closeMobileSidebar);
     refs.themeToggle.addEventListener('click', toggleTheme);
+    refs.sidebarThemeToggle.addEventListener('click', toggleTheme);
+    refs.attachButton.addEventListener('click', () => refs.fileInput.click());
+    refs.fileInput.addEventListener('change', () => handleFileSelection(refs.fileInput.files[0]));
+    refs.attachmentPreview.addEventListener('click', (event) => {
+      if (event.target.closest('[data-remove-attachment]')) clearAttachment();
+    });
     refs.chatSearch.addEventListener('input', renderChatList);
     refs.chatList.addEventListener('click', (event) => {
       const item = event.target.closest('.chat-item');
@@ -1509,9 +1738,6 @@ const APP_NAME = 'NeuroPulse AI';
     document.querySelectorAll('[data-export-format]').forEach((button) => {
       button.addEventListener('click', () => exportChat(button.dataset.exportFormat));
     });
-    document.querySelectorAll('[data-legal]').forEach((button) => {
-      button.addEventListener('click', () => openLegal(button.dataset.legal));
-    });
     document.addEventListener('click', (event) => {
       const closer = event.target.closest('[data-close-modal]');
       if (closer) closeModal(closer.dataset.closeModal);
@@ -1535,10 +1761,6 @@ const APP_NAME = 'NeuroPulse AI';
   function init() {
     refs.brandName.textContent = APP_NAME;
     refs.brandStatus.textContent = `${APP_NAME} · онлайн`;
-    document.querySelectorAll('.footer-brand').forEach((element) => {
-      element.textContent = APP_NAME;
-    });
-    refs.currentYear.textContent = String(new Date().getFullYear());
     const savedTheme = (() => {
       try {
         return localStorage.getItem(STORAGE.theme) === 'light' ? 'light' : 'dark';
@@ -1548,6 +1770,7 @@ const APP_NAME = 'NeuroPulse AI';
     })();
     document.documentElement.dataset.theme = savedTheme;
     refs.themeToggle.innerHTML = `<i data-lucide="${savedTheme === 'light' ? 'moon' : 'sun'}"></i>`;
+    refs.sidebarThemeToggle.innerHTML = `<i data-lucide="${savedTheme === 'light' ? 'moon' : 'sun'}"></i><span>${savedTheme === 'light' ? 'Тёмная тема' : 'Светлая тема'}</span>`;
     resetUsageIfNeeded();
     validateSubscription();
     bindEvents();

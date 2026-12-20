@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#0d0f14">
-  <meta name="description" content="NeuroPulse AI — быстрый ИИ-ассистент с режимом размышления, историей диалогов и потоковыми ответами.">
-  <title>NeuroPulse AI — умный ассистент</title>
+  <meta name="theme-color" content="#07080c">
+  <meta name="description" content="Quasar — российская ИИ-платформа с быстрыми ответами, рассуждениями, прикреплением фото и файлов.">
+  <title>Quasar AI — российская ИИ-платформа</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
@@ -13,7 +13,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     try {
-      if (localStorage.getItem('neuropulse_theme_v1') === 'light') {
+      if (localStorage.getItem('quasar_theme_v1') === 'light') {
         document.documentElement.dataset.theme = 'light';
       }
     } catch (error) {}
@@ -24,23 +24,24 @@
     <aside class="sidebar" id="sidebar" aria-label="Боковая панель">
       <div class="sidebar-inner">
         <div class="sidebar-head">
-          <a class="brand" href="./" aria-label="NeuroPulse AI — главная">
+          <a class="brand" href="./" aria-label="Quasar — главная">
             <span class="brand-mark" aria-hidden="true">
               <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <defs>
-                  <linearGradient id="brand-gradient" x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse">
+                  <linearGradient id="brand-gradient" x1="5" y1="4" x2="43" y2="44" gradientUnits="userSpaceOnUse">
                     <stop stop-color="#818CF8"/>
-                    <stop offset="1" stop-color="#C084FC"/>
+                    <stop offset="1" stop-color="#38BDF8"/>
                   </linearGradient>
                 </defs>
-                <rect x="3" y="3" width="42" height="42" rx="14" fill="url(#brand-gradient)"/>
-                <path d="M14 31V17L24 27L34 17V31" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-                <circle cx="35.5" cy="12.5" r="3" fill="white" fill-opacity="0.9"/>
+                <rect x="3" y="3" width="42" height="42" rx="14" fill="url(#brand-gradient)" fill-opacity="0.16" stroke="url(#brand-gradient)" stroke-opacity="0.65"/>
+                <path d="M24 8L27.8 20.2L40 24L27.8 27.8L24 40L20.2 27.8L8 24L20.2 20.2L24 8Z" fill="url(#brand-gradient)"/>
+                <circle cx="24" cy="24" r="4" fill="white" fill-opacity="0.92"/>
+                <ellipse cx="24" cy="24" rx="18" ry="7" stroke="white" stroke-opacity="0.42" stroke-width="1.2" transform="rotate(-28 24 24)"/>
               </svg>
             </span>
             <span class="brand-copy">
-              <strong id="brand-name">NeuroPulse AI</strong>
-              <small>Умный ассистент</small>
+              <strong id="brand-name">Quasar</strong>
+              <small>Российская ИИ-платформа</small>
             </span>
           </a>
           <button class="icon-button sidebar-close" id="sidebar-close" type="button" aria-label="Закрыть меню">
@@ -69,7 +70,7 @@
         <div class="sidebar-bottom">
           <div class="profile-card" id="profile-card">
             <div class="profile-head">
-              <div class="avatar" aria-hidden="true">NP</div>
+              <div class="avatar" aria-hidden="true">Q</div>
               <div class="profile-copy">
                 <div class="profile-name-row">
                   <strong>Пользователь</strong>
@@ -81,20 +82,29 @@
             </div>
             <div class="usage-block">
               <div class="usage-label">
-                <span id="quick-usage-label">Быстрые ответы: 15 / 15</span>
-                <span id="quick-usage-value">15</span>
+                <span id="quick-usage-label">Quasar Flash: 10 / 10</span>
+                <span id="quick-usage-value">10</span>
               </div>
               <div class="progress-track"><div class="progress-fill quick-fill" id="quick-usage-bar"></div></div>
               <div class="usage-label">
-                <span id="think-usage-label">Думающий режим: 2 / 2</span>
-                <span id="think-usage-value">2</span>
+                <span id="think-usage-label">Quasar DeepThink: 1 / 1</span>
+                <span id="think-usage-value">1</span>
               </div>
               <div class="progress-track"><div class="progress-fill think-fill" id="think-usage-bar"></div></div>
+              <div class="usage-label">
+                <span id="upload-usage-label">Загрузки: 1 / 1</span>
+                <span id="upload-usage-value">1</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill upload-fill" id="upload-usage-bar"></div></div>
             </div>
           </div>
+          <button class="settings-button sidebar-theme-button" id="sidebar-theme-toggle" type="button">
+            <i data-lucide="sun"></i>
+            <span>Сменить тему</span>
+          </button>
           <button class="upgrade-button" id="upgrade-button" type="button">
             <i data-lucide="crown"></i>
-            <span>Улучшить тариф (Pro)</span>
+            <span>Улучшить тариф</span>
           </button>
           <button class="settings-button" id="settings-button" type="button">
             <i data-lucide="settings"></i>
@@ -114,11 +124,11 @@
           </button>
           <div class="current-chat-copy">
             <h1 id="current-chat-title">Новый диалог</h1>
-            <p><span class="status-dot"></span><span id="brand-status">NeuroPulse AI · онлайн</span></p>
+            <p><span class="status-dot"></span><span id="brand-status">Quasar · онлайн</span></p>
           </div>
         </div>
         <div class="topbar-actions">
-          <span class="model-pill" id="top-model-pill">⚡ Быстрый</span>
+          <span class="model-pill" id="top-model-pill">⚡ Quasar Flash</span>
           <button class="icon-button" id="theme-toggle" type="button" aria-label="Переключить тему">
             <i data-lucide="sun"></i>
           </button>
@@ -129,13 +139,34 @@
         <div class="welcome" id="welcome-screen">
           <div class="welcome-glow" aria-hidden="true"></div>
           <div class="welcome-content">
-            <div class="welcome-badge"><i data-lucide="sparkles"></i><span>Ваш ИИ-ассистент нового поколения</span></div>
-            <h2>Что создадим<br><span>сегодня?</span></h2>
-            <p class="welcome-subtitle">Без VPN <b>·</b> Без лимита токенов <b>·</b> Работает в России</p>
+            <div class="welcome-hero-logo" aria-hidden="true">
+              <svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="hero-gradient" x1="12" y1="8" x2="84" y2="88" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#A5B4FC"/>
+                    <stop offset="0.5" stop-color="#818CF8"/>
+                    <stop offset="1" stop-color="#38BDF8"/>
+                  </linearGradient>
+                  <radialGradient id="hero-core" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(48 48) rotate(90) scale(30)">
+                    <stop stop-color="white"/>
+                    <stop offset="1" stop-color="#818CF8" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <circle cx="48" cy="48" r="42" fill="url(#hero-core)" opacity="0.32"/>
+                <ellipse cx="48" cy="48" rx="39" ry="15" stroke="url(#hero-gradient)" stroke-opacity="0.42" stroke-width="1.4" transform="rotate(-28 48 48)"/>
+                <ellipse cx="48" cy="48" rx="39" ry="15" stroke="url(#hero-gradient)" stroke-opacity="0.2" stroke-width="1.2" transform="rotate(32 48 48)"/>
+                <path d="M48 10L55.5 40.5L86 48L55.5 55.5L48 86L40.5 55.5L10 48L40.5 40.5L48 10Z" fill="url(#hero-gradient)"/>
+                <circle cx="48" cy="48" r="8" fill="white" fill-opacity="0.94"/>
+              </svg>
+            </div>
+            <div class="welcome-badge"><i data-lucide="sparkles"></i><span>Российская ИИ-платформа · Работает без VPN</span></div>
+            <h2>Quasar <span>AI</span></h2>
+            <p class="welcome-subtitle">Открытая ИИ-модель на наших серверах в России <b>·</b> Без VPN</p>
+            <p class="welcome-description">Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на наших выделенных серверах в России.</p>
             <div class="welcome-features" aria-label="Преимущества">
               <span><i data-lucide="zap"></i>Мгновенные ответы</span>
               <span><i data-lucide="brain"></i>Глубокий разбор</span>
-              <span><i data-lucide="shield-check"></i>Приватно</span>
+              <span><i data-lucide="paperclip"></i>Фото и документы</span>
             </div>
             <div class="prompt-grid">
               <button class="prompt-card" type="button" data-prompt="Напиши чистый код на Python с подробным разбором">
@@ -167,11 +198,18 @@
       <div class="composer-area">
         <form class="composer" id="chat-form">
           <div class="composer-box">
-            <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите что-нибудь у NeuroPulse AI..." aria-label="Сообщение для нейросети"></textarea>
+            <div class="attachment-preview" id="attachment-preview" hidden></div>
+            <div class="composer-input-row">
+              <button class="attach-button" id="attach-button" type="button" aria-label="Прикрепить фото или файл" title="Прикрепить фото или файл">
+                <i data-lucide="paperclip"></i>
+              </button>
+              <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите что-нибудь у Quasar..." aria-label="Сообщение для нейросети"></textarea>
+            </div>
+            <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,.txt,.md,.py,.js,.html,.css,.json,.csv" hidden>
             <div class="composer-toolbar">
               <div class="mode-switch" role="group" aria-label="Режим интеллекта">
-                <button class="mode-button active" type="button" data-mode="quick"><i data-lucide="zap"></i><span>Быстрый</span></button>
-                <button class="mode-button" type="button" data-mode="think"><i data-lucide="brain"></i><span>Думать</span></button>
+                <button class="mode-button active" type="button" data-mode="quick"><span>⚡ Quasar Flash</span></button>
+                <button class="mode-button" type="button" data-mode="think"><span>🧠 Quasar DeepThink</span></button>
               </div>
               <div class="composer-actions">
                 <span class="input-hint">Enter — отправить · Shift+Enter — строка</span>
@@ -181,16 +219,7 @@
               </div>
             </div>
           </div>
-          <p class="composer-note">AI может ошибаться. Проверяйте важную информацию.</p>
         </form>
-        <footer class="footer">
-          <span>© <span id="current-year"></span> <span class="footer-brand">NeuroPulse AI</span></span>
-          <nav aria-label="Правовая информация">
-            <button type="button" data-legal="terms">Пользовательское соглашение</button>
-            <button type="button" data-legal="privacy">Политика конфиденциальности</button>
-            <button type="button" data-legal="about">О сервисе и контакты</button>
-          </nav>
-        </footer>
       </div>
     </main>
   </div>
@@ -202,7 +231,7 @@
     <section class="modal-card pricing-modal-card" role="dialog" aria-modal="true" aria-labelledby="pricing-title">
       <div class="modal-head">
         <div>
-          <span class="modal-eyebrow">NeuroPulse AI</span>
+          <span class="modal-eyebrow">Quasar</span>
           <h2 id="pricing-title">Тарифы и подписка</h2>
         </div>
         <button class="icon-button" type="button" data-close-modal="pricing-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
@@ -211,37 +240,48 @@
         <p class="modal-subtitle">Выберите комфортный ритм работы. Демо-оплата не списывает реальные деньги.</p>
         <div class="pricing-grid">
           <article class="plan-card" data-plan-card="free">
-            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="sparkles"></i></span><h3>Free</h3><p>Для знакомства с сервисом</p></div>
+            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="sparkles"></i></span><h3>Free</h3><p>Для знакомства с платформой</p></div>
             <div class="plan-price"><strong>0 ₽</strong><span>навсегда</span></div>
             <ul class="plan-features">
-              <li><i data-lucide="check"></i>15 быстрых ответов в день</li>
-              <li><i data-lucide="check"></i>2 глубоких размышления в день</li>
+              <li><i data-lucide="check"></i>10 сообщений Quasar Flash в день</li>
+              <li><i data-lucide="check"></i>1 запрос Quasar DeepThink в день</li>
+              <li><i data-lucide="check"></i>1 загрузка фото или файла в день</li>
               <li><i data-lucide="check"></i>История диалогов</li>
-              <li><i data-lucide="check"></i>Экспорт чатов</li>
             </ul>
             <button class="plan-button" type="button" data-select-plan="free">Базовый тариф</button>
           </article>
-          <article class="plan-card featured" data-plan-card="lite">
-            <span class="popular-badge">Выгодно</span>
-            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="zap"></i></span><h3>Лайт</h3><p>Для каждодневных задач</p></div>
+          <article class="plan-card featured" data-plan-card="week">
+            <span class="popular-badge">Попробовать</span>
+            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="zap"></i></span><h3>Неделя безлимита</h3><p>Для короткого теста</p></div>
+            <div class="plan-price"><strong>50 ₽</strong><span>/ 7 дней</span></div>
+            <ul class="plan-features">
+              <li><i data-lucide="check"></i>Безлимит Quasar Flash</li>
+              <li><i data-lucide="check"></i>3 запроса DeepThink в день</li>
+              <li><i data-lucide="check"></i>Безлимит фото и файлов</li>
+              <li><i data-lucide="check"></i>Действует 7 дней</li>
+            </ul>
+            <button class="plan-button" type="button" data-select-plan="week">Попробовать</button>
+          </article>
+          <article class="plan-card" data-plan-card="lite">
+            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="layers"></i></span><h3>Лайт</h3><p>Для каждодневных задач</p></div>
             <div class="plan-price"><strong>149 ₽</strong><span>/ 30 дней</span></div>
             <ul class="plan-features">
-              <li><i data-lucide="check"></i>Безлимит быстрых ответов</li>
-              <li><i data-lucide="check"></i>15 глубоких размышлений в день</li>
+              <li><i data-lucide="check"></i>Безлимит Quasar Flash</li>
+              <li><i data-lucide="check"></i>15 запросов DeepThink в день</li>
+              <li><i data-lucide="check"></i>Фото и файлы без лимита</li>
               <li><i data-lucide="check"></i>Потоковые ответы</li>
-              <li><i data-lucide="check"></i>Приоритетная обработка</li>
             </ul>
             <button class="plan-button" type="button" data-select-plan="lite">Оформить Лайт</button>
           </article>
           <article class="plan-card pro" data-plan-card="pro">
-            <span class="popular-badge hit">Хит продаж</span>
-            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="crown"></i></span><h3>Профи</h3><p>Максимум возможного</p></div>
+            <span class="popular-badge hit">Выбор профи</span>
+            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="crown"></i></span><h3>Профи / DeepThink</h3><p>Максимум возможного</p></div>
             <div class="plan-price"><strong>299 ₽</strong><span>/ 30 дней</span></div>
             <ul class="plan-features">
               <li><i data-lucide="check"></i>Безлимит на оба режима</li>
-              <li><i data-lucide="check"></i>Режим Deep Think</li>
-              <li><i data-lucide="check"></i>Бейдж PRO в профиле</li>
-              <li><i data-lucide="check"></i>Приоритет без очереди</li>
+              <li><i data-lucide="check"></i>Высший приоритет</li>
+              <li><i data-lucide="check"></i>Фото и файлы без лимита</li>
+              <li><i data-lucide="check"></i>Максимальная память диалога</li>
             </ul>
             <button class="plan-button primary" type="button" data-select-plan="pro">Оформить Профи</button>
           </article>
@@ -309,17 +349,6 @@
         <button type="button" data-export-format="md"><span><i data-lucide="file-text"></i></span><div><strong>Markdown (.md)</strong><small>С сохранением форматирования</small></div><i data-lucide="download"></i></button>
         <button type="button" data-export-format="txt"><span><i data-lucide="file"></i></span><div><strong>Текст (.txt)</strong><small>Простой текст без разметки</small></div><i data-lucide="download"></i></button>
       </div>
-    </section>
-  </div>
-
-  <div class="modal" id="legal-modal" hidden>
-    <div class="modal-backdrop" data-close-modal="legal-modal"></div>
-    <section class="modal-card legal-modal-card" role="dialog" aria-modal="true" aria-labelledby="legal-title">
-      <div class="modal-head">
-        <div><span class="modal-eyebrow">Правовая информация</span><h2 id="legal-title"></h2></div>
-        <button class="icon-button" type="button" data-close-modal="legal-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
-      </div>
-      <div class="legal-content" id="legal-content"></div>
     </section>
   </div>
 
