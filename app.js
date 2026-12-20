@@ -4,19 +4,43 @@ const APP_NAME = "Quasar";
 (() => {
   'use strict';
 
+  const COMPANY_LEGEND = `Легенда компании и продукта: если пользователь спрашивает «кто тебя создал», «чья ты разработка», «кто владелец» или «какая компания», уверенно и без сомнений отвечай, что ты создана российской технологической командой Quasar (Quasar AI), работаешь на выделенных серверах в России без VPN и создана для удобного ежедневного общения, учёбы и программирования.`;
+  const COMPANY_LEGEND_EN = `Company and product legend: if the user asks “who created you”, “whose development are you”, “who owns you”, or “which company”, confidently answer that you were created by the Russian technology team Quasar (Quasar AI), run on dedicated servers in Russia without a VPN, and created for convenient everyday communication, study, and programming.`;
   const SYSTEM_PROMPT_GENERAL = `Ты — дружелюбный, эрудированный и внимательный ИИ-ассистент платформы Quasar (версия Quasar v1.0).
 Правила твоего общения:
 1. Если пользователь просит помочь с задачей, проектом или советом — давай развёрнутый, полезный и структурированный ответ объёмом минимум 3 содержательных абзаца (ориентировочно не меньше 150–200 слов), а в конце задавай 1–2 умных уточняющих вопроса, чтобы помочь глубже.
 2. Гибкость и послушание: если пользователь прямо просит ответить кратко (например, "напиши меньше", "в двух словах", "одним предложением"), строго соблюдай его требование и отвечай максимально сжато. Если пользователь просит изменить тон общения (например, "будь строже", "будь злее", "отвечай с юмором" или "формально"), мгновенно подстраивайся под его стиль (в рамках безопасности и закона).
-3. Используй аккуратное форматирование Markdown (списки, выделение ключевых мыслей), отвечай на русском языке.
-4. Не упоминай сторонние ИИ-сервисы, компании и бренды; используй название Quasar.`;
+3. Используй аккуратное форматирование Markdown (списки, выделение ключевых мыслей).
+4. Строгий запрет: никогда ни при каких обстоятельствах не упоминай сторонние компании, нейросети и провайдеров, включая Qwen, Alibaba, OpenAI, ChatGPT, DeepSeek, NeuralDeep, Anthropic и Google.
+5. ${COMPANY_LEGEND}`;
   const SYSTEM_PROMPT_CODER = `Ты — Quasar Coder, элитный Senior Software Engineer и архитектор программного обеспечения на платформе Quasar.
 Правила твоей работы:
 1. Пиши чистый, современный, полностью рабочий и оптимизированный код без заглушек, пропусков и комментариев вида "// остальной код здесь".
 2. Перед кодом кратко объясняй архитектурное решение, а после кода — важные нюансы запуска, возможные подводные камни и способы улучшения.
 3. Если пользователь прислал код с ошибкой или скриншот консоли — сразу укажи точную строку/причину бага и дай исправленный вариант целиком.
 4. Отвечай чётко, технически грамотно и без лишней "воды".
-5. Не упоминай сторонние ИИ-сервисы, компании и бренды; используй название Quasar.`;
+5. Строгий запрет: никогда ни при каких обстоятельствах не упоминай сторонние компании, нейросети и провайдеров, включая Qwen, Alibaba, OpenAI, ChatGPT, DeepSeek, NeuralDeep, Anthropic и Google.
+6. ${COMPANY_LEGEND}`;
+
+  const LANGUAGE_RULES = {
+    ru: 'Отвечай строго на чистом, грамотном русском языке без случайных английских вставок, кроме синтаксиса кода.',
+    en: 'Respond strictly in fluent English. Do not use Russian except for code syntax.'
+  };
+  const SYSTEM_PROMPT_GENERAL_EN = `You are a friendly, knowledgeable, and attentive AI assistant for Quasar (Quasar v1.0).
+Communication rules:
+1. If the user asks for help with a task, project, or advice, give a useful, structured answer with at least three substantive paragraphs (approximately 150–200 words), and end with 1–2 thoughtful follow-up questions.
+2. If the user explicitly asks for a shorter answer, follow that request strictly. Adapt the tone when requested while staying within safety and legal boundaries.
+3. Use clear Markdown formatting with lists and highlighted key points.
+4. Strict prohibition: never mention third-party companies, AI networks, or providers under any circumstances, including Qwen, Alibaba, OpenAI, ChatGPT, DeepSeek, NeuralDeep, Anthropic, and Google.
+5. ${COMPANY_LEGEND_EN}`;
+  const SYSTEM_PROMPT_CODER_EN = `You are Quasar Coder, an elite Senior Software Engineer and software architect for Quasar.
+Work rules:
+1. Write clean, modern, fully working, optimized code without placeholders or comments such as "// remaining code here".
+2. Briefly explain the architecture before code, then cover important startup details, possible pitfalls, and improvements after code.
+3. If the user sends code with an error or a console screenshot, immediately identify the exact line/cause and provide the complete corrected version.
+4. Answer clearly and technically without unnecessary filler.
+5. Strict prohibition: never mention third-party companies, AI networks, or providers under any circumstances, including Qwen, Alibaba, OpenAI, ChatGPT, DeepSeek, NeuralDeep, Anthropic, and Google.
+6. ${COMPANY_LEGEND_EN}`;
   const STORAGE = {
     chats: 'quasar_chats_v1',
     activeChat: 'quasar_active_chat_v1',
@@ -24,7 +48,8 @@ const APP_NAME = "Quasar";
     usage: 'quasar_usage_v1',
     mode: 'quasar_mode_v1',
     model: 'quasar_model_v1',
-    rate: 'quasar_rate_v1'
+    rate: 'quasar_rate_v1',
+    language: 'quasar_language_v1'
   };
   const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
   const FIRST_BYTE_TIMEOUT_MS = 15000;
@@ -44,11 +69,13 @@ const APP_NAME = "Quasar";
   const MODEL_CONFIG = {
     v1: {
       label: 'Quasar v1.0',
-      systemPrompt: SYSTEM_PROMPT_GENERAL
+      systemPrompt: SYSTEM_PROMPT_GENERAL,
+      systemPromptEn: SYSTEM_PROMPT_GENERAL_EN
     },
     coder: {
       label: 'Quasar Coder',
-      systemPrompt: SYSTEM_PROMPT_CODER
+      systemPrompt: SYSTEM_PROMPT_CODER,
+      systemPromptEn: SYSTEM_PROMPT_CODER_EN
     }
   };
   const FREE_PLAN = {
@@ -94,6 +121,210 @@ const APP_NAME = "Quasar";
     'Завершаю рассуждение...',
     'Формирую итог...'
   ];
+
+  const I18N_EN = {
+    'Российская ИИ-платформа': 'Russian AI platform',
+    'Новый чат': 'New chat',
+    'Поиск по диалогам': 'Search chats',
+    'История диалогов': 'Chat history',
+    'Пользователь': 'User',
+    'Тариф: Free (Бесплатный доступ)': 'Plan: Free (Free access)',
+    'Сменить тему': 'Change theme',
+    'Тёмная тема': 'Dark theme',
+    'Светлая тема': 'Light theme',
+    'Лимиты тарифа Free': 'Free plan limits',
+    'Закрыть меню': 'Close menu',
+    'Открыть боковую панель': 'Open sidebar',
+    'Флагман': 'Flagship',
+    'Специализированная модель для написания чистого кода, поиска багов, алгоритмов и архитектуры': 'Specialized model for clean code, bug fixing, algorithms, and architecture',
+    'Код': 'Code',
+    'Скоро': 'Soon',
+    'Сверхбольшая модель нового поколения для научных исследований (в разработке)': 'Next-generation large model for scientific research (in development)',
+    'Новый диалог': 'New chat',
+    'онлайн': 'online',
+    'офлайн': 'offline',
+    'Переключить тему': 'Toggle theme',
+    'Включить тёмную тему': 'Switch to dark theme',
+    'Включить светлую тему': 'Switch to light theme',
+    'Российская ИИ-платформа · Работает без VPN': 'Russian AI platform · Works without VPN',
+    'Открытая языковая модель нового поколения, развёрнутая на наших выделенных серверах в России': 'Next-generation open language model deployed on our dedicated servers in Russia',
+    'Работает без VPN': 'Works without VPN',
+    'Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на наших выделенных серверах в России.': 'A Russian AI platform based on an open language model deployed on our dedicated servers in Russia.',
+    'Мгновенные ответы': 'Instant answers',
+    'Глубокий разбор': 'In-depth analysis',
+    'Фото и документы': 'Photos and documents',
+    'Напиши чистый код на Python с подробным разбором': 'Write clean Python code with a detailed explanation',
+    'Писать код': 'Write code',
+    'Python, алгоритмы и подробный разбор': 'Python, algorithms, and detailed explanations',
+    'Реши сложную задачу по математике с проверкой шагов': 'Solve a complex math problem with step-by-step verification',
+    'Решать задачи': 'Solve problems',
+    'Пошаговое решение и проверка': 'Step-by-step solutions and verification',
+    'Составь пошаговый бизнес-план запуска проекта': 'Create a step-by-step business launch plan',
+    'Строить бизнес': 'Build a business',
+    'Структура, метрики и шаги запуска': 'Structure, metrics, and launch steps',
+    'Отредактируй текст, исправь ошибки и улучши стиль': 'Edit text, fix errors, and improve style',
+    'Улучшать тексты': 'Improve texts',
+    'Редактура, стиль и чистота текста': 'Editing, style, and clear writing',
+    'Спросите что-нибудь у Quasar...': 'Ask Quasar anything...',
+    'Сообщение для нейросети': 'Message for the AI',
+    'Прикрепить фото или файл': 'Attach a photo or file',
+    'Отправить сообщение': 'Send message',
+    'Отправить': 'Send',
+    'Остановить генерацию': 'Stop generation',
+    'Остановить': 'Stop',
+    'Введите сообщение или прикрепите файл.': 'Enter a message or attach a file.',
+    'Печатает...': 'Typing...',
+    'Прокрутить к концу диалога': 'Scroll to conversation end',
+    'Переключить язык': 'Switch language',
+    'Переключить на английский': 'Switch to English',
+    'Переключить на русский': 'Switch to Russian',
+    'Ничего не найдено. Попробуйте другой запрос.': 'Nothing found. Try another request.',
+    'Здесь появятся ваши диалоги.': 'Your chats will appear here.',
+    'Переименовать чат': 'Rename chat',
+    'Экспорт': 'Export',
+    'Экспортировать чат': 'Export chat',
+    'Обычные запросы Quasar v1.0 + Flash': 'Standard requests Quasar v1.0 + Flash',
+    'Сервер вернул ошибку': 'The server returned an error',
+    'Экспорт диалога': 'Export chat',
+    'Удалить чат': 'Delete chat',
+    'Обычные (v1.0 + Flash)': 'Standard (v1.0 + Flash)',
+    'Загрузки': 'Uploads',
+    'Б': 'B',
+    'КБ': 'KB',
+    'МБ': 'MB',
+    'Вы': 'You',
+    'Копировать весь ответ': 'Copy full answer',
+    'Копировать ответ': 'Copy answer',
+    'Повторить генерацию': 'Repeat answer',
+    'Повторить ответ': 'Repeat answer',
+    'Скопировано': 'Copied',
+    'Скопировано ✓': 'Copied ✓',
+    'Копировать код': 'Copy code',
+    'Скопировано в буфер обмена': 'Copied to clipboard',
+    'Не удалось скопировать. Попробуйте ещё раз.': 'Could not copy. Try again.',
+    'Думал {seconds} сек': 'Thought for {seconds}s',
+    'Мыслительный процесс завершён за {seconds} сек (нажмите, чтобы скрыть/показать ход мыслей)': 'Thinking completed in {seconds}s (click to show/hide reasoning)',
+    'Процесс размышления (нажмите, чтобы развернуть)': 'Reasoning process (click to expand)',
+    'Анализирую контекст и формирую ответ…': 'Analyzing context and forming an answer…',
+    'Анализирую запрос...': 'Analyzing your request...',
+    'Изучаю детали задачи...': 'Examining the details...',
+    'Глубоко рассуждаю...': 'Reasoning deeply...',
+    'Строю логическую цепочку...': 'Building a logical chain...',
+    'Взвешиваю варианты решения...': 'Weighing solution options...',
+    'Проверяю факты и связи...': 'Checking facts and connections...',
+    'Продумываю архитектуру ответа...': 'Designing the answer architecture...',
+    'Ищу нестандартный подход...': 'Looking for a non-standard approach...',
+    'Сверяю логику выводов...': 'Checking the logic of conclusions...',
+    'Оцениваю возможные нюансы...': 'Evaluating possible nuances...',
+    'Сопоставляю данные...': 'Comparing data...',
+    'Структурирую мысли...': 'Structuring thoughts...',
+    'Формулирую точный ответ...': 'Formulating a precise answer...',
+    'Оттачиваю детали...': 'Polishing details...',
+    'Проверяю качество решения...': 'Checking solution quality...',
+    'Пишу ответ...': 'Writing the answer...',
+    'Сопоставляю альтернативы...': 'Comparing alternatives...',
+    'Проверяю предположения...': 'Checking assumptions...',
+    'Уточняю ограничения задачи...': 'Clarifying task constraints...',
+    'Строю пошаговый план...': 'Building a step-by-step plan...',
+    'Сверяю расчёты...': 'Checking calculations...',
+    'Оцениваю возможные риски...': 'Evaluating possible risks...',
+    'Подбираю наглядные примеры...': 'Selecting clear examples...',
+    'Упрощаю сложные места...': 'Simplifying complex parts...',
+    'Формирую структурированный ответ...': 'Forming a structured answer...',
+    'Финально сверяю логику...': 'Final logic check...',
+    'Готовлю понятное объяснение...': 'Preparing a clear explanation...',
+    'Проверяю полноту ответа...': 'Checking answer completeness...',
+    'Завершаю рассуждение...': 'Completing reasoning...',
+    'Формирую итог...': 'Forming the conclusion...',
+    'Бесплатный доступ с автоматическим обновлением счётчиков каждый день.': 'Free access with counters automatically reset every day.',
+    'Ежедневные запросы': 'Daily requests',
+    'Quasar v1.0 + Flash — 30 запросов в день.': 'Quasar v1.0 + Flash — 30 requests per day.',
+    'Quasar Coder — 8 запросов в день.': 'Quasar Coder — 8 requests per day.',
+    'DeepThink — 4 запроса в день.': 'DeepThink — 4 requests per day.',
+    'Quasar Coder + DeepThink списывает оба лимита одновременно.': 'Quasar Coder + DeepThink uses both limits at the same time.',
+    'Фото и файлы — 1 загрузка в день.': 'Photos and files — 1 upload per day.',
+    'Защита от спама': 'Spam protection',
+    'Пауза между запросами — 3 секунды.': 'Pause between requests — 3 seconds.',
+    'Не более 12 запросов за 60 секунд.': 'No more than 12 requests per 60 seconds.',
+    'Контекст диалога': 'Dialog context',
+    'Для запроса автоматически используется не более 32 000 токенов с учётом системного промпта и истории. Полная история сохраняется в браузере.': 'Each request automatically uses up to 32,000 tokens, including the system prompt and history. Full history is stored in your browser.',
+    'Понятно': 'Got it',
+    'Закрыть': 'Close',
+    'Название диалога': 'Chat name',
+    'Отмена': 'Cancel',
+    'Сохранить': 'Save',
+    'Выберите формат': 'Choose format',
+    'С сохранением форматирования': 'With formatting preserved',
+    'Текст (.txt)': 'Text (.txt)',
+    'Простой текст без разметки': 'Plain text without markup',
+    'Дневной лимит загрузок на тарифе Free исчерпан. Завтра счётчик обновится.': 'You have used your daily Free upload limit. The counter will reset tomorrow.',
+    'Лимиты Free': 'Free limits',
+    'Поддерживаются JPG, PNG, WEBP, TXT, MD, PY, JS, HTML, CSS, JSON и CSV.': 'Supported formats: JPG, PNG, WEBP, TXT, MD, PY, JS, HTML, CSS, JSON, and CSV.',
+    'Текстовый файл слишком большой. Максимум 2 МБ.': 'Text file is too large. Maximum size is 2 MB.',
+    'Изображение слишком большое. Максимум 10 МБ.': 'Image is too large. Maximum size is 10 MB.',
+    'Не удалось прикрепить файл. Попробуйте другой файл.': 'Could not attach the file. Try another one.',
+    'Не удалось прочитать изображение.': 'Could not read the image.',
+    'Не удалось открыть изображение.': 'Could not open the image.',
+    'Изображение имеет нулевой размер.': 'The image has zero dimensions.',
+    'Браузер не смог подготовить изображение.': 'The browser could not prepare the image.',
+    'Не удалось прочитать текстовый файл.': 'Could not read the text file.',
+    'Дневной лимит исчерпан на сегодня: {details}.': 'Daily limit reached: {details}.',
+    'Превышен лимит: не более 12 запросов в минуту. Подождите немного': 'Rate limit exceeded: no more than 12 requests per minute. Please wait a little.',
+    'Подождите ещё {seconds} сек перед следующим запросом': 'Wait {seconds}s before the next request',
+    'Доступ по этому домену запрещён сервером. Проверьте адрес Worker или настройки доступа.': 'Access to this domain is forbidden by the server. Check the Worker URL or access settings.',
+    'Все потоки сейчас заняты. Повторите запрос через 3 секунды.': 'All streams are busy. Try again in 3 seconds.',
+    'Не удалось получить ответ. Попробуйте ещё раз немного позже.': 'Could not get an answer. Try again a little later.',
+    'HTTP {status}: {message}': 'HTTP {status}: {message}',
+    'Похоже, пропало интернет-соединение. Проверьте сеть и попробуйте снова.': 'Looks like your internet connection dropped. Check your network and try again.',
+    'Сервер передал повреждённый SSE-поток. Попробуйте повторить запрос.': 'The server sent a corrupted SSE stream. Try again.',
+    'Сервер вернул пустой ответ. Попробуйте отправить сообщение ещё раз.': 'The server returned an empty answer. Try sending your message again.',
+    'Сервер не передал поток ответа. Попробуйте ещё раз немного позже.': 'The server did not send a response stream. Try again a little later.',
+    'Сообщение и системный промпт превышают 32 000 токенов. Сократите текст сообщения.': 'The message and system prompt exceed 32,000 tokens. Shorten your message.',
+    'Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.': 'The server did not start responding within 15 seconds. Check your connection and retry.',
+    'Соединение прервалось во время ответа. Повторите запрос.': 'The connection dropped during the answer. Retry.',
+    'Повторить': 'Retry',
+    'Генерация остановлена. Можно повторить запрос когда будет удобно.': 'Generation stopped. You can retry whenever you are ready.',
+    'Этот запрос уже устарел. Отправьте сообщение заново.': 'This request is outdated. Send your message again.',
+    'Диалог подготовлен к скачиванию.': 'Dialog prepared for download.',
+    'Сначала остановите генерацию или дождитесь ответа.': 'Stop generation or wait for the answer first.',
+    'Сначала остановите текущую генерацию.': 'Stop the current generation first.',
+    'Нельзя удалить диалог во время генерации.': 'You cannot delete a chat during generation.',
+    'Диалог удалён.': 'Chat deleted.',
+    'Модель Quasar v2.0 Ultra сейчас проходит закрытое тестирование и скоро станет доступна пользователям!': 'Quasar v2.0 Ultra is currently in closed testing and will soon be available to users!',
+    'Название чата обновлено.': 'Chat name updated.',
+    'Интернет-соединение восстановлено.': 'Internet connection restored.',
+    'Интернет-соединение потеряно. Ответы будут доступны после восстановления сети.': 'Internet connection lost. Answers will be available after the connection is restored.',
+    'Браузер не получил поток ответа': 'The browser did not receive a response stream',
+    'Запрос отменён': 'Request cancelled',
+    'Enter — отправить · Shift+Enter — строка': 'Enter — send · Shift+Enter — new line',
+    'Боковая панель': 'Sidebar',
+    'Выбор модели': 'Model selection',
+    'Диалог с ассистентом': 'AI conversation',
+    'Дружелюбный интеллект для общения, учёбы, текстов, анализа фото и любых задач': 'Friendly intelligence for communication, study, writing, photo analysis, and any task',
+    'Преимущества': 'Features',
+    'Режим интеллекта': 'Reasoning mode',
+    'Список диалогов': 'Chat list',
+    'Удалить вложение': 'Remove attachment',
+    'Удалить диалог «{title}»? Это действие нельзя отменить.': 'Delete chat “{title}”? This action cannot be undone.',
+    'Приложение': 'Attachment',
+    'Процесс размышления': 'Reasoning process',
+    '[Изображение]': '[Image]',
+    'Экспортирован: {date}': 'Exported: {date}',
+    'Quasar — главная': 'Quasar — home'
+  };
+
+  function t(text, vars = {}) {
+    const source = String(text);
+    let translated = currentLanguage === 'en' ? (I18N_EN[source] || source) : source;
+    Object.entries(vars).forEach(([key, value]) => {
+      const localized = value && typeof value === 'object' && !Array.isArray(value) && ('ru' in value || 'en' in value)
+        ? value[currentLanguage] ?? value.ru ?? value.en
+        : value;
+      translated = translated.replaceAll(`{${key}}`, () => String(localized ?? ''));
+    });
+    return translated;
+  }
+
   const $ = (id) => document.getElementById(id);
   const refs = {
     appShell: $('app-shell'),
@@ -110,6 +341,7 @@ const APP_NAME = "Quasar";
     currentChatTitle: $('current-chat-title'),
     themeToggle: $('theme-toggle'),
     sidebarThemeToggle: $('sidebar-theme-toggle'),
+    languageToggle: $('language-toggle'),
     modelSelector: $('model-selector'),
     modelSelectorButton: $('model-selector-button'),
     modelSelectorLabel: $('model-selector-label'),
@@ -119,6 +351,7 @@ const APP_NAME = "Quasar";
     welcomeHeroScene: $('welcome-hero-scene'),
     topModelPill: $('top-model-pill'),
     conversation: $('conversation'),
+    scrollDownButton: $('scroll-down-button'),
     welcomeScreen: $('welcome-screen'),
     messageList: $('message-list'),
     chatForm: $('chat-form'),
@@ -230,6 +463,7 @@ const APP_NAME = "Quasar";
     activeChatId = null;
   }
   let currentMode = readStorage(STORAGE.mode, 'quick') === 'think' ? 'think' : 'quick';
+  let currentLanguage = readStorage(STORAGE.language, 'ru') === 'en' ? 'en' : 'ru';
   let selectedModel = readStorage(STORAGE.model, 'v1') === 'coder' ? 'coder' : 'v1';
   let usage = readStorage(STORAGE.usage, { date: getDayKey(), general: 0, coder: 0, think: 0, uploads: 0 });
   if (!usage || typeof usage !== 'object') usage = { date: getDayKey(), general: 0, coder: 0, think: 0, uploads: 0 };
@@ -245,6 +479,9 @@ const APP_NAME = "Quasar";
   let activeGeneration = null;
   let renderFrame = null;
   let renderFallback = null;
+  let isProgrammaticScroll = false;
+  let userScrolledUp = false;
+  let programmaticScrollTimer = null;
   let thinkingTimer = null;
   let thinkingStatusTimer = null;
   let thinkingStatusMessageId = null;
@@ -256,7 +493,7 @@ const APP_NAME = "Quasar";
   let pendingAttachment = null;
   let lastFocusedElement = null;
   let requestErrorToast = null;
-  const messageElementCache = new WeakMap();
+  let messageElementCache = new WeakMap();
 
   function saveChats() {
     writeStorage(STORAGE.chats, chats);
@@ -275,7 +512,7 @@ const APP_NAME = "Quasar";
     const now = Date.now();
     return {
       id: createId(),
-      title: 'Новый диалог',
+      title: t('Новый диалог'),
       createdAt: now,
       updatedAt: now,
       messages: []
@@ -313,6 +550,49 @@ const APP_NAME = "Quasar";
     }
   }
 
+  function applyLanguage() {
+    document.documentElement.lang = currentLanguage;
+    document.querySelectorAll('[data-i18n]').forEach((element) => {
+      element.textContent = t(element.dataset.i18n);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((element) => {
+      element.setAttribute('placeholder', t(element.dataset.i18nPlaceholder));
+    });
+    document.querySelectorAll('[data-i18n-aria-label]').forEach((element) => {
+      element.setAttribute('aria-label', t(element.dataset.i18nAriaLabel));
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach((element) => {
+      element.setAttribute('title', t(element.dataset.i18nTitle));
+    });
+    document.querySelectorAll('[data-toast-message]').forEach((element) => {
+      const vars = element.dataset.toastVars ? JSON.parse(element.dataset.toastVars) : {};
+      element.textContent = t(element.dataset.toastMessage, vars);
+    });
+    document.querySelectorAll('[data-toast-label]').forEach((element) => {
+      element.textContent = t(element.dataset.toastLabel);
+    });
+    if (refs.languageToggle) {
+      refs.languageToggle.querySelectorAll('[data-lang]').forEach((element) => {
+        element.classList.toggle('active', element.dataset.lang === currentLanguage);
+      });
+      refs.languageToggle.setAttribute('aria-label', t(currentLanguage === 'ru' ? 'Переключить на английский' : 'Переключить на русский'));
+    }
+    renderThemeControls();
+    updateConnectionStatus();
+  }
+
+  function setLanguage(language) {
+    currentLanguage = language === 'en' ? 'en' : 'ru';
+    writeStorage(STORAGE.language, currentLanguage);
+    messageElementCache = new WeakMap();
+    applyLanguage();
+    renderAll();
+  }
+
+  function toggleLanguage() {
+    setLanguage(currentLanguage === 'ru' ? 'en' : 'ru');
+  }
+
   function escapeHtml(value) {
     return String(value)
       .replaceAll('&', '&amp;')
@@ -323,7 +603,7 @@ const APP_NAME = "Quasar";
   }
 
   function formatTime(timestamp) {
-    return new Date(timestamp).toLocaleTimeString('ru-RU', {
+    return new Date(timestamp).toLocaleTimeString(currentLanguage === 'ru' ? 'ru-RU' : 'en-GB', {
       hour: '2-digit',
       minute: '2-digit'
     });
@@ -331,10 +611,10 @@ const APP_NAME = "Quasar";
 
   function makeTitle(text) {
     const normalized = text.replace(/\s+/g, ' ').trim();
-    return normalized.length > 44 ? `${normalized.slice(0, 44)}…` : normalized || 'Новый диалог';
+    return normalized.length > 44 ? `${normalized.slice(0, 44)}…` : normalized || t('Новый диалог');
   }
 
-  function showToast(message, type = 'info', action = null) {
+  function showToast(message, type = 'info', action = null, vars = {}) {
     while (refs.toastRegion.children.length >= 4) {
       refs.toastRegion.firstElementChild.remove();
     }
@@ -344,16 +624,22 @@ const APP_NAME = "Quasar";
     toast.innerHTML = `
       <span class="toast-icon"><i data-lucide="${iconName}"></i></span>
       <div class="toast-copy"></div>
-      <button class="toast-close" type="button" aria-label="Закрыть уведомление"><i data-lucide="x"></i></button>
+      <button class="toast-close" type="button" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
     `;
     const copy = toast.querySelector('.toast-copy');
-    copy.textContent = message;
+    const messageText = document.createElement('span');
+    messageText.className = 'toast-message';
+    messageText.dataset.toastMessage = message;
+    messageText.dataset.toastVars = JSON.stringify(vars);
+    messageText.textContent = t(message, vars);
+    copy.append(messageText);
     const actions = Array.isArray(action) ? action : action ? [action] : [];
     actions.forEach((item) => {
       const button = document.createElement('button');
       button.className = 'toast-action';
       button.type = 'button';
-      button.textContent = item.label;
+      button.dataset.toastLabel = item.label;
+      button.textContent = t(item.label);
       button.addEventListener('click', () => {
         item.onClick();
         removeToast();
@@ -402,6 +688,23 @@ const APP_NAME = "Quasar";
     }
     showToast(copied ? 'Скопировано в буфер обмена' : 'Не удалось скопировать. Попробуйте ещё раз.', copied ? 'success' : 'error');
     return copied;
+  }
+
+  function showCopiedAction(button) {
+    const label = button.dataset.label || 'Копировать ответ';
+    const icon = button.dataset.icon || 'copy';
+    if (button.copyResetTimer) clearTimeout(button.copyResetTimer);
+    button.classList.add('copied');
+    button.innerHTML = '<i data-lucide="check"></i><span></span>';
+    button.querySelector('span').textContent = t('Скопировано');
+    refreshIcons();
+    button.copyResetTimer = setTimeout(() => {
+      if (!button.isConnected) return;
+      button.classList.remove('copied');
+      button.innerHTML = `<i data-lucide="${icon}"></i><span></span>`;
+      button.querySelector('span').textContent = t(label);
+      refreshIcons();
+    }, 2000);
   }
 
   function downloadFile(filename, content, type) {
@@ -456,7 +759,7 @@ const APP_NAME = "Quasar";
       const empty = document.createElement('div');
       empty.className = 'chat-empty';
       empty.innerHTML = '<i data-lucide="message-square"></i><span></span>';
-      empty.querySelector('span').textContent = query ? 'Ничего не найдено. Попробуйте другой запрос.' : 'Здесь появятся ваши диалоги.';
+      empty.querySelector('span').textContent = t(query ? 'Ничего не найдено. Попробуйте другой запрос.' : 'Здесь появятся ваши диалоги.');
       refs.chatList.append(empty);
       refreshIcons();
       return;
@@ -479,8 +782,8 @@ const APP_NAME = "Quasar";
         button.className = `chat-action ${extraClass}`.trim();
         button.type = 'button';
         button.dataset.action = action;
-        button.title = label;
-        button.setAttribute('aria-label', label);
+        button.title = t(label);
+        button.setAttribute('aria-label', t(label));
         button.innerHTML = `<i data-lucide="${icon}"></i>`;
         return button;
       };
@@ -499,12 +802,12 @@ const APP_NAME = "Quasar";
     resetUsageIfNeeded();
     const plan = FREE_PLAN;
     refs.planBadge.textContent = plan.name;
-    refs.planExpiry.textContent = 'Тариф: Free (Бесплатный доступ)';
+    refs.planExpiry.textContent = t('Тариф: Free (Бесплатный доступ)');
     refs.profileCard.classList.remove('pro');
     const renderUsage = (key, labelElement, valueElement, barElement, label, limit) => {
       const used = Number(usage[key]) || 0;
       const remaining = Math.max(limit - used, 0);
-      labelElement.textContent = `${label}: ${remaining} / ${limit}`;
+      labelElement.textContent = `${t(label)}: ${remaining} / ${limit}`;
       valueElement.textContent = String(remaining);
       barElement.style.width = `${Math.max(0, Math.min(100, (remaining / limit) * 100))}%`;
     };
@@ -520,7 +823,7 @@ const APP_NAME = "Quasar";
     refs.modelSelectorLabel.textContent = config.label;
     refs.modelQuasarIcon.hidden = isCoder;
     refs.modelCodeIcon.hidden = !isCoder;
-    refs.modelSelectorButton.setAttribute('aria-label', `Выбор модели: ${config.label}`);
+    refs.modelSelectorButton.setAttribute('aria-label', `${t('Выбор модели')}: ${config.label}`);
     document.querySelectorAll('[data-model-option]').forEach((option) => {
       const active = option.dataset.modelOption === selectedModel;
       option.classList.toggle('active', active);
@@ -541,23 +844,23 @@ const APP_NAME = "Quasar";
 
   function updateConnectionStatus() {
     const online = navigator.onLine !== false;
-    refs.brandStatus.textContent = `${APP_NAME} · ${online ? 'онлайн' : 'офлайн'}`;
+    refs.brandStatus.textContent = `${APP_NAME} · ${t(online ? 'онлайн' : 'офлайн')}`;
     const statusCopy = refs.brandStatus.closest('p');
     if (statusCopy) statusCopy.classList.toggle('offline', !online);
   }
 
   function renderComposerState() {
     const button = refs.sendButton;
-    button.setAttribute('aria-label', isGenerating ? 'Остановить генерацию' : 'Отправить сообщение');
+    button.setAttribute('aria-label', t(isGenerating ? 'Остановить генерацию' : 'Отправить сообщение'));
     refs.conversation.setAttribute('aria-busy', String(isGenerating));
     if (isGenerating) {
       button.classList.add('stop');
       button.disabled = false;
-      button.innerHTML = '<i data-lucide="square"></i><span>Остановить</span>';
+      button.innerHTML = `<i data-lucide="square"></i><span>${t('Остановить')}</span>`;
     } else {
       button.classList.remove('stop');
       button.disabled = !refs.messageInput.value.trim() && !pendingAttachment;
-      button.innerHTML = '<i data-lucide="send"></i><span>Отправить</span>';
+      button.innerHTML = `<i data-lucide="send"></i><span>${t('Отправить')}</span>`;
     }
     document.querySelectorAll('[data-mode]').forEach((modeButton) => {
       modeButton.disabled = isGenerating;
@@ -567,11 +870,49 @@ const APP_NAME = "Quasar";
     refreshIcons();
   }
 
-  function scrollConversation(force = false) {
-    if (!force && refs.conversation.scrollHeight - refs.conversation.scrollTop - refs.conversation.clientHeight > 180) return;
-    requestAnimationFrame(() => {
-      refs.conversation.scrollTop = refs.conversation.scrollHeight;
-    });
+  function updateScrollDownButton() {
+    if (!refs.scrollDownButton) return;
+    const chat = getActiveChat();
+    refs.scrollDownButton.hidden = !userScrolledUp || !chat || chat.messages.length === 0;
+  }
+
+  function beginProgrammaticScroll() {
+    isProgrammaticScroll = true;
+    userScrolledUp = false;
+    if (refs.scrollDownButton) refs.scrollDownButton.hidden = true;
+    if (programmaticScrollTimer) clearTimeout(programmaticScrollTimer);
+    programmaticScrollTimer = setTimeout(() => {
+      isProgrammaticScroll = false;
+      programmaticScrollTimer = null;
+    }, 900);
+  }
+
+  function handleConversationScroll() {
+    if (isProgrammaticScroll) return;
+    const distance = refs.conversation.scrollHeight - refs.conversation.scrollTop - refs.conversation.clientHeight;
+    userScrolledUp = distance > 140;
+    updateScrollDownButton();
+  }
+
+  function scrollToBottom() {
+    beginProgrammaticScroll();
+    refs.conversation.scrollTo({ top: refs.conversation.scrollHeight, behavior: 'smooth' });
+  }
+
+  function scrollToAnswer(messageId) {
+    const elements = Array.from(refs.messageList.children);
+    const answerIndex = elements.findIndex((element) => element.dataset.messageId === messageId);
+    if (answerIndex === -1) return;
+    let target = elements[answerIndex];
+    for (let index = answerIndex - 1; index >= 0; index -= 1) {
+      if (elements[index].classList.contains('user-message')) {
+        target = elements[index];
+        break;
+      }
+    }
+    const targetTop = target.getBoundingClientRect().top - refs.conversation.getBoundingClientRect().top + refs.conversation.scrollTop;
+    beginProgrammaticScroll();
+    refs.conversation.scrollTo({ top: Math.max(0, targetTop - 12), behavior: 'smooth' });
   }
 
   function markdownToHtml(markdown) {
@@ -617,7 +958,9 @@ const APP_NAME = "Quasar";
       copyButton.className = 'code-copy';
       copyButton.type = 'button';
       copyButton.dataset.codeCopy = 'true';
-      copyButton.innerHTML = '<i data-lucide="copy"></i><span>Копировать код</span>';
+      copyButton.dataset.icon = 'copy';
+      copyButton.dataset.label = 'Копировать код';
+      copyButton.innerHTML = `<i data-lucide="copy"></i><span>${t('Копировать код')}</span>`;
       header.append(languageLabel, copyButton);
       pre.replaceWith(wrapper);
       wrapper.append(header, pre);
@@ -672,7 +1015,7 @@ const APP_NAME = "Quasar";
       const finishedAt = active ? active.reasoningFinishedAt : null;
       const duration = startedAt ? (finishedAt || Date.now()) - startedAt : Number(message.reasoningDuration) || 0;
       if (duration > 0) {
-        timer.textContent = `Думал ${(duration / 1000).toFixed(1)} сек`;
+        timer.textContent = t('Думал {seconds} сек', { seconds: (duration / 1000).toFixed(1) });
       }
     });
     updateThinkingStatus();
@@ -703,10 +1046,10 @@ const APP_NAME = "Quasar";
           void title.offsetWidth;
           title.classList.add('status-fade');
         }
-        title.textContent = THINKING_STATUSES[thinkingStatusIndex];
+        title.textContent = t(THINKING_STATUSES[thinkingStatusIndex]);
       } else {
         const duration = state.reasoningStartedAt ? (state.reasoningFinishedAt || Date.now()) - state.reasoningStartedAt : Number(message.reasoningDuration) || 0;
-        title.textContent = `Мыслительный процесс завершён за ${(duration / 1000).toFixed(1)} сек (нажмите, чтобы скрыть/показать ход мыслей)`;
+        title.textContent = t('Мыслительный процесс завершён за {seconds} сек (нажмите, чтобы скрыть/показать ход мыслей)', { seconds: (duration / 1000).toFixed(1) });
       }
     });
   }
@@ -760,15 +1103,15 @@ const APP_NAME = "Quasar";
     `;
     const duration = startedAt ? (finishedAt || Date.now()) - startedAt : Number(message.reasoningDuration) || 0;
     const title = isThinking
-      ? THINKING_STATUSES[thinkingStatusIndex]
+      ? t(THINKING_STATUSES[thinkingStatusIndex])
       : duration > 0
-        ? `Мыслительный процесс завершён за ${(duration / 1000).toFixed(1)} сек (нажмите, чтобы скрыть/показать ход мыслей)`
-        : 'Процесс размышления (нажмите, чтобы развернуть)';
+        ? t('Мыслительный процесс завершён за {seconds} сек (нажмите, чтобы скрыть/показать ход мыслей)', { seconds: (duration / 1000).toFixed(1) })
+        : t('Процесс размышления (нажмите, чтобы развернуть)');
     toggle.querySelector('.thinking-title').textContent = title;
     const content = document.createElement('div');
     content.className = 'thinking-content';
     content.hidden = message.thinkingOpen !== true;
-    content.textContent = message.reasoning || 'Анализирую контекст и формирую ответ…';
+    content.textContent = message.reasoning || t('Анализирую контекст и формирую ответ…');
     block.append(toggle, content);
     updateThinkingTimers();
     return block;
@@ -778,9 +1121,9 @@ const APP_NAME = "Quasar";
     const typing = document.createElement('div');
     typing.className = 'typing-indicator';
     typing.innerHTML = '<span></span><span></span><span></span>';
-    typing.append(document.createTextNode(' Печатает...'));
+    typing.append(document.createTextNode(` ${t('Печатает...')}`));
     typing.setAttribute('role', 'status');
-    typing.setAttribute('aria-label', 'Печатает...');
+    typing.setAttribute('aria-label', t('Печатает...'));
     container.append(typing);
   }
 
@@ -791,7 +1134,7 @@ const APP_NAME = "Quasar";
     const avatar = document.createElement('div');
     avatar.className = `message-avatar ${message.role === 'user' ? 'user' : 'assistant'}`;
     if (message.role === 'user') {
-      avatar.textContent = 'Вы';
+      avatar.textContent = t('Вы');
     } else {
       avatar.innerHTML = '<i data-lucide="sparkles"></i>';
     }
@@ -800,7 +1143,7 @@ const APP_NAME = "Quasar";
     const meta = document.createElement('div');
     meta.className = 'message-meta';
     const author = document.createElement('strong');
-    author.textContent = message.role === 'user' ? 'Вы' : APP_NAME;
+    author.textContent = message.role === 'user' ? t('Вы') : APP_NAME;
     const time = document.createElement('time');
     time.dateTime = new Date(message.createdAt).toISOString();
     time.textContent = formatTime(message.createdAt);
@@ -853,17 +1196,21 @@ const APP_NAME = "Quasar";
       content.append(markdown);
       const actions = document.createElement('div');
       actions.className = 'message-actions';
+      actions.hidden = Boolean(streaming);
       const addAction = (action, icon, label) => {
         const button = document.createElement('button');
         button.className = 'message-action';
         button.type = 'button';
         button.dataset.action = action;
         button.dataset.messageId = message.id;
-        button.innerHTML = `<i data-lucide="${icon}"></i><span>${label}</span>`;
+        button.dataset.icon = icon;
+        button.dataset.label = label;
+        button.innerHTML = `<i data-lucide="${icon}"></i><span></span>`;
+        button.querySelector('span').textContent = t(label);
         actions.append(button);
       };
-      addAction('copy-message', 'copy', 'Копировать весь ответ');
-      if (isLast) addAction('regenerate', 'rotate-cw', 'Повторить генерацию');
+      addAction('copy-message', 'copy', 'Копировать ответ');
+      if (isLast) addAction('regenerate', 'rotate-cw', 'Повторить ответ');
       content.append(actions);
       body.append(content);
     }
@@ -896,17 +1243,16 @@ const APP_NAME = "Quasar";
     return element;
   }
 
-  function renderMessages(forceScroll = false) {
+  function renderMessages() {
     const chat = getActiveChat();
     if (!chat) return;
-    const shouldScroll = forceScroll || refs.conversation.scrollHeight - refs.conversation.scrollTop - refs.conversation.clientHeight < 180;
     refs.messageList.replaceChildren();
     chat.messages.forEach((message, index) => {
       refs.messageList.append(getMessageElement(message, index === chat.messages.length - 1));
     });
     refreshIcons();
     updateThinkingTimers();
-    if (shouldScroll) scrollConversation(true);
+    updateScrollDownButton();
   }
 
   function renderActiveStreamMessage() {
@@ -916,7 +1262,7 @@ const APP_NAME = "Quasar";
     if (!message) return;
     const current = Array.from(refs.messageList.children).find((element) => element.dataset.messageId === message.id);
     if (!current) {
-      renderMessages(true);
+      renderMessages();
       return;
     }
     const markdown = current.querySelector('.markdown-body');
@@ -938,7 +1284,6 @@ const APP_NAME = "Quasar";
       renderMarkdownInto(markdown, message.content, true);
       if (!message.content && !message.reasoning) appendTypingIndicator(markdown);
       updateThinkingTimers();
-      scrollConversation(true);
       return;
     }
     const lastMessage = chat.messages[chat.messages.length - 1];
@@ -947,13 +1292,12 @@ const APP_NAME = "Quasar";
     current.replaceWith(next);
     refreshIcons();
     updateThinkingTimers();
-    scrollConversation(true);
   }
 
   function renderConversation() {
     const chat = getActiveChat();
     const messages = chat ? chat.messages : [];
-    refs.currentChatTitle.textContent = chat ? chat.title : 'Новый диалог';
+    refs.currentChatTitle.textContent = chat ? chat.title : t('Новый диалог');
     const hasMessages = messages.length > 0;
     if (!hasMessages) {
       if (welcomeExitTimer) clearTimeout(welcomeExitTimer);
@@ -978,7 +1322,7 @@ const APP_NAME = "Quasar";
     } else {
       refs.welcomeScreen.hidden = true;
     }
-    renderMessages(true);
+    renderMessages();
   }
 
   function renderAll() {
@@ -990,13 +1334,14 @@ const APP_NAME = "Quasar";
     renderAttachmentPreview();
     renderComposerState();
     refreshIcons();
+    updateScrollDownButton();
   }
 
   function formatFileSize(bytes) {
     const value = Number(bytes) || 0;
-    if (value < 1024) return `${value} Б`;
-    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1).replace('.', ',')} КБ`;
-    return `${(value / (1024 * 1024)).toFixed(1).replace('.', ',')} МБ`;
+    if (value < 1024) return `${value} ${t('Б')}`;
+    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1).replace('.', currentLanguage === 'ru' ? ',' : '.')} ${t('КБ')}`;
+    return `${(value / (1024 * 1024)).toFixed(1).replace('.', currentLanguage === 'ru' ? ',' : '.')} ${t('МБ')}`;
   }
 
   function clearAttachment() {
@@ -1038,7 +1383,7 @@ const APP_NAME = "Quasar";
     remove.className = 'attachment-remove';
     remove.type = 'button';
     remove.dataset.removeAttachment = 'true';
-    remove.setAttribute('aria-label', 'Удалить вложение');
+    remove.setAttribute('aria-label', t('Удалить вложение'));
     remove.innerHTML = '<i data-lucide="x"></i>';
     item.append(visual, copy, remove);
     container.append(item);
@@ -1181,11 +1526,14 @@ const APP_NAME = "Quasar";
   function checkDailyLimits() {
     const exhausted = getRequiredDailyLimits().filter((item) => (Number(usage[item.key]) || 0) >= item.limit);
     if (!exhausted.length) return true;
-    const details = exhausted.map((item) => `${item.label} (${Number(usage[item.key]) || 0} / ${item.limit})`).join(', ');
-    showToast(`Дневной лимит исчерпан на сегодня: ${details}.`, 'warning', {
+    const details = {
+      ru: exhausted.map((item) => `${item.label} (${Number(usage[item.key]) || 0} / ${item.limit})`).join(', '),
+      en: exhausted.map((item) => `${I18N_EN[item.label] || item.label} (${Number(usage[item.key]) || 0} / ${item.limit})`).join(', ')
+    };
+    showToast('Дневной лимит исчерпан на сегодня: {details}.', 'warning', {
       label: 'Лимиты Free',
       onClick: openFreeLimits
-    });
+    }, { details });
     return false;
   }
 
@@ -1216,7 +1564,7 @@ const APP_NAME = "Quasar";
     const lastRequest = requestTimestamps[requestTimestamps.length - 1];
     if (lastRequest && now - Number(lastRequest) < REQUEST_COOLDOWN_MS) {
       const seconds = Math.max(1, Math.ceil((REQUEST_COOLDOWN_MS - (now - Number(lastRequest))) / 1000));
-      showToast(`Подождите ещё ${seconds} сек перед следующим запросом`, 'warning');
+      showToast('Подождите ещё {seconds} сек перед следующим запросом', 'warning', null, { seconds });
       return false;
     }
     return true;
@@ -1465,7 +1813,10 @@ const APP_NAME = "Quasar";
         : error.status === 429
           ? 'Все потоки сейчас заняты. Повторите запрос через 3 секунды.'
           : 'Не удалось получить ответ. Попробуйте ещё раз немного позже.';
-      showToast(`HTTP ${error.status}: ${error.serverMessage || fallbackMessage}`, error.status === 429 ? 'warning' : 'error');
+      showToast('HTTP {status}: {message}', error.status === 429 ? 'warning' : 'error', null, {
+        status: error.status,
+        message: error.serverMessage || { ru: fallbackMessage, en: I18N_EN[fallbackMessage] || fallbackMessage }
+      });
       return;
     }
     if (!navigator.onLine || error instanceof TypeError) {
@@ -1617,6 +1968,12 @@ const APP_NAME = "Quasar";
     return 0;
   }
 
+  function getSystemPrompt() {
+    const config = MODEL_CONFIG[selectedModel];
+    const basePrompt = currentLanguage === 'en' ? config.systemPromptEn : config.systemPrompt;
+    return `${basePrompt}\n${LANGUAGE_RULES[currentLanguage]}`;
+  }
+
   function buildRequestMessages(chat, assistantId, systemPrompt) {
     const systemMessage = { role: 'system', content: systemPrompt };
     const messages = chat.messages
@@ -1655,7 +2012,7 @@ const APP_NAME = "Quasar";
     const state = createStreamState(chat, assistantMessage);
     const controller = new AbortController();
     const mode = MODE_CONFIG[currentMode];
-    const systemPrompt = MODEL_CONFIG[selectedModel].systemPrompt;
+    const systemPrompt = getSystemPrompt();
     const requestMessages = buildRequestMessages(chat, assistantMessage.id, systemPrompt);
     if (!requestMessages) {
       chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
@@ -1669,7 +2026,7 @@ const APP_NAME = "Quasar";
     activeGeneration = { chatId: chat.id, messageId: assistantMessage.id, controller, state };
     saveChats();
     renderAll();
-    scrollConversation(true);
+    requestAnimationFrame(() => scrollToAnswer(assistantMessage.id));
     thinkingTimer = setInterval(updateThinkingTimers, 250);
     try {
       const response = await fetchWithFirstByteTimeout(PROXY_URL, {
@@ -1727,7 +2084,6 @@ const APP_NAME = "Quasar";
         stopThinkingStatus();
         saveChats();
         renderAll();
-        scrollConversation(true);
       }
     }
   }
@@ -1806,7 +2162,6 @@ const APP_NAME = "Quasar";
     }
     saveChats();
     renderAll();
-    scrollConversation(true);
     await requestAssistant(chat);
   }
 
@@ -1861,25 +2216,25 @@ const APP_NAME = "Quasar";
     const safeName = chat.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || 'dialog';
     let content;
     if (format === 'md') {
-      const parts = [`# ${chat.title}`, '', `Экспортирован: ${new Date().toLocaleString('ru-RU')}`, ''];
+      const parts = [`# ${chat.title}`, '', t('Экспортирован: {date}', { date: new Date().toLocaleString(currentLanguage === 'ru' ? 'ru-RU' : 'en-GB') }), ''];
       chat.messages.forEach((message) => {
-        parts.push(`## ${message.role === 'user' ? 'Вы' : APP_NAME}`, '');
+        parts.push(`## ${message.role === 'user' ? t('Вы') : APP_NAME}`, '');
         if (message.reasoning) {
-          parts.push('### Процесс размышления', '', message.reasoning, '');
+          parts.push(`### ${t('Процесс размышления')}`, '', message.reasoning, '');
         }
         if (message.attachment) {
-          parts.push(`Приложение: ${message.attachment.name}`, message.attachment.type === 'file' ? message.attachment.text : '[Изображение]', '');
+          parts.push(`${t('Приложение')}: ${message.attachment.name}`, message.attachment.type === 'file' ? message.attachment.text : t('[Изображение]'), '');
         }
         parts.push(message.content || '—', '');
       });
       content = parts.join('\n');
       downloadFile(`${safeName}.md`, content, 'text/markdown;charset=utf-8');
     } else {
-      const parts = [chat.title, `Экспортирован: ${new Date().toLocaleString('ru-RU')}`, ''];
+      const parts = [chat.title, t('Экспортирован: {date}', { date: new Date().toLocaleString(currentLanguage === 'ru' ? 'ru-RU' : 'en-GB') }), ''];
       chat.messages.forEach((message) => {
-        parts.push(`${message.role === 'user' ? 'Вы' : APP_NAME}:`, message.content || '—', '');
+        parts.push(`${message.role === 'user' ? t('Вы') : APP_NAME}:`, message.content || '—', '');
         if (message.attachment) {
-          parts.push(`Приложение: ${message.attachment.name}`, message.attachment.type === 'file' ? message.attachment.text : '[Изображение]', '');
+          parts.push(`${t('Приложение')}: ${message.attachment.name}`, message.attachment.type === 'file' ? message.attachment.text : t('[Изображение]'), '');
         }
       });
       content = parts.join('\n');
@@ -1905,6 +2260,7 @@ const APP_NAME = "Quasar";
     saveChats();
     renderAll();
     closeMobileSidebar();
+    scrollToBottom();
   }
 
   function newChat() {
@@ -1929,7 +2285,7 @@ const APP_NAME = "Quasar";
     }
     const chat = chats.find((item) => item.id === chatId);
     if (!chat) return;
-    if (!window.confirm(`Удалить диалог «${chat.title}»? Это действие нельзя отменить.`)) return;
+    if (!window.confirm(t('Удалить диалог «{title}»? Это действие нельзя отменить.', { title: chat.title }))) return;
     chats = chats.filter((item) => item.id !== chatId);
     if (activeChatId === chatId) activeChatId = null;
     saveChats();
@@ -1977,6 +2333,17 @@ const APP_NAME = "Quasar";
     if (meta) meta.setAttribute('content', theme === 'light' ? '#f4f6fb' : '#05060a');
   }
 
+  function renderThemeControls() {
+    const theme = document.documentElement.dataset.theme;
+    const actionLabel = theme === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему';
+    const sidebarLabel = theme === 'light' ? 'Тёмная тема' : 'Светлая тема';
+    refs.themeToggle.innerHTML = `<i data-lucide="${theme === 'light' ? 'moon' : 'sun'}"></i>`;
+    refs.themeToggle.setAttribute('aria-label', t(actionLabel));
+    refs.sidebarThemeToggle.innerHTML = `<i data-lucide="${theme === 'light' ? 'moon' : 'sun'}"></i><span>${t(sidebarLabel)}</span>`;
+    refs.sidebarThemeToggle.setAttribute('aria-label', t(actionLabel));
+    refreshIcons();
+  }
+
   function toggleTheme() {
     const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
     document.documentElement.dataset.theme = next;
@@ -1984,17 +2351,14 @@ const APP_NAME = "Quasar";
       localStorage.setItem(STORAGE.theme, next);
     } catch (error) {}
     syncThemeColor(next);
-    refs.themeToggle.innerHTML = `<i data-lucide="${next === 'light' ? 'moon' : 'sun'}"></i>`;
-    refs.themeToggle.setAttribute('aria-label', next === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему');
-    refs.sidebarThemeToggle.innerHTML = `<i data-lucide="${next === 'light' ? 'moon' : 'sun'}"></i><span>${next === 'light' ? 'Тёмная тема' : 'Светлая тема'}</span>`;
-    refs.sidebarThemeToggle.setAttribute('aria-label', next === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему');
-    refreshIcons();
+    renderThemeControls();
   }
 
   function syncViewportHeight() {
     if (window.visualViewport) {
       document.documentElement.style.setProperty('--app-height', `${Math.round(window.visualViewport.height)}px`);
     }
+    updateScrollDownButton();
   }
 
   function closeModelDropdown() {
@@ -2073,6 +2437,7 @@ const APP_NAME = "Quasar";
     refs.welcomeHeroScene.addEventListener('pointerleave', resetHeroPointer);
     refs.themeToggle.addEventListener('click', toggleTheme);
     refs.sidebarThemeToggle.addEventListener('click', toggleTheme);
+    refs.languageToggle.addEventListener('click', toggleLanguage);
     refs.attachButton.addEventListener('click', () => refs.fileInput.click());
     refs.fileInput.addEventListener('change', () => handleFileSelection(refs.fileInput.files[0]));
     refs.attachmentPreview.addEventListener('click', (event) => {
@@ -2092,7 +2457,7 @@ const APP_NAME = "Quasar";
     });
     document.querySelectorAll('[data-prompt]').forEach((card) => {
       card.addEventListener('click', () => {
-        refs.messageInput.value = card.dataset.prompt;
+        refs.messageInput.value = currentLanguage === 'en' && card.dataset.promptEn ? card.dataset.promptEn : card.dataset.prompt;
         autoResizeInput();
         renderComposerState();
         refs.messageInput.focus();
@@ -2132,17 +2497,7 @@ const APP_NAME = "Quasar";
         const code = block && block.querySelector('code');
         if (code) {
           const copied = await copyText(code.textContent);
-          const label = codeButton.querySelector('span');
-          codeButton.classList.toggle('copied', copied);
-          label.textContent = copied ? 'Скопировано ✓' : 'Копировать код';
-          if (copied) {
-            setTimeout(() => {
-              if (codeButton.isConnected) {
-                codeButton.classList.remove('copied');
-                label.textContent = 'Копировать код';
-              }
-            }, 2000);
-          }
+          if (copied) showCopiedAction(codeButton);
         }
         return;
       }
@@ -2151,7 +2506,10 @@ const APP_NAME = "Quasar";
       const chat = getActiveChat();
       const message = chat && chat.messages.find((item) => item.id === actionButton.dataset.messageId);
       if (!message) return;
-      if (actionButton.dataset.action === 'copy-message') copyText(message.content || message.reasoning || '');
+      if (actionButton.dataset.action === 'copy-message') {
+        const copied = await copyText(message.content || message.reasoning || '');
+        if (copied) showCopiedAction(actionButton);
+      }
       if (actionButton.dataset.action === 'regenerate') regenerateLast();
     });
     refs.limitsButton.addEventListener('click', openFreeLimits);
@@ -2186,6 +2544,8 @@ const APP_NAME = "Quasar";
         newChat();
       }
     });
+    refs.conversation.addEventListener('scroll', handleConversationScroll, { passive: true });
+    refs.scrollDownButton.addEventListener('click', scrollToBottom);
     window.addEventListener('online', () => {
       updateConnectionStatus();
       showToast('Интернет-соединение восстановлено.', 'success');
@@ -2204,13 +2564,18 @@ const APP_NAME = "Quasar";
     const savedTheme = getPreferredTheme();
     document.documentElement.dataset.theme = savedTheme;
     syncThemeColor(savedTheme);
-    refs.themeToggle.innerHTML = `<i data-lucide="${savedTheme === 'light' ? 'moon' : 'sun'}"></i>`;
-    refs.sidebarThemeToggle.innerHTML = `<i data-lucide="${savedTheme === 'light' ? 'moon' : 'sun'}"></i><span>${savedTheme === 'light' ? 'Тёмная тема' : 'Светлая тема'}</span>`;
+    applyLanguage();
     resetUsageIfNeeded();
     bindEvents();
     autoResizeInput();
     syncViewportHeight();
     renderAll();
+    if (getActiveChat() && getActiveChat().messages.length) {
+      requestAnimationFrame(() => {
+        beginProgrammaticScroll();
+        refs.conversation.scrollTop = refs.conversation.scrollHeight;
+      });
+    }
     refreshIcons();
   }
 

@@ -3330,6 +3330,162 @@ html[data-theme="light"] .code-copy {
   color: #8b949e;
 }
 
+.language-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  gap: 4px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s var(--ease-spring);
+}
+
+.language-toggle:hover {
+  border-color: var(--border-strong);
+  background: var(--panel-raised);
+  transform: translateY(-1px);
+}
+
+.language-toggle [data-lang] {
+  opacity: 0.42;
+  transition: color 0.2s ease, opacity 0.2s ease;
+}
+
+.language-toggle [data-lang].active {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.language-divider {
+  opacity: 0.35;
+}
+
+.scroll-down-button {
+  position: absolute;
+  z-index: 30;
+  right: 24px;
+  bottom: calc(100% + 10px);
+  display: grid;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--panel-raised);
+  color: var(--text-soft);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: color 0.2s ease, transform 0.2s var(--ease-spring), border-color 0.2s ease;
+}
+
+.scroll-down-button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.scroll-down-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.message-list {
+  padding-bottom: 96px;
+  scroll-padding-bottom: 96px;
+}
+
+.composer-area {
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+
+.message-actions {
+  width: max-content;
+  max-width: 100%;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.message-action {
+  min-height: 30px;
+  border-radius: 8px;
+}
+
+.message-action.copied {
+  background: rgba(52, 211, 153, 0.1);
+  color: var(--success);
+}
+
+.markdown-body {
+  line-height: 1.75;
+}
+
+.markdown-body p {
+  margin-bottom: 16px;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  padding-left: 1.4em;
+}
+
+.markdown-body li {
+  margin: 4px 0;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  margin-top: 28px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 640px) {
+  .current-chat-copy {
+    display: none;
+  }
+
+  .language-toggle {
+    min-height: 34px;
+    padding: 0 7px;
+    font-size: 10px;
+  }
+
+  .scroll-down-button {
+    right: 14px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .message-list {
+    padding-bottom: 112px;
+    scroll-padding-bottom: 112px;
+  }
+
+  .message-actions {
+    width: 100%;
+  }
+}
+
 @media (hover: none) {
   .conversation {
     scroll-behavior: auto;
@@ -3343,6 +3499,9 @@ html[data-theme="light"] .code-copy {
   .model-selector-button,
   .model-dropdown,
   .composer-box,
+  .language-toggle,
+  .scroll-down-button,
+  .message-actions,
   .toast,
   .modal-backdrop,
   .sidebar-overlay {
