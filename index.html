@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0f14">
+  <meta name="description" content="NeuroPulse AI — быстрый ИИ-ассистент с режимом размышления, историей диалогов и потоковыми ответами.">
+  <title>NeuroPulse AI — умный ассистент</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    try {
+      if (localStorage.getItem('neuropulse_theme_v1') === 'light') {
+        document.documentElement.dataset.theme = 'light';
+      }
+    } catch (error) {}
+  </script>
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Боковая панель">
+      <div class="sidebar-inner">
+        <div class="sidebar-head">
+          <a class="brand" href="./" aria-label="NeuroPulse AI — главная">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="brand-gradient" x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#818CF8"/>
+                    <stop offset="1" stop-color="#C084FC"/>
+                  </linearGradient>
+                </defs>
+                <rect x="3" y="3" width="42" height="42" rx="14" fill="url(#brand-gradient)"/>
+                <path d="M14 31V17L24 27L34 17V31" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="35.5" cy="12.5" r="3" fill="white" fill-opacity="0.9"/>
+              </svg>
+            </span>
+            <span class="brand-copy">
+              <strong id="brand-name">NeuroPulse AI</strong>
+              <small>Умный ассистент</small>
+            </span>
+          </a>
+          <button class="icon-button sidebar-close" id="sidebar-close" type="button" aria-label="Закрыть меню">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+
+        <div class="sidebar-actions">
+          <button class="new-chat-button" id="new-chat-button" type="button">
+            <i data-lucide="plus"></i>
+            <span>Новый чат</span>
+            <span class="shortcut">Ctrl K</span>
+          </button>
+          <label class="search-field">
+            <i data-lucide="search"></i>
+            <input id="chat-search" type="search" placeholder="Поиск по диалогам" autocomplete="off" aria-label="Поиск по истории диалогов">
+          </label>
+        </div>
+
+        <div class="chat-list-head">
+          <span>История диалогов</span>
+          <span class="count-badge" id="chat-count">0</span>
+        </div>
+        <div class="chat-list" id="chat-list" aria-label="Список диалогов"></div>
+
+        <div class="sidebar-bottom">
+          <div class="profile-card" id="profile-card">
+            <div class="profile-head">
+              <div class="avatar" aria-hidden="true">NP</div>
+              <div class="profile-copy">
+                <div class="profile-name-row">
+                  <strong>Пользователь</strong>
+                  <span class="plan-badge" id="plan-badge">Free</span>
+                  <span class="pro-badge" id="pro-badge" hidden>PRO</span>
+                </div>
+                <small id="plan-expiry">Базовые возможности</small>
+              </div>
+            </div>
+            <div class="usage-block">
+              <div class="usage-label">
+                <span id="quick-usage-label">Быстрые ответы: 15 / 15</span>
+                <span id="quick-usage-value">15</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill quick-fill" id="quick-usage-bar"></div></div>
+              <div class="usage-label">
+                <span id="think-usage-label">Думающий режим: 2 / 2</span>
+                <span id="think-usage-value">2</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill think-fill" id="think-usage-bar"></div></div>
+            </div>
+          </div>
+          <button class="upgrade-button" id="upgrade-button" type="button">
+            <i data-lucide="crown"></i>
+            <span>Улучшить тариф (Pro)</span>
+          </button>
+          <button class="settings-button" id="settings-button" type="button">
+            <i data-lucide="settings"></i>
+            <span>Настройки / Промокод</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <button class="sidebar-overlay" id="sidebar-overlay" type="button" aria-label="Закрыть меню" hidden></button>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-button" id="sidebar-toggle" type="button" aria-label="Открыть боковую панель">
+            <i data-lucide="menu"></i>
+          </button>
+          <div class="current-chat-copy">
+            <h1 id="current-chat-title">Новый диалог</h1>
+            <p><span class="status-dot"></span><span id="brand-status">NeuroPulse AI · онлайн</span></p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span class="model-pill" id="top-model-pill">⚡ Быстрый</span>
+          <button class="icon-button" id="theme-toggle" type="button" aria-label="Переключить тему">
+            <i data-lucide="sun"></i>
+          </button>
+        </div>
+      </header>
+
+      <section class="conversation" id="conversation" aria-label="Диалог с ассистентом">
+        <div class="welcome" id="welcome-screen">
+          <div class="welcome-glow" aria-hidden="true"></div>
+          <div class="welcome-content">
+            <div class="welcome-badge"><i data-lucide="sparkles"></i><span>Ваш ИИ-ассистент нового поколения</span></div>
+            <h2>Что создадим<br><span>сегодня?</span></h2>
+            <p class="welcome-subtitle">Без VPN <b>·</b> Без лимита токенов <b>·</b> Работает в России</p>
+            <div class="welcome-features" aria-label="Преимущества">
+              <span><i data-lucide="zap"></i>Мгновенные ответы</span>
+              <span><i data-lucide="brain"></i>Глубокий разбор</span>
+              <span><i data-lucide="shield-check"></i>Приватно</span>
+            </div>
+            <div class="prompt-grid">
+              <button class="prompt-card" type="button" data-prompt="Напиши чистый код на Python с подробным разбором">
+                <span class="prompt-icon prompt-icon-indigo"><i data-lucide="code-2"></i></span>
+                <span class="prompt-card-copy"><strong>Писать код</strong><small>Напиши чистый код на Python с подробным разбором</small></span>
+                <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
+              </button>
+              <button class="prompt-card" type="button" data-prompt="Реши сложную задачу по математике с проверкой шагов">
+                <span class="prompt-icon prompt-icon-violet"><i data-lucide="sigma"></i></span>
+                <span class="prompt-card-copy"><strong>Решать задачи</strong><small>Реши сложную задачу по математике с проверкой шагов</small></span>
+                <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
+              </button>
+              <button class="prompt-card" type="button" data-prompt="Составь пошаговый бизнес-план запуска проекта">
+                <span class="prompt-icon prompt-icon-pink"><i data-lucide="briefcase"></i></span>
+                <span class="prompt-card-copy"><strong>Строить бизнес</strong><small>Составь пошаговый бизнес-план запуска проекта</small></span>
+                <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
+              </button>
+              <button class="prompt-card" type="button" data-prompt="Отредактируй текст, исправь ошибки и улучши стиль">
+                <span class="prompt-icon prompt-icon-cyan"><i data-lucide="pen-line"></i></span>
+                <span class="prompt-card-copy"><strong>Улучшать тексты</strong><small>Отредактируй текст, исправь ошибки и улучши стиль</small></span>
+                <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="message-list" id="message-list" hidden></div>
+      </section>
+
+      <div class="composer-area">
+        <form class="composer" id="chat-form">
+          <div class="composer-box">
+            <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите что-нибудь у NeuroPulse AI..." aria-label="Сообщение для нейросети"></textarea>
+            <div class="composer-toolbar">
+              <div class="mode-switch" role="group" aria-label="Режим интеллекта">
+                <button class="mode-button active" type="button" data-mode="quick"><i data-lucide="zap"></i><span>Быстрый</span></button>
+                <button class="mode-button" type="button" data-mode="think"><i data-lucide="brain"></i><span>Думать</span></button>
+              </div>
+              <div class="composer-actions">
+                <span class="input-hint">Enter — отправить · Shift+Enter — строка</span>
+                <button class="send-button" id="send-button" type="submit">
+                  <i data-lucide="send"></i><span>Отправить</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <p class="composer-note">AI может ошибаться. Проверяйте важную информацию.</p>
+        </form>
+        <footer class="footer">
+          <span>© <span id="current-year"></span> <span class="footer-brand">NeuroPulse AI</span></span>
+          <nav aria-label="Правовая информация">
+            <button type="button" data-legal="terms">Пользовательское соглашение</button>
+            <button type="button" data-legal="privacy">Политика конфиденциальности</button>
+            <button type="button" data-legal="about">О сервисе и контакты</button>
+          </nav>
+        </footer>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
+
+  <div class="modal" id="pricing-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="pricing-modal"></div>
+    <section class="modal-card pricing-modal-card" role="dialog" aria-modal="true" aria-labelledby="pricing-title">
+      <div class="modal-head">
+        <div>
+          <span class="modal-eyebrow">NeuroPulse AI</span>
+          <h2 id="pricing-title">Тарифы и подписка</h2>
+        </div>
+        <button class="icon-button" type="button" data-close-modal="pricing-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div id="pricing-view">
+        <p class="modal-subtitle">Выберите комфортный ритм работы. Демо-оплата не списывает реальные деньги.</p>
+        <div class="pricing-grid">
+          <article class="plan-card" data-plan-card="free">
+            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="sparkles"></i></span><h3>Free</h3><p>Для знакомства с сервисом</p></div>
+            <div class="plan-price"><strong>0 ₽</strong><span>навсегда</span></div>
+            <ul class="plan-features">
+              <li><i data-lucide="check"></i>15 быстрых ответов в день</li>
+              <li><i data-lucide="check"></i>2 глубоких размышления в день</li>
+              <li><i data-lucide="check"></i>История диалогов</li>
+              <li><i data-lucide="check"></i>Экспорт чатов</li>
+            </ul>
+            <button class="plan-button" type="button" data-select-plan="free">Базовый тариф</button>
+          </article>
+          <article class="plan-card featured" data-plan-card="lite">
+            <span class="popular-badge">Выгодно</span>
+            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="zap"></i></span><h3>Лайт</h3><p>Для каждодневных задач</p></div>
+            <div class="plan-price"><strong>149 ₽</strong><span>/ 30 дней</span></div>
+            <ul class="plan-features">
+              <li><i data-lucide="check"></i>Безлимит быстрых ответов</li>
+              <li><i data-lucide="check"></i>15 глубоких размышлений в день</li>
+              <li><i data-lucide="check"></i>Потоковые ответы</li>
+              <li><i data-lucide="check"></i>Приоритетная обработка</li>
+            </ul>
+            <button class="plan-button" type="button" data-select-plan="lite">Оформить Лайт</button>
+          </article>
+          <article class="plan-card pro" data-plan-card="pro">
+            <span class="popular-badge hit">Хит продаж</span>
+            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="crown"></i></span><h3>Профи</h3><p>Максимум возможного</p></div>
+            <div class="plan-price"><strong>299 ₽</strong><span>/ 30 дней</span></div>
+            <ul class="plan-features">
+              <li><i data-lucide="check"></i>Безлимит на оба режима</li>
+              <li><i data-lucide="check"></i>Режим Deep Think</li>
+              <li><i data-lucide="check"></i>Бейдж PRO в профиле</li>
+              <li><i data-lucide="check"></i>Приоритет без очереди</li>
+            </ul>
+            <button class="plan-button primary" type="button" data-select-plan="pro">Оформить Профи</button>
+          </article>
+        </div>
+        <div class="promo-box">
+          <div class="promo-copy"><i data-lucide="gift"></i><div><strong>Есть промокод?</strong><small>Попробуйте STARTPRO для тарифа Профи</small></div></div>
+          <div class="promo-form">
+            <input id="promo-input" type="text" placeholder="Введите промокод" maxlength="40" autocomplete="off" aria-label="Промокод">
+            <button id="apply-promo-button" type="button">Применить</button>
+          </div>
+        </div>
+        <p class="demo-note"><i data-lucide="info"></i>Это презентационная версия: платёж имитируется, банковские данные не запрашиваются.</p>
+      </div>
+      <div id="payment-view" hidden>
+        <button class="back-button" id="payment-back-button" type="button"><i data-lucide="arrow-left"></i>Назад к тарифам</button>
+        <div class="payment-summary" id="payment-summary"></div>
+        <h3 class="payment-title">Способ оплаты</h3>
+        <div class="payment-methods">
+          <label class="payment-method">
+            <input type="radio" name="payment-method" value="card" checked>
+            <span class="payment-method-icon"><i data-lucide="credit-card"></i></span>
+            <span><strong>Банковская карта РФ / МИР</strong><small>Демо-режим</small></span>
+            <span class="radio-indicator"></span>
+          </label>
+          <label class="payment-method">
+            <input type="radio" name="payment-method" value="sbp">
+            <span class="payment-method-icon"><i data-lucide="smartphone"></i></span>
+            <span><strong>СБП — Система быстрых платежей</strong><small>Демо-режим</small></span>
+            <span class="radio-indicator"></span>
+          </label>
+        </div>
+        <button class="pay-button" id="pay-button" type="button"><i data-lucide="lock"></i><span>Оплатить (Демо-режим для презентации)</span></button>
+        <p class="demo-note"><i data-lucide="shield-check"></i>Никаких реальных списаний и передачи платёжных данных.</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal" id="rename-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="rename-modal"></div>
+    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="rename-title">
+      <div class="modal-head">
+        <h2 id="rename-title">Переименовать чат</h2>
+        <button class="icon-button" type="button" data-close-modal="rename-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <form id="rename-form">
+        <label class="field-label" for="rename-input">Название диалога</label>
+        <input class="text-input" id="rename-input" type="text" maxlength="80" required autocomplete="off">
+        <div class="modal-actions">
+          <button class="secondary-button" type="button" data-close-modal="rename-modal">Отмена</button>
+          <button class="primary-button" type="submit">Сохранить</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div class="modal" id="export-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="export-modal"></div>
+    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="export-title">
+      <div class="modal-head">
+        <div><span class="modal-eyebrow">Экспорт диалога</span><h2 id="export-title">Выберите формат</h2></div>
+        <button class="icon-button" type="button" data-close-modal="export-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <p class="modal-subtitle" id="export-chat-name"></p>
+      <div class="export-options">
+        <button type="button" data-export-format="md"><span><i data-lucide="file-text"></i></span><div><strong>Markdown (.md)</strong><small>С сохранением форматирования</small></div><i data-lucide="download"></i></button>
+        <button type="button" data-export-format="txt"><span><i data-lucide="file"></i></span><div><strong>Текст (.txt)</strong><small>Простой текст без разметки</small></div><i data-lucide="download"></i></button>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal" id="legal-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="legal-modal"></div>
+    <section class="modal-card legal-modal-card" role="dialog" aria-modal="true" aria-labelledby="legal-title">
+      <div class="modal-head">
+        <div><span class="modal-eyebrow">Правовая информация</span><h2 id="legal-title"></h2></div>
+        <button class="icon-button" type="button" data-close-modal="legal-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div class="legal-content" id="legal-content"></div>
+    </section>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/common.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
