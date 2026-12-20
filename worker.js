@@ -51,9 +51,15 @@ export default {
       return jsonResponse({ error: 'Method not allowed' }, 405);
     }
 
-    const apiKey = env.NEURALDEEP_API_KEY;
-    if (!apiKey) {
-      return jsonResponse({ error: 'NEURALDEEP_API_KEY is not configured' }, 500);
+    if (!env.NEURALDEEP_API_KEY) {
+      return new Response('Missing NEURALDEEP_API_KEY', {
+        status: 500,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Access-Control-Allow-Origin': allowedOrigin,
+          'Vary': 'Origin'
+        }
+      });
     }
 
     const baseUrl = (env.UPSTREAM_API_URL || DEFAULT_UPSTREAM_API_URL).replace(/\/+$/, '');
@@ -95,17 +101,14 @@ export default {
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'text/event-stream',
-          'Authorization': `Bearer ${apiKey}`,
+          'Authorization': `Bearer ${env.NEURALDEEP_API_KEY}`,
           'User-Agent': UPSTREAM_USER_AGENT
         },
         body: JSON.stringify(payload),
         signal: request.signal
       });
     } catch (error) {
-      return jsonResponse({
-        error: 'Upstream request failed',
-        details: String((error && error.message) || error)
-      }, 502);
+      return jsonResponse({ error: 'Upstream request failed' }, 502);
     }
 
     const contentType = upstream.headers.get('Content-Type') || 'application/json';
