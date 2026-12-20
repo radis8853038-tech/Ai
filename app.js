@@ -1,5 +1,6 @@
 const PROXY_URL = "https://yellow-disk-0bcc.radis8853038.workers.dev";
 const APP_NAME = "Quasar";
+const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" class="qa-logo" aria-hidden="true"><path d="M6 84L78 12" stroke="url(#qa-beam)" stroke-width="7" stroke-linecap="round" opacity="0.28"/><path d="M6 84L78 12" stroke="url(#qa-beam)" stroke-width="2.4" stroke-linecap="round"/><path class="qa-beam-glint" d="M6 84L78 12" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-dasharray="14 88"/><path d="M59.7 65.7L74 80" stroke="url(#qa-ring)" stroke-width="7" stroke-linecap="round"/><circle cx="42" cy="48" r="25" stroke="url(#qa-ring)" stroke-width="7"/><circle class="qa-shimmer" cx="42" cy="48" r="25" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-dasharray="26 131.1" opacity="0.35"/><path d="M17 48A25 25 0 0 1 42 23" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2.2" stroke-linecap="round"/><path d="M67 48A25 25 0 0 1 42 73" stroke="#0ea5e9" stroke-opacity="0.35" stroke-width="2.2" stroke-linecap="round"/><path class="qa-spark" d="M70 9Q71.7 18.3 81 20Q71.7 21.7 70 31Q68.3 21.7 59 20Q68.3 18.3 70 9Z" fill="url(#qa-spark)"/><path d="M14 70.5Q14.6 75.4 19.5 76Q14.6 76.6 14 81.5Q13.4 76.6 8.5 76Q13.4 75.4 14 70.5Z" fill="#bae6fd" opacity="0.85"/></svg>';
 
 (() => {
   'use strict';
@@ -911,6 +912,7 @@ Work rules:
     const button = refs.sendButton;
     button.setAttribute('aria-label', t(isGenerating ? 'Остановить генерацию' : 'Отправить сообщение'));
     refs.conversation.setAttribute('aria-busy', String(isGenerating));
+    refs.appShell.classList.toggle('is-generating', isGenerating);
     if (isGenerating) {
       button.classList.add('stop');
       button.disabled = false;
@@ -1236,7 +1238,7 @@ Work rules:
     if (message.role === 'user') {
       avatar.textContent = t('Вы');
     } else {
-      avatar.innerHTML = '<i data-lucide="sparkles"></i>';
+      avatar.innerHTML = QUASAR_LOGO_SVG;
     }
     const body = document.createElement('div');
     body.className = 'message-body';
