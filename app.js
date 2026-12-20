@@ -626,21 +626,26 @@ const APP_NAME = "Quasar";
   function renderMarkdownInto(element, markdown, streaming = false) {
     element.replaceChildren();
     if (!markdown) return;
-    element.innerHTML = markdownToHtml(markdown);
-    enhanceCodeBlocks(element);
-    if (typeof window.renderMathInElement === 'function') {
-      try {
-        window.renderMathInElement(element, {
-          delimiters: [
-            { left: '$$', right: '$$', display: true },
-            { left: '\\[', right: '\\]', display: true },
-            { left: '\\(', right: '\\)', display: false },
-            { left: '$', right: '$', display: false }
-          ],
-          throwOnError: false,
-          ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option']
-        });
-      } catch (error) {}
+    if (streaming) {
+      const text = String(markdown).replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+      element.innerHTML = escapeHtml(text).replaceAll('\n', '<br>');
+    } else {
+      element.innerHTML = markdownToHtml(markdown);
+      enhanceCodeBlocks(element);
+      if (typeof window.renderMathInElement === 'function') {
+        try {
+          window.renderMathInElement(element, {
+            delimiters: [
+              { left: '$$', right: '$$', display: true },
+              { left: '\\[', right: '\\]', display: true },
+              { left: '\\(', right: '\\)', display: false },
+              { left: '$', right: '$', display: false }
+            ],
+            throwOnError: false,
+            ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option']
+          });
+        } catch (error) {}
+      }
     }
     if (streaming) {
       const cursor = document.createElement('span');
