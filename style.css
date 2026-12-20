@@ -252,7 +252,7 @@ svg {
 
 .sidebar {
   position: relative;
-  z-index: 2;
+  z-index: 40;
   flex: 0 0 292px;
   width: 292px;
   height: 100%;
@@ -781,6 +781,12 @@ html[data-theme="light"] .progress-track {
   background: rgba(3, 7, 18, 0.62);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+}
+
+html[data-theme="light"] .sidebar-overlay {
+  background: rgba(15, 23, 42, 0.18);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
 }
 
 .main-panel {
