@@ -15,6 +15,11 @@
       const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
       const theme = storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : prefersDark ? 'dark' : 'light';
       document.documentElement.dataset.theme = theme;
+      let storedLanguage = null;
+      try {
+        storedLanguage = JSON.parse(localStorage.getItem('quasar_language_v1') || 'null');
+      } catch (error) {}
+      document.documentElement.lang = storedLanguage === 'en' ? 'en' : 'ru';
       const themeColor = document.querySelector('meta[name="theme-color"]');
       if (themeColor) themeColor.setAttribute('content', theme === 'light' ? '#f4f6fb' : '#05060a');
     })();
@@ -23,7 +28,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -34,10 +39,10 @@
       <span class="ambient-orb ambient-orb-blue"></span>
       <span class="ambient-orb ambient-orb-violet"></span>
     </div>
-    <aside class="sidebar" id="sidebar" aria-label="Боковая панель">
+    <aside class="sidebar" id="sidebar" aria-label="Боковая панель" data-i18n-aria-label="Боковая панель">
       <div class="sidebar-inner">
         <div class="sidebar-head">
-          <a class="brand" href="./" aria-label="Quasar — главная">
+          <a class="brand" href="./" aria-label="Quasar — главная" data-i18n-aria-label="Quasar — главная">
             <span class="brand-mark" aria-hidden="true">
               <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <defs>
@@ -54,10 +59,10 @@
             </span>
             <span class="brand-copy">
               <strong id="brand-name">Quasar</strong>
-              <small>Российская ИИ-платформа</small>
+              <small data-i18n="Российская ИИ-платформа">Российская ИИ-платформа</small>
             </span>
           </a>
-          <button class="icon-button sidebar-close" id="sidebar-close" type="button" aria-label="Закрыть меню">
+          <button class="icon-button sidebar-close" id="sidebar-close" type="button" aria-label="Закрыть меню" data-i18n-aria-label="Закрыть меню">
             <i data-lucide="x"></i>
           </button>
         </div>
@@ -65,20 +70,20 @@
         <div class="sidebar-actions">
           <button class="new-chat-button" id="new-chat-button" type="button">
             <i data-lucide="plus"></i>
-            <span>Новый чат</span>
+            <span data-i18n="Новый чат">Новый чат</span>
             <span class="shortcut">Ctrl K</span>
           </button>
           <label class="search-field">
             <i data-lucide="search"></i>
-            <input id="chat-search" type="search" placeholder="Поиск по диалогам" autocomplete="off" aria-label="Поиск по истории диалогов">
+            <input id="chat-search" type="search" placeholder="Поиск по диалогам" data-i18n-placeholder="Поиск по диалогам" autocomplete="off" aria-label="Поиск по истории диалогов" data-i18n-aria-label="Поиск по диалогам">
           </label>
         </div>
 
         <div class="chat-list-head">
-          <span>История диалогов</span>
+          <span data-i18n="История диалогов">История диалогов</span>
           <span class="count-badge" id="chat-count">0</span>
         </div>
-        <div class="chat-list" id="chat-list" aria-label="Список диалогов"></div>
+        <div class="chat-list" id="chat-list" aria-label="Список диалогов" data-i18n-aria-label="Список диалогов"></div>
 
         <div class="sidebar-bottom">
           <div class="profile-card" id="profile-card">
@@ -86,10 +91,10 @@
               <div class="avatar" aria-hidden="true">Q</div>
               <div class="profile-copy">
                 <div class="profile-name-row">
-                  <strong>Пользователь</strong>
+                  <strong data-i18n="Пользователь">Пользователь</strong>
                   <span class="plan-badge" id="plan-badge">Free</span>
                 </div>
-                <small id="plan-expiry">Тариф: Free (Бесплатный доступ)</small>
+                <small id="plan-expiry" data-i18n="Тариф: Free (Бесплатный доступ)">Тариф: Free (Бесплатный доступ)</small>
               </div>
             </div>
             <div class="usage-block">
@@ -117,22 +122,22 @@
           </div>
           <button class="settings-button sidebar-theme-button" id="sidebar-theme-toggle" type="button">
             <i data-lucide="sun"></i>
-            <span>Сменить тему</span>
+            <span data-i18n="Сменить тему">Сменить тему</span>
           </button>
           <button class="settings-button" id="limits-button" type="button">
             <i data-lucide="info"></i>
-            <span>Лимиты тарифа Free</span>
+            <span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span>
           </button>
         </div>
       </div>
     </aside>
 
-    <button class="sidebar-overlay" id="sidebar-overlay" type="button" aria-label="Закрыть меню" hidden></button>
+    <button class="sidebar-overlay" id="sidebar-overlay" type="button" aria-label="Закрыть меню" data-i18n-aria-label="Закрыть меню" hidden></button>
 
     <main class="main-panel">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="icon-button" id="sidebar-toggle" type="button" aria-label="Открыть боковую панель" aria-controls="sidebar" aria-expanded="false">
+          <button class="icon-button" id="sidebar-toggle" type="button" aria-label="Открыть боковую панель" data-i18n-aria-label="Открыть боковую панель" aria-controls="sidebar" aria-expanded="false">
             <i data-lucide="menu"></i>
           </button>
           <div class="model-selector" id="model-selector">
@@ -146,35 +151,38 @@
               <span id="model-selector-label">Quasar v1.0</span>
               <i class="model-selector-chevron" data-lucide="chevron-down"></i>
             </button>
-            <div class="model-dropdown" id="model-dropdown" role="menu" aria-label="Выбор модели" hidden>
+            <div class="model-dropdown" id="model-dropdown" role="menu" aria-label="Выбор модели" data-i18n-aria-label="Выбор модели" hidden>
               <button class="model-option active" type="button" role="menuitemradio" aria-checked="true" data-model-option="v1">
-                <span class="model-option-copy"><span class="model-option-title">Quasar v1.0 <span class="model-badge">Флагман</span></span><small>Дружелюбный интеллект для общения, учёбы, текстов, анализа фото и любых задач</small></span>
+                <span class="model-option-copy"><span class="model-option-title">Quasar v1.0 <span class="model-badge" data-i18n="Флагман">Флагман</span></span><small data-i18n="Дружелюбный интеллект для общения, учёбы, текстов, анализа фото и любых задач">Дружелюбный интеллект для общения, учёбы, текстов, анализа фото и любых задач</small></span>
                 <span class="model-option-check" data-model-check="v1">✓</span>
               </button>
               <button class="model-option" type="button" role="menuitemradio" aria-checked="false" data-model-option="coder">
-                <span class="model-option-copy"><span class="model-option-title">Quasar Coder <span class="model-badge">Код</span></span><small>Специализированная модель для написания чистого кода, поиска багов, алгоритмов и архитектуры</small></span>
+                <span class="model-option-copy"><span class="model-option-title">Quasar Coder <span class="model-badge" data-i18n="Код">Код</span></span><small data-i18n="Специализированная модель для написания чистого кода, поиска багов, алгоритмов и архитектуры">Специализированная модель для написания чистого кода, поиска багов, алгоритмов и архитектуры</small></span>
                 <span class="model-option-check" data-model-check="coder" hidden>✓</span>
               </button>
               <button class="model-option" type="button" role="menuitemradio" aria-checked="false" data-model-option="v2">
-                <span class="model-option-copy"><span class="model-option-title">Quasar v2.0 Ultra <span class="model-badge soon">Скоро</span></span><small>Сверхбольшая модель нового поколения для научных исследований (в разработке)</small></span>
+                <span class="model-option-copy"><span class="model-option-title">Quasar v2.0 Ultra <span class="model-badge soon" data-i18n="Скоро">Скоро</span></span><small data-i18n="Сверхбольшая модель нового поколения для научных исследований (в разработке)">Сверхбольшая модель нового поколения для научных исследований (в разработке)</small></span>
                 <i class="model-option-clock" data-lucide="clock"></i>
               </button>
             </div>
           </div>
           <div class="current-chat-copy">
-            <h1 id="current-chat-title">Новый диалог</h1>
+            <h1 id="current-chat-title" data-i18n="Новый диалог">Новый диалог</h1>
             <p><span class="status-dot"></span><span id="brand-status" aria-live="polite">Quasar · онлайн</span></p>
           </div>
         </div>
         <div class="topbar-actions">
           <span class="model-pill" id="top-model-pill">⚡ Quasar Flash</span>
-          <button class="icon-button" id="theme-toggle" type="button" aria-label="Переключить тему">
+          <button class="language-toggle" id="language-toggle" type="button" aria-label="Переключить язык" data-i18n-aria-label="Переключить язык">
+            <span data-lang="ru" class="active">RU</span><span class="language-divider">/</span><span data-lang="en">EN</span>
+          </button>
+          <button class="icon-button" id="theme-toggle" type="button" aria-label="Переключить тему" data-i18n-aria-label="Переключить тему">
             <i data-lucide="sun"></i>
           </button>
         </div>
       </header>
 
-      <section class="conversation" id="conversation" aria-label="Диалог с ассистентом" aria-busy="false">
+      <section class="conversation" id="conversation" aria-label="Диалог с ассистентом" data-i18n-aria-label="Диалог с ассистентом" aria-busy="false">
         <div class="welcome" id="welcome-screen">
           <div class="welcome-glow" aria-hidden="true"></div>
           <div class="welcome-content">
@@ -216,34 +224,34 @@
                 </div>
               </div>
             </div>
-            <div class="welcome-badge"><i data-lucide="sparkles"></i><span>Российская ИИ-платформа · Работает без VPN</span></div>
+            <div class="welcome-badge"><i data-lucide="sparkles"></i><span data-i18n="Российская ИИ-платформа · Работает без VPN">Российская ИИ-платформа · Работает без VPN</span></div>
             <h2><span class="welcome-title-word">Quasar</span> <span class="welcome-title-ai">AI</span></h2>
-            <p class="welcome-subtitle">Открытая языковая модель нового поколения, развёрнутая на наших выделенных серверах в России <b>·</b> Работает без VPN</p>
-            <p class="welcome-description">Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на наших выделенных серверах в России.</p>
-            <div class="welcome-features" aria-label="Преимущества">
-              <span><i data-lucide="zap"></i>Мгновенные ответы</span>
-              <span><i data-lucide="brain"></i>Глубокий разбор</span>
-              <span><i data-lucide="paperclip"></i>Фото и документы</span>
+            <p class="welcome-subtitle"><span data-i18n="Открытая языковая модель нового поколения, развёрнутая на наших выделенных серверах в России">Открытая языковая модель нового поколения, развёрнутая на наших выделенных серверах в России</span><b>·</b><span data-i18n="Работает без VPN">Работает без VPN</span></p>
+            <p class="welcome-description" data-i18n="Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на наших выделенных серверах в России.">Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на наших выделенных серверах в России.</p>
+            <div class="welcome-features" aria-label="Преимущества" data-i18n-aria-label="Преимущества">
+              <span><i data-lucide="zap"></i><span data-i18n="Мгновенные ответы">Мгновенные ответы</span></span>
+              <span><i data-lucide="brain"></i><span data-i18n="Глубокий разбор">Глубокий разбор</span></span>
+              <span><i data-lucide="paperclip"></i><span data-i18n="Фото и документы">Фото и документы</span></span>
             </div>
             <div class="prompt-grid">
-              <button class="prompt-card" type="button" data-prompt="Напиши чистый код на Python с подробным разбором">
+              <button class="prompt-card" type="button" data-prompt="Напиши чистый код на Python с подробным разбором" data-prompt-en="Write clean Python code with a detailed explanation">
                 <span class="prompt-icon prompt-icon-indigo"><i data-lucide="code-2"></i></span>
-                <span class="prompt-card-copy"><strong>Писать код</strong><small>Python, алгоритмы и подробный разбор</small></span>
+                <span class="prompt-card-copy"><strong data-i18n="Писать код">Писать код</strong><small data-i18n="Python, алгоритмы и подробный разбор">Python, алгоритмы и подробный разбор</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
-              <button class="prompt-card" type="button" data-prompt="Реши сложную задачу по математике с проверкой шагов">
+              <button class="prompt-card" type="button" data-prompt="Реши сложную задачу по математике с проверкой шагов" data-prompt-en="Solve a complex math problem with step-by-step verification">
                 <span class="prompt-icon prompt-icon-violet"><i data-lucide="sigma"></i></span>
-                <span class="prompt-card-copy"><strong>Решать задачи</strong><small>Пошаговое решение и проверка</small></span>
+                <span class="prompt-card-copy"><strong data-i18n="Решать задачи">Решать задачи</strong><small data-i18n="Пошаговое решение и проверка">Пошаговое решение и проверка</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
-              <button class="prompt-card" type="button" data-prompt="Составь пошаговый бизнес-план запуска проекта">
+              <button class="prompt-card" type="button" data-prompt="Составь пошаговый бизнес-план запуска проекта" data-prompt-en="Create a step-by-step business launch plan">
                 <span class="prompt-icon prompt-icon-pink"><i data-lucide="briefcase"></i></span>
-                <span class="prompt-card-copy"><strong>Строить бизнес</strong><small>Структура, метрики и шаги запуска</small></span>
+                <span class="prompt-card-copy"><strong data-i18n="Строить бизнес">Строить бизнес</strong><small data-i18n="Структура, метрики и шаги запуска">Структура, метрики и шаги запуска</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
-              <button class="prompt-card" type="button" data-prompt="Отредактируй текст, исправь ошибки и улучши стиль">
+              <button class="prompt-card" type="button" data-prompt="Отредактируй текст, исправь ошибки и улучши стиль" data-prompt-en="Edit text, fix errors, and improve style">
                 <span class="prompt-icon prompt-icon-cyan"><i data-lucide="pen-line"></i></span>
-                <span class="prompt-card-copy"><strong>Улучшать тексты</strong><small>Редактура, стиль и чистота текста</small></span>
+                <span class="prompt-card-copy"><strong data-i18n="Улучшать тексты">Улучшать тексты</strong><small data-i18n="Редактура, стиль и чистота текста">Редактура, стиль и чистота текста</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
             </div>
@@ -253,25 +261,28 @@
       </section>
 
       <div class="composer-area">
+        <button class="scroll-down-button" id="scroll-down-button" type="button" aria-label="Прокрутить к концу диалога" data-i18n-aria-label="Прокрутить к концу диалога" data-i18n-title="Прокрутить к концу диалога" title="Прокрутить к концу диалога" hidden>
+          <i data-lucide="arrow-down"></i>
+        </button>
         <form class="composer" id="chat-form">
           <div class="composer-box">
             <div class="attachment-preview" id="attachment-preview" hidden></div>
             <div class="composer-input-row">
-              <button class="attach-button" id="attach-button" type="button" aria-label="Прикрепить фото или файл" title="Прикрепить фото или файл">
+              <button class="attach-button" id="attach-button" type="button" aria-label="Прикрепить фото или файл" data-i18n-aria-label="Прикрепить фото или файл" title="Прикрепить фото или файл" data-i18n-title="Прикрепить фото или файл">
                 <i data-lucide="paperclip"></i>
               </button>
-              <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите что-нибудь у Quasar..." aria-label="Сообщение для нейросети" enterkeyhint="send" spellcheck="true"></textarea>
+              <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите что-нибудь у Quasar..." data-i18n-placeholder="Спросите что-нибудь у Quasar..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" enterkeyhint="send" spellcheck="true"></textarea>
             </div>
             <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,.txt,.md,.py,.js,.html,.css,.json,.csv" hidden>
             <div class="composer-toolbar">
-              <div class="mode-switch" role="group" aria-label="Режим интеллекта">
+              <div class="mode-switch" role="group" aria-label="Режим интеллекта" data-i18n-aria-label="Режим интеллекта">
                 <button class="mode-button active" type="button" data-mode="quick" aria-label="Quasar Flash" aria-pressed="true"><span class="mode-emoji">⚡</span><span class="mode-label">Quasar Flash</span></button>
                 <button class="mode-button" type="button" data-mode="think" aria-label="Quasar DeepThink" aria-pressed="false"><span class="mode-emoji">🧠</span><span class="mode-label">Quasar DeepThink</span></button>
               </div>
               <div class="composer-actions">
-                <span class="input-hint">Enter — отправить · Shift+Enter — строка</span>
-                <button class="send-button" id="send-button" type="submit" aria-label="Отправить сообщение">
-                  <i data-lucide="send"></i><span>Отправить</span>
+                <span class="input-hint" data-i18n="Enter — отправить · Shift+Enter — строка">Enter — отправить · Shift+Enter — строка</span>
+                <button class="send-button" id="send-button" type="submit" aria-label="Отправить сообщение" data-i18n-aria-label="Отправить сообщение">
+                  <i data-lucide="send"></i><span data-i18n="Отправить">Отправить</span>
                 </button>
               </div>
             </div>
@@ -287,29 +298,29 @@
     <div class="modal-backdrop" data-close-modal="limits-modal"></div>
     <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="limits-title">
       <div class="modal-head">
-        <div><span class="modal-eyebrow">Quasar</span><h2 id="limits-title">Лимиты тарифа Free</h2></div>
-        <button class="icon-button" type="button" data-close-modal="limits-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
+        <div><span class="modal-eyebrow">Quasar</span><h2 id="limits-title" data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</h2></div>
+        <button class="icon-button" type="button" data-close-modal="limits-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
       </div>
-      <p class="modal-subtitle">Бесплатный доступ с автоматическим обновлением счётчиков каждый день.</p>
+      <p class="modal-subtitle" data-i18n="Бесплатный доступ с автоматическим обновлением счётчиков каждый день.">Бесплатный доступ с автоматическим обновлением счётчиков каждый день.</p>
       <div class="legal-content">
-        <h3>Ежедневные запросы</h3>
+        <h3 data-i18n="Ежедневные запросы">Ежедневные запросы</h3>
         <ul>
-          <li>Quasar v1.0 + Flash — 30 запросов в день.</li>
-          <li>Quasar Coder — 8 запросов в день.</li>
-          <li>DeepThink — 4 запроса в день.</li>
-          <li>Quasar Coder + DeepThink списывает оба лимита одновременно.</li>
-          <li>Фото и файлы — 1 загрузка в день.</li>
+          <li data-i18n="Quasar v1.0 + Flash — 30 запросов в день.">Quasar v1.0 + Flash — 30 запросов в день.</li>
+          <li data-i18n="Quasar Coder — 8 запросов в день.">Quasar Coder — 8 запросов в день.</li>
+          <li data-i18n="DeepThink — 4 запроса в день.">DeepThink — 4 запроса в день.</li>
+          <li data-i18n="Quasar Coder + DeepThink списывает оба лимита одновременно.">Quasar Coder + DeepThink списывает оба лимита одновременно.</li>
+          <li data-i18n="Фото и файлы — 1 загрузка в день.">Фото и файлы — 1 загрузка в день.</li>
         </ul>
-        <h3>Защита от спама</h3>
+        <h3 data-i18n="Защита от спама">Защита от спама</h3>
         <ul>
-          <li>Пауза между запросами — 3 секунды.</li>
-          <li>Не более 12 запросов за 60 секунд.</li>
+          <li data-i18n="Пауза между запросами — 3 секунды.">Пауза между запросами — 3 секунды.</li>
+          <li data-i18n="Не более 12 запросов за 60 секунд.">Не более 12 запросов за 60 секунд.</li>
         </ul>
-        <h3>Контекст диалога</h3>
-        <p>Для запроса автоматически используется не более 32 000 токенов с учётом системного промпта и истории. Полная история сохраняется в браузере.</p>
+        <h3 data-i18n="Контекст диалога">Контекст диалога</h3>
+        <p data-i18n="Для запроса автоматически используется не более 32 000 токенов с учётом системного промпта и истории. Полная история сохраняется в браузере.">Для запроса автоматически используется не более 32 000 токенов с учётом системного промпта и истории. Полная история сохраняется в браузере.</p>
       </div>
       <div class="modal-actions">
-        <button class="primary-button" type="button" data-close-modal="limits-modal">Понятно</button>
+        <button class="primary-button" type="button" data-close-modal="limits-modal" data-i18n="Понятно">Понятно</button>
       </div>
     </section>
   </div>
@@ -318,15 +329,15 @@
     <div class="modal-backdrop" data-close-modal="rename-modal"></div>
     <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="rename-title">
       <div class="modal-head">
-        <h2 id="rename-title">Переименовать чат</h2>
-        <button class="icon-button" type="button" data-close-modal="rename-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
+        <h2 id="rename-title" data-i18n="Переименовать чат">Переименовать чат</h2>
+        <button class="icon-button" type="button" data-close-modal="rename-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
       </div>
       <form id="rename-form">
-        <label class="field-label" for="rename-input">Название диалога</label>
+        <label class="field-label" for="rename-input" data-i18n="Название диалога">Название диалога</label>
         <input class="text-input" id="rename-input" type="text" maxlength="80" required autocomplete="off">
         <div class="modal-actions">
-          <button class="secondary-button" type="button" data-close-modal="rename-modal">Отмена</button>
-          <button class="primary-button" type="submit">Сохранить</button>
+          <button class="secondary-button" type="button" data-close-modal="rename-modal" data-i18n="Отмена">Отмена</button>
+          <button class="primary-button" type="submit" data-i18n="Сохранить">Сохранить</button>
         </div>
       </form>
     </section>
@@ -336,13 +347,13 @@
     <div class="modal-backdrop" data-close-modal="export-modal"></div>
     <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="export-title">
       <div class="modal-head">
-        <div><span class="modal-eyebrow">Экспорт диалога</span><h2 id="export-title">Выберите формат</h2></div>
-        <button class="icon-button" type="button" data-close-modal="export-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
+        <div><span class="modal-eyebrow" data-i18n="Экспорт диалога">Экспорт диалога</span><h2 id="export-title" data-i18n="Выберите формат">Выберите формат</h2></div>
+        <button class="icon-button" type="button" data-close-modal="export-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
       </div>
       <p class="modal-subtitle" id="export-chat-name"></p>
       <div class="export-options">
-        <button type="button" data-export-format="md"><span><i data-lucide="file-text"></i></span><div><strong>Markdown (.md)</strong><small>С сохранением форматирования</small></div><i data-lucide="download"></i></button>
-        <button type="button" data-export-format="txt"><span><i data-lucide="file"></i></span><div><strong>Текст (.txt)</strong><small>Простой текст без разметки</small></div><i data-lucide="download"></i></button>
+        <button type="button" data-export-format="md"><span><i data-lucide="file-text"></i></span><div><strong>Markdown (.md)</strong><small data-i18n="С сохранением форматирования">С сохранением форматирования</small></div><i data-lucide="download"></i></button>
+        <button type="button" data-export-format="txt"><span><i data-lucide="file"></i></span><div><strong data-i18n="Текст (.txt)">Текст (.txt)</strong><small data-i18n="Простой текст без разметки">Простой текст без разметки</small></div><i data-lucide="download"></i></button>
       </div>
     </section>
   </div>
@@ -352,6 +363,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=15"></script>
+  <script defer src="app.js?v=16"></script>
 </body>
 </html>
