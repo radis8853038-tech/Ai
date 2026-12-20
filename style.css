@@ -311,7 +311,7 @@ html[data-theme="light"] .sidebar {
   width: 42px;
   height: 42px;
   flex: 0 0 auto;
-  filter: drop-shadow(0 8px 20px rgba(99, 102, 241, 0.3));
+  filter: drop-shadow(0 8px 20px rgba(56, 189, 248, 0.25));
 }
 
 .brand-mark svg {
@@ -918,7 +918,7 @@ html[data-theme="light"] .model-selector-button {
 .model-selector-logo {
   width: 18px;
   height: 18px;
-  filter: drop-shadow(0 0 7px rgba(99, 102, 241, 0.35));
+  filter: drop-shadow(0 0 7px rgba(56, 189, 248, 0.45));
 }
 
 .model-selector-chevron {
@@ -1135,7 +1135,7 @@ html[data-theme="light"] .model-dropdown {
   width: 124px;
   height: 124px;
   margin: 0;
-  filter: drop-shadow(0 0 30px rgba(99, 102, 241, 0.32)) drop-shadow(0 16px 24px rgba(0, 0, 0, 0.28));
+  filter: drop-shadow(0 0 30px rgba(56, 189, 248, 0.35)) drop-shadow(0 16px 24px rgba(0, 0, 0, 0.28));
   transform-style: preserve-3d;
   animation: quasarFloat3D 6s ease-in-out infinite;
 }
@@ -1154,37 +1154,6 @@ html[data-theme="light"] .model-dropdown {
   overflow: visible;
 }
 
-.quasar-orbit {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.orbit-one {
-  animation: quasarOrbitOne 18s linear infinite;
-}
-
-.orbit-two {
-  animation: quasarOrbitTwo 24s linear infinite reverse;
-}
-
-.quasar-core {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: quasarCorePulse 3s ease-in-out infinite;
-}
-
-.quasar-star {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: quasarStarBreath 4s ease-in-out infinite;
-}
-
-.quasar-core-dot {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: quasarCoreDot 3s ease-in-out infinite;
-}
-
 @keyframes quasarFloat3D {
   0%,
   100% {
@@ -1192,60 +1161,6 @@ html[data-theme="light"] .model-dropdown {
   }
   50% {
     transform: rotateX(-5deg) rotateY(7deg) translateY(-10px);
-  }
-}
-
-@keyframes quasarOrbitOne {
-  from {
-    transform: rotate(-28deg);
-  }
-  to {
-    transform: rotate(332deg);
-  }
-}
-
-@keyframes quasarOrbitTwo {
-  from {
-    transform: rotate(32deg);
-  }
-  to {
-    transform: rotate(-328deg);
-  }
-}
-
-@keyframes quasarCorePulse {
-  0%,
-  100% {
-    opacity: 0.26;
-    transform: scale(0.96);
-  }
-  50% {
-    opacity: 0.5;
-    transform: scale(1.08);
-  }
-}
-
-@keyframes quasarStarBreath {
-  0%,
-  100% {
-    opacity: 0.82;
-    transform: scale(0.98);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.04);
-  }
-}
-
-@keyframes quasarCoreDot {
-  0%,
-  100% {
-    opacity: 0.82;
-    transform: scale(0.94);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.08);
   }
 }
 
@@ -1562,15 +1477,15 @@ html[data-theme="light"] .prompt-card {
 }
 
 .message-avatar.assistant {
-  border-color: rgba(129, 140, 248, 0.3);
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.24), rgba(2, 132, 199, 0.12));
-  color: #a5b4fc;
-  box-shadow: 0 0 22px rgba(99, 102, 241, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border-color: rgba(56, 189, 248, 0.35);
+  background: linear-gradient(135deg, #0b1220, #05060a);
+  color: #bae6fd;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .message-avatar svg {
-  width: 17px;
-  height: 17px;
+  width: 20px;
+  height: 20px;
 }
 
 .message-body {
@@ -3322,10 +3237,6 @@ html[data-theme="light"] .thinking-block {
   background: linear-gradient(135deg, rgba(79, 70, 229, 0.07), rgba(2, 132, 199, 0.035));
 }
 
-html[data-theme="light"] .message-avatar.assistant {
-  color: #4f46e5;
-}
-
 html[data-theme="light"] .code-copy {
   color: #8b949e;
 }
@@ -3929,4 +3840,95 @@ html[data-theme="light"] .attach-button {
 
 .site-status-label {
   margin-right: 4px;
+}
+
+.qa-logo {
+  filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.6));
+}
+
+.qa-logo .qa-shimmer {
+  animation: qaShimmer 7s linear infinite;
+}
+
+.qa-logo .qa-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qaSparkTwinkle 3.6s ease-in-out infinite;
+}
+
+.qa-beam-glint {
+  opacity: 0;
+}
+
+.model-selector-logo.qa-logo {
+  filter: drop-shadow(0 0 7px rgba(56, 189, 248, 0.45));
+}
+
+.message-avatar .qa-logo {
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.5));
+}
+
+.is-generating .qa-logo {
+  animation: qaLogoPulse 1.6s ease-in-out infinite;
+}
+
+.is-generating .qa-logo .qa-shimmer {
+  animation-duration: 1.8s;
+}
+
+.is-generating .qa-logo .qa-beam-glint {
+  opacity: 1;
+  animation: qaBeamGlint 1.8s linear infinite;
+}
+
+.is-generating .message-avatar.assistant {
+  border-color: rgba(186, 230, 253, 0.65);
+  animation: qaAvatarPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes qaShimmer {
+  to {
+    stroke-dashoffset: -157.1;
+  }
+}
+
+@keyframes qaSparkTwinkle {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.8);
+    opacity: 0.7;
+  }
+}
+
+@keyframes qaBeamGlint {
+  from {
+    stroke-dashoffset: 14;
+  }
+  to {
+    stroke-dashoffset: -102;
+  }
+}
+
+@keyframes qaLogoPulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.45));
+  }
+  50% {
+    filter: drop-shadow(0 0 18px rgba(186, 230, 253, 0.95));
+  }
+}
+
+@keyframes qaAvatarPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(125, 211, 252, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
 }
