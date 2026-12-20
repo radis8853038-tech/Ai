@@ -1811,14 +1811,26 @@ const APP_NAME = "Quasar";
     }
   }
 
+  function getPreferredTheme() {
+    try {
+      const storedTheme = localStorage.getItem(STORAGE.theme);
+      if (storedTheme === 'light' || storedTheme === 'dark') return storedTheme;
+    } catch (error) {}
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+
+  function syncThemeColor(theme) {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'light' ? '#f4f6fb' : '#05060a');
+  }
+
   function toggleTheme() {
     const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
     document.documentElement.dataset.theme = next;
     try {
       localStorage.setItem(STORAGE.theme, next);
     } catch (error) {}
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', next === 'light' ? '#f5f7fb' : '#07080c');
+    syncThemeColor(next);
     refs.themeToggle.innerHTML = `<i data-lucide="${next === 'light' ? 'moon' : 'sun'}"></i>`;
     refs.themeToggle.setAttribute('aria-label', next === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему');
     refs.sidebarThemeToggle.innerHTML = `<i data-lucide="${next === 'light' ? 'moon' : 'sun'}"></i><span>${next === 'light' ? 'Тёмная тема' : 'Светлая тема'}</span>`;
@@ -2006,14 +2018,9 @@ const APP_NAME = "Quasar";
   function init() {
     refs.brandName.textContent = APP_NAME;
     refs.brandStatus.textContent = `${APP_NAME} · онлайн`;
-    const savedTheme = (() => {
-      try {
-        return localStorage.getItem(STORAGE.theme) === 'light' ? 'light' : 'dark';
-      } catch (error) {
-        return 'dark';
-      }
-    })();
+    const savedTheme = getPreferredTheme();
     document.documentElement.dataset.theme = savedTheme;
+    syncThemeColor(savedTheme);
     refs.themeToggle.innerHTML = `<i data-lucide="${savedTheme === 'light' ? 'moon' : 'sun'}"></i>`;
     refs.sidebarThemeToggle.innerHTML = `<i data-lucide="${savedTheme === 'light' ? 'moon' : 'sun'}"></i><span>${savedTheme === 'light' ? 'Тёмная тема' : 'Светлая тема'}</span>`;
     resetUsageIfNeeded();
