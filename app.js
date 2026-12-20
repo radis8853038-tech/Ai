@@ -251,6 +251,7 @@ const APP_NAME = "Quasar";
   let exportChatId = null;
   let pendingAttachment = null;
   let lastFocusedElement = null;
+  let requestErrorToast = null;
 
   function saveChats() {
     writeStorage(STORAGE.chats, chats);
@@ -362,7 +363,8 @@ const APP_NAME = "Quasar";
     toast.querySelector('.toast-close').addEventListener('click', removeToast);
     refs.toastRegion.append(toast);
     refreshIcons();
-    if (!actions.length) setTimeout(removeToast, type === 'error' ? 8000 : 5000);
+    setTimeout(removeToast, actions.length ? 15000 : type === 'error' ? 8000 : 5000);
+    return removeToast;
   }
 
   function legacyCopy(text) {
@@ -1518,6 +1520,10 @@ const APP_NAME = "Quasar";
   }
 
   async function requestAssistant(chat) {
+    if (requestErrorToast) {
+      requestErrorToast();
+      requestErrorToast = null;
+    }
     const lastMessage = chat.messages[chat.messages.length - 1];
     const retryMessageId = lastMessage ? lastMessage.id : null;
     const assistantMessage = {
@@ -1578,7 +1584,7 @@ const APP_NAME = "Quasar";
         chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
       }
       if (error.code === 'FIRST_BYTE_TIMEOUT') {
-        showToast('Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.', 'error', {
+        requestErrorToast = showToast('Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.', 'error', {
           label: 'Повторить',
           onClick: () => retryAssistantRequest(chat, retryMessageId)
         });
