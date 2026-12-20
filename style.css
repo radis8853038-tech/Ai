@@ -3598,3 +3598,7 @@ html[data-theme="light"] .composer-box {
 .model-selector-logo[hidden] {
   display: none !important;
 }
+
+.coder-fill {
+  background: linear-gradient(90deg, #818cf8, #38bdf8);
+}

@@ -14,15 +14,15 @@ const APP_NAME = "Quasar";
 1. Пиши чистый, современный, полностью рабочий и оптимизированный код без заглушек, пропусков и комментариев вида "// остальной код здесь".
 2. Перед кодом кратко объясняй архитектурное решение, а после кода — важные нюансы запуска, возможные подводные камни и способы улучшения.
 3. Если пользователь прислал код с ошибкой или скриншот консоли — сразу укажи точную строку/причину бага и дай исправленный вариант целиком.
-4. По умолчанию при написании сложного кода или алгоритмов рекомендуй или используй глубокий анализ, отвечай чётко, технически грамотно и без лишней "воды"`;
+4. Отвечай чётко, технически грамотно и без лишней "воды"`;
   const STORAGE = {
     chats: 'quasar_chats_v1',
     activeChat: 'quasar_active_chat_v1',
     theme: 'quasar_theme_v1',
     usage: 'quasar_usage_v1',
-    subscription: 'quasar_subscription_v1',
     mode: 'quasar_mode_v1',
-    model: 'quasar_model_v1'
+    model: 'quasar_model_v1',
+    rate: 'quasar_rate_v1'
   };
   const MODE_CONFIG = {
     quick: {
@@ -46,44 +46,17 @@ const APP_NAME = "Quasar";
       systemPrompt: SYSTEM_PROMPT_CODER
     }
   };
-  const PLAN_CONFIG = {
-    free: {
-      name: 'Free',
-      quickLimit: 10,
-      thinkLimit: 1,
-      uploadLimit: 1,
-      durationDays: 0,
-      contextMessages: 12,
-      price: '0 ₽'
-    },
-    week: {
-      name: 'Неделя безлимита',
-      quickLimit: 9999,
-      thinkLimit: 3,
-      uploadLimit: 9999,
-      durationDays: 7,
-      contextMessages: 12,
-      price: '50 ₽'
-    },
-    lite: {
-      name: 'Лайт',
-      quickLimit: 9999,
-      thinkLimit: 15,
-      uploadLimit: 9999,
-      durationDays: 30,
-      contextMessages: 12,
-      price: '149 ₽'
-    },
-    pro: {
-      name: 'Профи / DeepThink',
-      quickLimit: 9999,
-      thinkLimit: 9999,
-      uploadLimit: 9999,
-      durationDays: 30,
-      contextMessages: 30,
-      price: '299 ₽'
-    }
+  const FREE_PLAN = {
+    name: 'Free',
+    quickLimit: 30,
+    coderLimit: 8,
+    thinkLimit: 4,
+    uploadLimit: 1
   };
+  const MAX_CONTEXT_TOKENS = 32000;
+  const DAY_DURATION_MS = 24 * 60 * 60 * 1000;
+  const REQUEST_COOLDOWN_MS = 3000;
+  const MAX_REQUESTS_PER_MINUTE = 12;
   const THINKING_STATUSES = [
     'Анализирую запрос...',
     'Изучаю детали задачи...',
@@ -152,6 +125,9 @@ const APP_NAME = "Quasar";
     quickUsageLabel: $('quick-usage-label'),
     quickUsageValue: $('quick-usage-value'),
     quickUsageBar: $('quick-usage-bar'),
+    coderUsageLabel: $('coder-usage-label'),
+    coderUsageValue: $('coder-usage-value'),
+    coderUsageBar: $('coder-usage-bar'),
     thinkUsageLabel: $('think-usage-label'),
     thinkUsageValue: $('think-usage-value'),
     thinkUsageBar: $('think-usage-bar'),
@@ -159,20 +135,10 @@ const APP_NAME = "Quasar";
     uploadUsageValue: $('upload-usage-value'),
     uploadUsageBar: $('upload-usage-bar'),
     planBadge: $('plan-badge'),
-    proBadge: $('pro-badge'),
     planExpiry: $('plan-expiry'),
     profileCard: $('profile-card'),
-    upgradeButton: $('upgrade-button'),
-    settingsButton: $('settings-button'),
+    limitsButton: $('limits-button'),
     toastRegion: $('toast-region'),
-    pricingModal: $('pricing-modal'),
-    pricingView: $('pricing-view'),
-    paymentView: $('payment-view'),
-    paymentSummary: $('payment-summary'),
-    paymentBackButton: $('payment-back-button'),
-    payButton: $('pay-button'),
-    promoInput: $('promo-input'),
-    applyPromoButton: $('apply-promo-button'),
     renameModal: $('rename-modal'),
     renameForm: $('rename-form'),
     renameInput: $('rename-input'),
@@ -260,15 +226,15 @@ const APP_NAME = "Quasar";
   }
   let currentMode = readStorage(STORAGE.mode, 'quick') === 'think' ? 'think' : 'quick';
   let selectedModel = readStorage(STORAGE.model, 'v1') === 'coder' ? 'coder' : 'v1';
-  let usage = readStorage(STORAGE.usage, { date: getDayKey(), quick: 0, think: 0, uploads: 0 });
-  if (!usage || typeof usage !== 'object') usage = { date: getDayKey(), quick: 0, think: 0, uploads: 0 };
-  usage.quick = Number(usage.quick) || 0;
+  let usage = readStorage(STORAGE.usage, { date: getDayKey(), general: 0, coder: 0, think: 0, uploads: 0 });
+  if (!usage || typeof usage !== 'object') usage = { date: getDayKey(), general: 0, coder: 0, think: 0, uploads: 0 };
+  usage.general = Number(usage.general ?? usage.quick) || 0;
+  usage.coder = Number(usage.coder) || 0;
   usage.think = Number(usage.think) || 0;
   usage.uploads = Number(usage.uploads) || 0;
-  let subscription = readStorage(STORAGE.subscription, { tier: 'free', expiresAt: null });
-  if (!subscription || typeof subscription !== 'object' || !PLAN_CONFIG[subscription.tier]) {
-    subscription = { tier: 'free', expiresAt: null };
-  }
+  let requestTimestamps = readStorage(STORAGE.rate, []);
+  if (!Array.isArray(requestTimestamps)) requestTimestamps = [];
+  requestTimestamps = requestTimestamps.filter((timestamp) => Number.isFinite(Number(timestamp)) && Number(timestamp) > Date.now() - 60000);
   let isGenerating = false;
   let activeController = null;
   let activeGeneration = null;
@@ -279,10 +245,8 @@ const APP_NAME = "Quasar";
   let thinkingStatusIndex = 0;
   let welcomeExitTimer = null;
   let welcomeExitPending = false;
-  let paymentTimer = null;
   let renameChatId = null;
   let exportChatId = null;
-  let selectedPlan = 'week';
   let pendingAttachment = null;
   let lastFocusedElement = null;
 
@@ -293,10 +257,6 @@ const APP_NAME = "Quasar";
 
   function saveUsage() {
     writeStorage(STORAGE.usage, usage);
-  }
-
-  function saveSubscription() {
-    writeStorage(STORAGE.subscription, subscription);
   }
 
   function getActiveChat() {
@@ -315,29 +275,26 @@ const APP_NAME = "Quasar";
   }
 
   function resetUsageIfNeeded() {
+    const now = Date.now();
     const today = getDayKey();
     if (usage.date !== today) {
-      usage = { date: today, quick: 0, think: 0, uploads: 0 };
+      usage = { date: today, resetAt: now + DAY_DURATION_MS, general: 0, coder: 0, think: 0, uploads: 0 };
+      saveUsage();
+      return;
+    }
+    if (!usage.resetAt) {
+      usage.resetAt = now + DAY_DURATION_MS;
+      saveUsage();
+      return;
+    }
+    if (now >= Number(usage.resetAt)) {
+      usage = { date: today, resetAt: now + DAY_DURATION_MS, general: 0, coder: 0, think: 0, uploads: 0 };
       saveUsage();
     }
   }
 
-  function validateSubscription() {
-    if (subscription.expiresAt && Number(subscription.expiresAt) <= Date.now()) {
-      subscription = { tier: 'free', expiresAt: null };
-      saveSubscription();
-      return true;
-    }
-    return false;
-  }
-
-  function getPlanKey() {
-    validateSubscription();
-    return PLAN_CONFIG[subscription.tier] ? subscription.tier : 'free';
-  }
-
   function getPlan() {
-    return PLAN_CONFIG[getPlanKey()];
+    return FREE_PLAN;
   }
 
   function refreshIcons() {
@@ -462,7 +419,6 @@ const APP_NAME = "Quasar";
     const modal = $(id);
     if (!modal) return;
     modal.hidden = true;
-    if (id === 'pricing-modal') showPricingView();
     if (lastFocusedElement && lastFocusedElement.isConnected) {
       lastFocusedElement.focus();
     }
@@ -531,35 +487,21 @@ const APP_NAME = "Quasar";
 
   function renderProfile() {
     resetUsageIfNeeded();
-    const expired = validateSubscription();
-    const planKey = getPlanKey();
-    const plan = PLAN_CONFIG[planKey];
-    const limits = { quick: plan.quickLimit, think: plan.thinkLimit, uploads: plan.uploadLimit };
+    const plan = FREE_PLAN;
     refs.planBadge.textContent = plan.name;
-    refs.proBadge.hidden = planKey !== 'pro';
-    refs.profileCard.classList.toggle('pro', planKey === 'pro');
-    if (planKey === 'free') {
-      refs.planExpiry.textContent = 'Базовые возможности';
-    } else {
-      const expiry = new Date(Number(subscription.expiresAt)).toLocaleDateString('ru-RU');
-      refs.planExpiry.textContent = `Действует до ${expiry}`;
-    }
-    const renderUsage = (mode, labelElement, valueElement, barElement, label) => {
-      const limit = limits[mode];
-      const used = Number(usage[mode]) || 0;
+    refs.planExpiry.textContent = 'Тариф: Free (Бесплатный доступ)';
+    refs.profileCard.classList.remove('pro');
+    const renderUsage = (key, labelElement, valueElement, barElement, label, limit) => {
+      const used = Number(usage[key]) || 0;
       const remaining = Math.max(limit - used, 0);
-      const unlimited = limit >= 9999;
-      labelElement.textContent = unlimited ? `${label}: безлимит` : `${label}: ${remaining} / ${limit}`;
-      valueElement.textContent = unlimited ? '∞' : String(remaining);
-      barElement.style.width = unlimited ? '100%' : `${Math.max(0, Math.min(100, (remaining / limit) * 100))}%`;
+      labelElement.textContent = `${label}: ${remaining} / ${limit}`;
+      valueElement.textContent = String(remaining);
+      barElement.style.width = `${Math.max(0, Math.min(100, (remaining / limit) * 100))}%`;
     };
-    renderUsage('quick', refs.quickUsageLabel, refs.quickUsageValue, refs.quickUsageBar, 'Quasar Flash');
-    renderUsage('think', refs.thinkUsageLabel, refs.thinkUsageValue, refs.thinkUsageBar, 'Quasar DeepThink');
-    renderUsage('uploads', refs.uploadUsageLabel, refs.uploadUsageValue, refs.uploadUsageBar, 'Загрузки');
-    refs.upgradeButton.querySelector('span').textContent = planKey === 'pro' ? 'Управление тарифом' : 'Улучшить тариф';
-    if (expired) {
-      showToast('Срок демо-подписки истёк. Тариф Free активирован снова.', 'info');
-    }
+    renderUsage('general', refs.quickUsageLabel, refs.quickUsageValue, refs.quickUsageBar, 'Обычные (v1.0 + Flash)', plan.quickLimit);
+    renderUsage('coder', refs.coderUsageLabel, refs.coderUsageValue, refs.coderUsageBar, 'Quasar Coder', plan.coderLimit);
+    renderUsage('think', refs.thinkUsageLabel, refs.thinkUsageValue, refs.thinkUsageBar, 'DeepThink', plan.thinkLimit);
+    renderUsage('uploads', refs.uploadUsageLabel, refs.uploadUsageValue, refs.uploadUsageBar, 'Загрузки', plan.uploadLimit);
   }
 
   function renderModelSelector() {
@@ -1048,7 +990,7 @@ const APP_NAME = "Quasar";
   function showUploadLimitExceeded() {
     showToast('Дневной лимит загрузок на тарифе Free исчерпан. Откройте тарифы для безлимитных загрузок.', 'warning', {
       label: 'Открыть тарифы',
-      onClick: () => openPricing()
+      onClick: () => openFreeLimits()
     });
   }
 
@@ -1124,21 +1066,58 @@ const APP_NAME = "Quasar";
     renderComposerState();
   }
 
-  function showLimitExceeded(mode) {
-    const label = mode === 'think' ? 'Quasar DeepThink' : 'Quasar Flash';
-    const actions = [
-      {
-        label: mode === 'think' ? 'Перейти на быстрый режим' : 'Открыть тарифы',
-        onClick: () => {
-          if (mode === 'think') setMode('quick');
-          else openPricing();
-        }
-      }
-    ];
-    if (mode === 'think') {
-      actions.push({ label: 'Тарифы', onClick: () => openPricing() });
+  function getRequiredDailyLimits() {
+    const required = [];
+    if (selectedModel === 'coder') {
+      required.push({ key: 'coder', label: 'Quasar Coder', limit: FREE_PLAN.coderLimit });
     }
-    showToast(`Дневной лимит «${label}» исчерпан. ${mode === 'think' ? 'Можно переключиться на быстрый режим' : 'Можно открыть тарифы или завтра продолжить с обновлёнными счётчиками'}.`, 'warning', actions);
+    if (currentMode === 'think') {
+      required.push({ key: 'think', label: 'DeepThink', limit: FREE_PLAN.thinkLimit });
+    } else if (selectedModel === 'v1') {
+      required.push({ key: 'general', label: 'Обычные запросы Quasar v1.0 + Flash', limit: FREE_PLAN.quickLimit });
+    }
+    return required;
+  }
+
+  function checkDailyLimits() {
+    const exhausted = getRequiredDailyLimits().filter((item) => (Number(usage[item.key]) || 0) >= item.limit);
+    if (!exhausted.length) return true;
+    const details = exhausted.map((item) => `${item.label} (${Number(usage[item.key]) || 0} / ${item.limit})`).join(', ');
+    showToast(`Дневной лимит исчерпан на сегодня: ${details}.`, 'warning', {
+      label: 'Лимиты Free',
+      onClick: openFreeLimits
+    });
+    return false;
+  }
+
+  function consumeDailyLimits() {
+    getRequiredDailyLimits().forEach((item) => {
+      usage[item.key] = (Number(usage[item.key]) || 0) + 1;
+    });
+    saveUsage();
+    renderProfile();
+  }
+
+  function checkRequestRateLimits() {
+    const now = Date.now();
+    requestTimestamps = requestTimestamps.filter((timestamp) => Number(timestamp) > now - 60000);
+    writeStorage(STORAGE.rate, requestTimestamps);
+    if (requestTimestamps.length >= MAX_REQUESTS_PER_MINUTE) {
+      showToast('Превышен лимит: не более 12 запросов в минуту. Подождите немного', 'warning');
+      return false;
+    }
+    const lastRequest = requestTimestamps[requestTimestamps.length - 1];
+    if (lastRequest && now - Number(lastRequest) < REQUEST_COOLDOWN_MS) {
+      const seconds = Math.max(1, Math.ceil((REQUEST_COOLDOWN_MS - (now - Number(lastRequest))) / 1000));
+      showToast(`Подождите ещё ${seconds} сек перед следующим запросом`, 'warning');
+      return false;
+    }
+    return true;
+  }
+
+  function recordRequestTimestamp() {
+    requestTimestamps.push(Date.now());
+    writeStorage(STORAGE.rate, requestTimestamps);
   }
 
   function partialTagSuffix(text, tag) {
@@ -1406,6 +1385,39 @@ const APP_NAME = "Quasar";
     }
   }
 
+  function estimateTextTokens(text) {
+    return Math.ceil(String(text || '').length / 3);
+  }
+
+  function estimateMessageTokens(message) {
+    if (!message) return 0;
+    if (typeof message.content === 'string') return estimateTextTokens(message.content);
+    if (Array.isArray(message.content)) {
+      return message.content.reduce((total, part) => {
+        if (part.type === 'text') return total + estimateTextTokens(part.text);
+        if (part.type === 'image_url') return total + 85;
+        return total;
+      }, 0);
+    }
+    return 0;
+  }
+
+  function buildRequestMessages(chat, assistantId, systemPrompt) {
+    const systemMessage = { role: 'system', content: systemPrompt };
+    const messages = chat.messages
+      .filter((message) => message.id !== assistantId)
+      .map((message) => toApiMessage(message));
+    const newQuestion = messages.pop();
+    if (!newQuestion) return null;
+    const history = messages;
+    let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(newQuestion) + history.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
+    while (history.length && total > MAX_CONTEXT_TOKENS) {
+      total -= estimateMessageTokens(history.shift());
+    }
+    if (total > MAX_CONTEXT_TOKENS) return null;
+    return [systemMessage, ...history, newQuestion];
+  }
+
   async function requestAssistant(chat) {
     const assistantMessage = {
       id: createId(),
@@ -1421,14 +1433,14 @@ const APP_NAME = "Quasar";
     const state = createStreamState(chat, assistantMessage);
     const controller = new AbortController();
     const mode = MODE_CONFIG[currentMode];
-    const history = chat.messages
-      .filter((message) => message.id !== assistantMessage.id)
-      .slice(-(getPlan().contextMessages || 12))
-      .map((message) => toApiMessage(message));
     const systemPrompt = MODEL_CONFIG[selectedModel].systemPrompt;
-    const requestMessages = [{ role: 'system', content: systemPrompt }, ...history];
-    usage[currentMode] = (Number(usage[currentMode]) || 0) + 1;
-    saveUsage();
+    const requestMessages = buildRequestMessages(chat, assistantMessage.id, systemPrompt);
+    if (!requestMessages) {
+      chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
+      showToast('Сообщение и системный промпт превышают 32 000 токенов. Сократите текст сообщения.', 'error');
+      renderAll();
+      return;
+    }
     isGenerating = true;
     activeController = controller;
     activeGeneration = { chatId: chat.id, messageId: assistantMessage.id, controller, state };
@@ -1503,20 +1515,15 @@ const APP_NAME = "Quasar";
       return;
     }
     resetUsageIfNeeded();
-    if (validateSubscription()) {
-      showToast('Демо-подписка истекла, поэтому применены лимиты Free.', 'info');
-    }
+    if (!checkDailyLimits() || !checkRequestRateLimits()) return;
     const plan = getPlan();
-    const limit = currentMode === 'quick' ? plan.quickLimit : plan.thinkLimit;
-    if ((Number(usage[currentMode]) || 0) >= limit) {
-      showLimitExceeded(currentMode);
+    if (attachment && !isRegeneration && (Number(usage.uploads) || 0) >= plan.uploadLimit) {
+      showUploadLimitExceeded();
       return;
     }
+    recordRequestTimestamp();
+    consumeDailyLimits();
     if (attachment && !isRegeneration) {
-      if ((Number(usage.uploads) || 0) >= plan.uploadLimit) {
-        showUploadLimitExceeded();
-        return;
-      }
       usage.uploads = (Number(usage.uploads) || 0) + 1;
       saveUsage();
     }
@@ -1629,71 +1636,8 @@ const APP_NAME = "Quasar";
     showToast('Диалог подготовлен к скачиванию.', 'success');
   }
 
-  function renderPricing() {
-    const current = getPlanKey();
-    const labels = { free: 'Перейти на Free', week: 'Попробовать', lite: 'Оформить Лайт', pro: 'Оформить Профи' };
-    document.querySelectorAll('[data-plan-card]').forEach((card) => {
-      card.classList.toggle('current', card.dataset.planCard === current);
-    });
-    document.querySelectorAll('[data-select-plan]').forEach((button) => {
-      const planKey = button.dataset.selectPlan;
-      const isCurrent = planKey === current;
-      button.disabled = isCurrent;
-      button.textContent = isCurrent ? 'Текущий тариф' : labels[planKey] || 'Выбрать тариф';
-    });
-  }
-
-  function showPricingView() {
-    refs.pricingView.hidden = false;
-    refs.paymentView.hidden = true;
-    renderPricing();
-  }
-
-  function showPaymentView(planKey) {
-    selectedPlan = planKey;
-    const plan = PLAN_CONFIG[planKey];
-    refs.pricingView.hidden = true;
-    refs.paymentView.hidden = false;
-    refs.paymentSummary.replaceChildren();
-    const name = document.createElement('strong');
-    name.textContent = `Тариф ${plan.name} · ${plan.durationDays} дней`;
-    const price = document.createElement('span');
-    price.textContent = plan.price;
-    refs.paymentSummary.append(name, price);
-    refs.payButton.disabled = false;
-    refs.payButton.innerHTML = '<i data-lucide="lock"></i><span>Оплатить (Демо-режим для презентации)</span>';
-    refreshIcons();
-  }
-
-  function openPricing(focusPromo = false) {
-    showPricingView();
-    openModal('pricing-modal');
-    if (focusPromo) {
-      setTimeout(() => refs.promoInput.focus(), 80);
-    }
-  }
-
-  function activateTier(tier) {
-    if (!PLAN_CONFIG[tier]) return;
-    const durationDays = PLAN_CONFIG[tier].durationDays;
-    subscription = tier === 'free'
-      ? { tier: 'free', expiresAt: null }
-      : { tier, expiresAt: Date.now() + durationDays * 24 * 60 * 60 * 1000 };
-    saveSubscription();
-    renderProfile();
-    renderPricing();
-    closeModal('pricing-modal');
-    showToast(tier === 'free' ? 'Тариф Free активирован.' : `Тариф ${PLAN_CONFIG[tier].name} активирован на ${durationDays} дней (демо).`, 'success');
-  }
-
-  function applyPromo() {
-    const code = refs.promoInput.value.trim().toLocaleUpperCase('ru');
-    if (code === 'STARTPRO') {
-      refs.promoInput.value = '';
-      activateTier('pro');
-    } else {
-      showToast('Промокод не найден. Проверьте написание и попробуйте ещё раз.', 'error');
-    }
+  function openFreeLimits() {
+    openModal('limits-modal');
   }
 
   function switchChat(chatId) {
@@ -1912,41 +1856,7 @@ const APP_NAME = "Quasar";
       if (actionButton.dataset.action === 'copy-message') copyText(message.content || message.reasoning || '');
       if (actionButton.dataset.action === 'regenerate') regenerateLast();
     });
-    refs.upgradeButton.addEventListener('click', () => openPricing());
-    refs.settingsButton.addEventListener('click', () => openPricing(true));
-    document.querySelectorAll('[data-select-plan]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const planKey = button.dataset.selectPlan;
-        if (planKey === getPlanKey()) return;
-        if (planKey === 'free') activateTier('free');
-        else showPaymentView(planKey);
-      });
-    });
-    refs.paymentBackButton.addEventListener('click', showPricingView);
-    refs.payButton.addEventListener('click', () => {
-      if (paymentTimer) return;
-      refs.payButton.disabled = true;
-      refs.payButton.innerHTML = '<span class="spinner"></span><span>Обрабатываем платёж…</span>';
-      paymentTimer = setTimeout(() => {
-        paymentTimer = null;
-        activateTier(selectedPlan);
-      }, 1500);
-    });
-    document.querySelectorAll('input[name="payment-method"]').forEach((input) => {
-      input.addEventListener('change', () => {
-        if (input.checked) input.dataset.selected = 'true';
-      });
-    });
-    refs.applyPromoButton.addEventListener('click', applyPromo);
-    refs.promoInput.addEventListener('input', () => {
-      if (refs.promoInput.value.trim().toLocaleUpperCase('ru') === 'STARTPRO') applyPromo();
-    });
-    refs.promoInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        applyPromo();
-      }
-    });
+    refs.limitsButton.addEventListener('click', openFreeLimits);
     refs.renameForm.addEventListener('submit', (event) => {
       event.preventDefault();
       const chat = chats.find((item) => item.id === renameChatId);
@@ -1998,7 +1908,6 @@ const APP_NAME = "Quasar";
     refs.themeToggle.innerHTML = `<i data-lucide="${savedTheme === 'light' ? 'moon' : 'sun'}"></i>`;
     refs.sidebarThemeToggle.innerHTML = `<i data-lucide="${savedTheme === 'light' ? 'moon' : 'sun'}"></i><span>${savedTheme === 'light' ? 'Тёмная тема' : 'Светлая тема'}</span>`;
     resetUsageIfNeeded();
-    validateSubscription();
     bindEvents();
     autoResizeInput();
     syncViewportHeight();

@@ -75,20 +75,24 @@
                 <div class="profile-name-row">
                   <strong>Пользователь</strong>
                   <span class="plan-badge" id="plan-badge">Free</span>
-                  <span class="pro-badge" id="pro-badge" hidden>PRO</span>
                 </div>
-                <small id="plan-expiry">Базовые возможности</small>
+                <small id="plan-expiry">Тариф: Free (Бесплатный доступ)</small>
               </div>
             </div>
             <div class="usage-block">
               <div class="usage-label">
-                <span id="quick-usage-label">Quasar Flash: 10 / 10</span>
-                <span id="quick-usage-value">10</span>
+                <span id="quick-usage-label">Обычные (v1.0 + Flash): 30 / 30</span>
+                <span id="quick-usage-value">30</span>
               </div>
               <div class="progress-track"><div class="progress-fill quick-fill" id="quick-usage-bar"></div></div>
               <div class="usage-label">
-                <span id="think-usage-label">Quasar DeepThink: 1 / 1</span>
-                <span id="think-usage-value">1</span>
+                <span id="coder-usage-label">Quasar Coder: 8 / 8</span>
+                <span id="coder-usage-value">8</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill coder-fill" id="coder-usage-bar"></div></div>
+              <div class="usage-label">
+                <span id="think-usage-label">DeepThink: 4 / 4</span>
+                <span id="think-usage-value">4</span>
               </div>
               <div class="progress-track"><div class="progress-fill think-fill" id="think-usage-bar"></div></div>
               <div class="usage-label">
@@ -102,15 +106,10 @@
             <i data-lucide="sun"></i>
             <span>Сменить тему</span>
           </button>
-          <button class="upgrade-button" id="upgrade-button" type="button">
-            <i data-lucide="crown"></i>
-            <span>Улучшить тариф</span>
+          <button class="settings-button" id="limits-button" type="button">
+            <i data-lucide="info"></i>
+            <span>Лимиты тарифа Free</span>
           </button>
-          <button class="settings-button" id="settings-button" type="button">
-            <i data-lucide="settings"></i>
-            <span>Настройки / Промокод</span>
-          </button>
-        </div>
       </div>
     </aside>
 
@@ -256,95 +255,33 @@
 
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
 
-  <div class="modal" id="pricing-modal" hidden>
-    <div class="modal-backdrop" data-close-modal="pricing-modal"></div>
-    <section class="modal-card pricing-modal-card" role="dialog" aria-modal="true" aria-labelledby="pricing-title">
+  <div class="modal" id="limits-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="limits-modal"></div>
+    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="limits-title">
       <div class="modal-head">
-        <div>
-          <span class="modal-eyebrow">Quasar</span>
-          <h2 id="pricing-title">Тарифы и подписка</h2>
-        </div>
-        <button class="icon-button" type="button" data-close-modal="pricing-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
+        <div><span class="modal-eyebrow">Quasar</span><h2 id="limits-title">Лимиты тарифа Free</h2></div>
+        <button class="icon-button" type="button" data-close-modal="limits-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
       </div>
-      <div id="pricing-view">
-        <p class="modal-subtitle">Выберите комфортный ритм работы. Демо-оплата не списывает реальные деньги.</p>
-        <div class="pricing-grid">
-          <article class="plan-card" data-plan-card="free">
-            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="sparkles"></i></span><h3>Free</h3><p>Для знакомства с платформой</p></div>
-            <div class="plan-price"><strong>0 ₽</strong><span>навсегда</span></div>
-            <ul class="plan-features">
-              <li><i data-lucide="check"></i>10 сообщений Quasar Flash в день</li>
-              <li><i data-lucide="check"></i>1 запрос Quasar DeepThink в день</li>
-              <li><i data-lucide="check"></i>1 загрузка фото или файла в день</li>
-              <li><i data-lucide="check"></i>История диалогов</li>
-            </ul>
-            <button class="plan-button" type="button" data-select-plan="free">Базовый тариф</button>
-          </article>
-          <article class="plan-card featured" data-plan-card="week">
-            <span class="popular-badge">Попробовать</span>
-            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="zap"></i></span><h3>Неделя безлимита</h3><p>Для короткого теста</p></div>
-            <div class="plan-price"><strong>50 ₽</strong><span>/ 7 дней</span></div>
-            <ul class="plan-features">
-              <li><i data-lucide="check"></i>Безлимит Quasar Flash</li>
-              <li><i data-lucide="check"></i>3 запроса DeepThink в день</li>
-              <li><i data-lucide="check"></i>Безлимит фото и файлов</li>
-              <li><i data-lucide="check"></i>Действует 7 дней</li>
-            </ul>
-            <button class="plan-button" type="button" data-select-plan="week">Попробовать</button>
-          </article>
-          <article class="plan-card" data-plan-card="lite">
-            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="layers"></i></span><h3>Лайт</h3><p>Для каждодневных задач</p></div>
-            <div class="plan-price"><strong>149 ₽</strong><span>/ 30 дней</span></div>
-            <ul class="plan-features">
-              <li><i data-lucide="check"></i>Безлимит Quasar Flash</li>
-              <li><i data-lucide="check"></i>15 запросов DeepThink в день</li>
-              <li><i data-lucide="check"></i>Фото и файлы без лимита</li>
-              <li><i data-lucide="check"></i>Потоковые ответы</li>
-            </ul>
-            <button class="plan-button" type="button" data-select-plan="lite">Оформить Лайт</button>
-          </article>
-          <article class="plan-card pro" data-plan-card="pro">
-            <span class="popular-badge hit">Выбор профи</span>
-            <div class="plan-card-head"><span class="plan-icon"><i data-lucide="crown"></i></span><h3>Профи / DeepThink</h3><p>Максимум возможного</p></div>
-            <div class="plan-price"><strong>299 ₽</strong><span>/ 30 дней</span></div>
-            <ul class="plan-features">
-              <li><i data-lucide="check"></i>Безлимит на оба режима</li>
-              <li><i data-lucide="check"></i>Высший приоритет</li>
-              <li><i data-lucide="check"></i>Фото и файлы без лимита</li>
-              <li><i data-lucide="check"></i>Максимальная память диалога</li>
-            </ul>
-            <button class="plan-button primary" type="button" data-select-plan="pro">Оформить Профи</button>
-          </article>
-        </div>
-        <div class="promo-box">
-          <div class="promo-copy"><i data-lucide="gift"></i><div><strong>Есть промокод?</strong><small>Попробуйте STARTPRO для тарифа Профи</small></div></div>
-          <div class="promo-form">
-            <input id="promo-input" type="text" placeholder="Введите промокод" maxlength="40" autocomplete="off" aria-label="Промокод">
-            <button id="apply-promo-button" type="button">Применить</button>
-          </div>
-        </div>
-        <p class="demo-note"><i data-lucide="info"></i>Это презентационная версия: платёж имитируется, банковские данные не запрашиваются.</p>
+      <p class="modal-subtitle">Бесплатный доступ с автоматическим обновлением счётчиков каждый день.</p>
+      <div class="legal-content">
+        <h3>Ежедневные запросы</h3>
+        <ul>
+          <li>Quasar v1.0 + Flash — 30 запросов в день.</li>
+          <li>Quasar Coder — 8 запросов в день.</li>
+          <li>DeepThink — 4 запроса в день.</li>
+          <li>Quasar Coder + DeepThink списывает оба лимита одновременно.</li>
+          <li>Фото и файлы — 1 загрузка в день.</li>
+        </ul>
+        <h3>Защита от спама</h3>
+        <ul>
+          <li>Пауза между запросами — 3 секунды.</li>
+          <li>Не более 12 запросов за 60 секунд.</li>
+        </ul>
+        <h3>Контекст диалога</h3>
+        <p>Для запроса автоматически используется не более 32 000 токенов с учётом системного промпта и истории. Полная история сохраняется в браузере.</p>
       </div>
-      <div id="payment-view" hidden>
-        <button class="back-button" id="payment-back-button" type="button"><i data-lucide="arrow-left"></i>Назад к тарифам</button>
-        <div class="payment-summary" id="payment-summary"></div>
-        <h3 class="payment-title">Способ оплаты</h3>
-        <div class="payment-methods">
-          <label class="payment-method">
-            <input type="radio" name="payment-method" value="card" checked>
-            <span class="payment-method-icon"><i data-lucide="credit-card"></i></span>
-            <span><strong>Банковская карта РФ / МИР</strong><small>Демо-режим</small></span>
-            <span class="radio-indicator"></span>
-          </label>
-          <label class="payment-method">
-            <input type="radio" name="payment-method" value="sbp">
-            <span class="payment-method-icon"><i data-lucide="smartphone"></i></span>
-            <span><strong>СБП — Система быстрых платежей</strong><small>Демо-режим</small></span>
-            <span class="radio-indicator"></span>
-          </label>
-        </div>
-        <button class="pay-button" id="pay-button" type="button"><i data-lucide="lock"></i><span>Оплатить (Демо-режим для презентации)</span></button>
-        <p class="demo-note"><i data-lucide="shield-check"></i>Никаких реальных списаний и передачи платёжных данных.</p>
+      <div class="modal-actions">
+        <button class="primary-button" type="button" data-close-modal="limits-modal">Понятно</button>
       </div>
     </section>
   </div>
