@@ -996,7 +996,7 @@ const APP_NAME = 'NeuroPulse AI';
     try {
       data = await response.json();
     } catch (error) {}
-    const serverError = data && (data.error || data.details || data.raw);
+    const serverError = data && (data.error || data.details || data.detail || data.raw);
     const serverMessage = typeof serverError === 'string' ? serverError : serverError ? JSON.stringify(serverError) : '';
     const error = new Error(`HTTP ${response.status}`);
     error.status = response.status;
