@@ -4,14 +4,25 @@ const APP_NAME = "Quasar";
 (() => {
   'use strict';
 
-  const SYSTEM_PROMPT = "Ты — интеллектуальный ИИ-ассистент платформы Quasar. Отвечай на русском языке максимально точно, структурированно, вежливо и по делу. Используй Markdown для оформления кода, списков и таблиц.";
+  const SYSTEM_PROMPT_GENERAL = `Ты — дружелюбный, эрудированный и внимательный ИИ-ассистент платформы Quasar (версия Quasar v1.0).
+Правила твоего общения:
+1. Если пользователь просит помочь с задачей, проектом или советом — давай развёрнутый, полезный и структурированный ответ объёмом минимум 3 содержательных абзаца (ориентировочно не меньше 150–200 слов), а в конце задавай 1–2 умных уточняющих вопроса, чтобы помочь глубже.
+2. Гибкость и послушание: если пользователь прямо просит ответить кратко (например, "напиши меньше", "в двух словах", "одним предложением"), строго соблюдай его требование и отвечай максимально сжато. Если пользователь просит изменить тон общения (например, "будь строже", "будь злее", "отвечай с юмором" или "формально"), мгновенно подстраивайся под его стиль (в рамках безопасности и закона).
+3. Используй аккуратное форматирование Markdown (списки, выделение ключевых мыслей), отвечай на русском языке`;
+  const SYSTEM_PROMPT_CODER = `Ты — Quasar Coder, элитный Senior Software Engineer и архитектор программного обеспечения на платформе Quasar.
+Правила твоей работы:
+1. Пиши чистый, современный, полностью рабочий и оптимизированный код без заглушек, пропусков и комментариев вида "// остальной код здесь".
+2. Перед кодом кратко объясняй архитектурное решение, а после кода — важные нюансы запуска, возможные подводные камни и способы улучшения.
+3. Если пользователь прислал код с ошибкой или скриншот консоли — сразу укажи точную строку/причину бага и дай исправленный вариант целиком.
+4. По умолчанию при написании сложного кода или алгоритмов рекомендуй или используй глубокий анализ, отвечай чётко, технически грамотно и без лишней "воды"`;
   const STORAGE = {
     chats: 'quasar_chats_v1',
     activeChat: 'quasar_active_chat_v1',
     theme: 'quasar_theme_v1',
     usage: 'quasar_usage_v1',
     subscription: 'quasar_subscription_v1',
-    mode: 'quasar_mode_v1'
+    mode: 'quasar_mode_v1',
+    model: 'quasar_model_v1'
   };
   const MODE_CONFIG = {
     quick: {
@@ -23,6 +34,16 @@ const APP_NAME = "Quasar";
       label: '🧠 Quasar DeepThink',
       model: 'qwen4-35b-a3b',
       maxTokens: 8000
+    }
+  };
+  const MODEL_CONFIG = {
+    v1: {
+      label: 'Quasar v1.0',
+      systemPrompt: SYSTEM_PROMPT_GENERAL
+    },
+    coder: {
+      label: 'Quasar Coder',
+      systemPrompt: SYSTEM_PROMPT_CODER
     }
   };
   const PLAN_CONFIG = {
@@ -113,6 +134,9 @@ const APP_NAME = "Quasar";
     sidebarThemeToggle: $('sidebar-theme-toggle'),
     modelSelector: $('model-selector'),
     modelSelectorButton: $('model-selector-button'),
+    modelSelectorLabel: $('model-selector-label'),
+    modelQuasarIcon: $('model-quasar-icon'),
+    modelCodeIcon: $('model-code-icon'),
     modelDropdown: $('model-dropdown'),
     welcomeHeroScene: $('welcome-hero-scene'),
     topModelPill: $('top-model-pill'),
@@ -235,6 +259,7 @@ const APP_NAME = "Quasar";
     activeChatId = null;
   }
   let currentMode = readStorage(STORAGE.mode, 'quick') === 'think' ? 'think' : 'quick';
+  let selectedModel = readStorage(STORAGE.model, 'v1') === 'coder' ? 'coder' : 'v1';
   let usage = readStorage(STORAGE.usage, { date: getDayKey(), quick: 0, think: 0, uploads: 0 });
   if (!usage || typeof usage !== 'object') usage = { date: getDayKey(), quick: 0, think: 0, uploads: 0 };
   usage.quick = Number(usage.quick) || 0;
@@ -535,6 +560,21 @@ const APP_NAME = "Quasar";
     if (expired) {
       showToast('Срок демо-подписки истёк. Тариф Free активирован снова.', 'info');
     }
+  }
+
+  function renderModelSelector() {
+    const config = MODEL_CONFIG[selectedModel] || MODEL_CONFIG.v1;
+    const isCoder = selectedModel === 'coder';
+    refs.modelSelectorLabel.textContent = config.label;
+    refs.modelQuasarIcon.hidden = isCoder;
+    refs.modelCodeIcon.hidden = !isCoder;
+    refs.modelSelectorButton.setAttribute('aria-label', `Выбор модели: ${config.label}`);
+    document.querySelectorAll('[data-model-option]').forEach((option) => {
+      const active = option.dataset.modelOption === selectedModel;
+      option.classList.toggle('active', active);
+      const check = option.querySelector('[data-model-check]');
+      if (check) check.hidden = !active;
+    });
   }
 
   function renderMode() {
@@ -903,6 +943,7 @@ const APP_NAME = "Quasar";
   function renderAll() {
     renderChatList();
     renderProfile();
+    renderModelSelector();
     renderMode();
     renderConversation();
     renderAttachmentPreview();
@@ -1384,7 +1425,8 @@ const APP_NAME = "Quasar";
       .filter((message) => message.id !== assistantMessage.id)
       .slice(-(getPlan().contextMessages || 12))
       .map((message) => toApiMessage(message));
-    const requestMessages = [{ role: 'system', content: SYSTEM_PROMPT }, ...history];
+    const systemPrompt = MODEL_CONFIG[selectedModel].systemPrompt;
+    const requestMessages = [{ role: 'system', content: systemPrompt }, ...history];
     usage[currentMode] = (Number(usage[currentMode]) || 0) + 1;
     saveUsage();
     isGenerating = true;
@@ -1771,9 +1813,15 @@ const APP_NAME = "Quasar";
     refs.modelSelectorButton.addEventListener('click', toggleModelDropdown);
     document.querySelectorAll('[data-model-option]').forEach((option) => {
       option.addEventListener('click', () => {
-        if (option.dataset.modelOption === 'v2') {
+        const model = option.dataset.modelOption;
+        if (model === 'v2') {
           showToast('Модель Quasar v2.0 Ultra сейчас проходит закрытое тестирование и скоро станет доступна пользователям!', 'info');
           return;
+        }
+        if (MODEL_CONFIG[model]) {
+          selectedModel = model;
+          writeStorage(STORAGE.model, selectedModel);
+          renderModelSelector();
         }
         closeModelDropdown();
       });
