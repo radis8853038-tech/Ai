@@ -3,14 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#07080c">
+  <meta name="theme-color" content="#05060a">
   <meta name="description" content="Quasar — российская ИИ-платформа с быстрыми ответами, рассуждениями, прикреплением фото и файлов.">
   <title>Quasar AI — российская ИИ-платформа</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.tailwindcss.com"></script>
   <script>
     try {
       if (localStorage.getItem('quasar_theme_v1') === 'light') {
@@ -21,6 +20,13 @@
 </head>
 <body>
   <div class="app-shell" id="app-shell">
+    <div class="ambient-background" aria-hidden="true">
+      <span class="ambient-grid"></span>
+      <span class="ambient-noise"></span>
+      <span class="ambient-orb ambient-orb-indigo"></span>
+      <span class="ambient-orb ambient-orb-blue"></span>
+      <span class="ambient-orb ambient-orb-violet"></span>
+    </div>
     <aside class="sidebar" id="sidebar" aria-label="Боковая панель">
       <div class="sidebar-inner">
         <div class="sidebar-head">
@@ -110,6 +116,7 @@
             <i data-lucide="info"></i>
             <span>Лимиты тарифа Free</span>
           </button>
+        </div>
       </div>
     </aside>
 
@@ -170,26 +177,40 @@
                   <svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <defs>
                       <linearGradient id="hero-gradient" x1="12" y1="8" x2="84" y2="88" gradientUnits="userSpaceOnUse">
-                        <stop stop-color="#A5B4FC"/>
-                        <stop offset="0.5" stop-color="#818CF8"/>
-                        <stop offset="1" stop-color="#38BDF8"/>
+                        <stop stop-color="#F8FAFC"/>
+                        <stop offset="0.18" stop-color="#A5B4FC"/>
+                        <stop offset="0.42" stop-color="#818CF8"/>
+                        <stop offset="0.68" stop-color="#38BDF8"/>
+                        <stop offset="1" stop-color="#6D28D9"/>
+                      </linearGradient>
+                      <linearGradient id="hero-star" x1="30" y1="20" x2="66" y2="76" gradientUnits="userSpaceOnUse">
+                        <stop stop-color="white" stop-opacity="0.95"/>
+                        <stop offset="0.45" stop-color="#C7D2FE" stop-opacity="0.72"/>
+                        <stop offset="1" stop-color="#38BDF8" stop-opacity="0.2"/>
                       </linearGradient>
                       <radialGradient id="hero-core" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(48 48) rotate(90) scale(30)">
                         <stop stop-color="white"/>
+                        <stop offset="0.35" stop-color="#A5B4FC" stop-opacity="0.65"/>
                         <stop offset="1" stop-color="#818CF8" stop-opacity="0"/>
                       </radialGradient>
+                      <filter id="hero-soft-glow" x="-60%" y="-60%" width="220%" height="220%">
+                        <feGaussianBlur stdDeviation="2.4" result="blur"/>
+                        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                      </filter>
                     </defs>
                     <circle class="quasar-core" cx="48" cy="48" r="42" fill="url(#hero-core)" opacity="0.32"/>
-                    <g class="quasar-orbit orbit-one"><ellipse cx="48" cy="48" rx="39" ry="15" stroke="url(#hero-gradient)" stroke-opacity="0.42" stroke-width="1.4" transform="rotate(-28 48 48)"/></g>
-                    <g class="quasar-orbit orbit-two"><ellipse cx="48" cy="48" rx="39" ry="15" stroke="url(#hero-gradient)" stroke-opacity="0.2" stroke-width="1.2" transform="rotate(32 48 48)"/></g>
-                    <path d="M48 10L55.5 40.5L86 48L55.5 55.5L48 86L40.5 55.5L10 48L40.5 40.5L48 10Z" fill="url(#hero-gradient)"/>
-                    <circle cx="48" cy="48" r="8" fill="white" fill-opacity="0.94"/>
+                    <circle cx="48" cy="48" r="33" stroke="url(#hero-gradient)" stroke-opacity="0.12" stroke-width="1" stroke-dasharray="2 7"/>
+                    <g class="quasar-orbit orbit-one"><ellipse cx="48" cy="48" rx="39" ry="15" stroke="url(#hero-gradient)" stroke-opacity="0.5" stroke-width="1.4" transform="rotate(-28 48 48)"/></g>
+                    <g class="quasar-orbit orbit-two"><ellipse cx="48" cy="48" rx="39" ry="15" stroke="url(#hero-gradient)" stroke-opacity="0.26" stroke-width="1.2" transform="rotate(32 48 48)"/></g>
+                    <path class="quasar-star" d="M48 10L55.5 40.5L86 48L55.5 55.5L48 86L40.5 55.5L10 48L40.5 40.5L48 10Z" fill="url(#hero-gradient)" filter="url(#hero-soft-glow)"/>
+                    <path d="M48 20L53.2 42.8L76 48L53.2 53.2L48 76L42.8 53.2L20 48L42.8 42.8L48 20Z" fill="url(#hero-star)" opacity="0.62"/>
+                    <circle class="quasar-core-dot" cx="48" cy="48" r="8" fill="white" fill-opacity="0.94"/>
                   </svg>
                 </div>
               </div>
             </div>
             <div class="welcome-badge"><i data-lucide="sparkles"></i><span>Российская ИИ-платформа · Работает без VPN</span></div>
-            <h2>Quasar <span>AI</span></h2>
+            <h2><span class="welcome-title-word">Quasar</span> <span class="welcome-title-ai">AI</span></h2>
             <p class="welcome-subtitle">Открытая языковая модель нового поколения, развёрнутая на наших выделенных серверах в России <b>·</b> Работает без VPN</p>
             <p class="welcome-description">Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на наших выделенных серверах в России.</p>
             <div class="welcome-features" aria-label="Преимущества">
@@ -200,22 +221,22 @@
             <div class="prompt-grid">
               <button class="prompt-card" type="button" data-prompt="Напиши чистый код на Python с подробным разбором">
                 <span class="prompt-icon prompt-icon-indigo"><i data-lucide="code-2"></i></span>
-                <span class="prompt-card-copy"><strong>Писать код</strong><small>Напиши чистый код на Python с подробным разбором</small></span>
+                <span class="prompt-card-copy"><strong>Писать код</strong><small>Python, алгоритмы и подробный разбор</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
               <button class="prompt-card" type="button" data-prompt="Реши сложную задачу по математике с проверкой шагов">
                 <span class="prompt-icon prompt-icon-violet"><i data-lucide="sigma"></i></span>
-                <span class="prompt-card-copy"><strong>Решать задачи</strong><small>Реши сложную задачу по математике с проверкой шагов</small></span>
+                <span class="prompt-card-copy"><strong>Решать задачи</strong><small>Пошаговое решение и проверка</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
               <button class="prompt-card" type="button" data-prompt="Составь пошаговый бизнес-план запуска проекта">
                 <span class="prompt-icon prompt-icon-pink"><i data-lucide="briefcase"></i></span>
-                <span class="prompt-card-copy"><strong>Строить бизнес</strong><small>Составь пошаговый бизнес-план запуска проекта</small></span>
+                <span class="prompt-card-copy"><strong>Строить бизнес</strong><small>Структура, метрики и шаги запуска</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
               <button class="prompt-card" type="button" data-prompt="Отредактируй текст, исправь ошибки и улучши стиль">
                 <span class="prompt-icon prompt-icon-cyan"><i data-lucide="pen-line"></i></span>
-                <span class="prompt-card-copy"><strong>Улучшать тексты</strong><small>Отредактируй текст, исправь ошибки и улучши стиль</small></span>
+                <span class="prompt-card-copy"><strong>Улучшать тексты</strong><small>Редактура, стиль и чистота текста</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
             </div>
@@ -237,8 +258,8 @@
             <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,.txt,.md,.py,.js,.html,.css,.json,.csv" hidden>
             <div class="composer-toolbar">
               <div class="mode-switch" role="group" aria-label="Режим интеллекта">
-                <button class="mode-button active" type="button" data-mode="quick"><span>⚡ Quasar Flash</span></button>
-                <button class="mode-button" type="button" data-mode="think"><span>🧠 Quasar DeepThink</span></button>
+                <button class="mode-button active" type="button" data-mode="quick" aria-label="Quasar Flash"><span class="mode-emoji">⚡</span><span class="mode-label">Quasar Flash</span></button>
+                <button class="mode-button" type="button" data-mode="think" aria-label="Quasar DeepThink"><span class="mode-emoji">🧠</span><span class="mode-label">Quasar DeepThink</span></button>
               </div>
               <div class="composer-actions">
                 <span class="input-hint">Enter — отправить · Shift+Enter — строка</span>
