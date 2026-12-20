@@ -1,14 +1,15 @@
 const DEFAULT_UPSTREAM_API_URL = 'https://api.neuraldeep.ru/v1';
 const DEFAULT_ALLOWED_ORIGIN = 'https://radis8853038-tech.github.io';
 const UPSTREAM_USER_AGENT = 'QuasarAI-Proxy/1.0';
+const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
 
 const MODEL_ALIASES = {
-  'qwen4-unlim-noreason': { model: 'qwen4-35b-a3b-noreason', maxTokens: 2048 },
+  'qwen4-unlim-noreason': { model: FLASH_MODEL, maxTokens: 2048 },
   'qwen4-unlim': { model: 'qwen4-35b-a3b', maxTokens: 8000 }
 };
 
 const MODEL_TOKEN_LIMITS = {
-  'qwen4-35b-a3b-noreason': 2048,
+  [FLASH_MODEL]: 2048,
   'qwen4-35b-a3b': 8000
 };
 
@@ -68,6 +69,7 @@ export default {
       return jsonResponse({ error: 'Field "messages" must be an array' }, 400);
     }
 
+    const isFlashRequest = payload.model === FLASH_MODEL || payload.model === 'qwen4-unlim-noreason';
     const alias = MODEL_ALIASES[payload.model];
     if (alias) {
       payload.model = alias.model;
@@ -78,12 +80,21 @@ export default {
       payload.max_tokens = Math.min(Number(payload.max_tokens) || tokenLimit, tokenLimit);
     }
 
+    payload.stream = true;
+    if (isFlashRequest) {
+      payload.model = FLASH_MODEL;
+      for (const field of ['reasoning', 'reasoning_content', 'include_reasoning', 'think', 'reasoning_effort']) {
+        delete payload[field];
+      }
+    }
+
     let upstream;
     try {
       upstream = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Accept': 'text/event-stream',
           'Authorization': `Bearer ${apiKey}`,
           'User-Agent': UPSTREAM_USER_AGENT
         },
@@ -97,10 +108,15 @@ export default {
       }, 502);
     }
 
+    const contentType = upstream.headers.get('Content-Type') || 'application/json';
+    const isEventStream = contentType.toLowerCase().includes('text/event-stream');
     const responseHeaders = new Headers({
-      'Content-Type': upstream.headers.get('Content-Type') || 'application/json',
+      'Content-Type': isEventStream ? 'text/event-stream; charset=utf-8' : contentType,
       'Access-Control-Allow-Origin': allowedOrigin,
-      'Vary': 'Origin'
+      'Access-Control-Expose-Headers': 'Content-Type',
+      'Cache-Control': 'no-cache, no-transform',
+      'Vary': 'Origin',
+      'X-Accel-Buffering': 'no'
     });
     return new Response(upstream.body, {
       status: upstream.status,

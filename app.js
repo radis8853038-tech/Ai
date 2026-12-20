@@ -24,10 +24,12 @@ const APP_NAME = "Quasar";
     model: 'quasar_model_v1',
     rate: 'quasar_rate_v1'
   };
+  const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
+  const FIRST_BYTE_TIMEOUT_MS = 15000;
   const MODE_CONFIG = {
     quick: {
       label: '⚡ Quasar Flash',
-      model: 'qwen4-35b-a3b-noreason',
+      model: FLASH_MODEL,
       maxTokens: 2048
     },
     think: {
@@ -814,7 +816,9 @@ const APP_NAME = "Quasar";
         const typing = document.createElement('div');
         typing.className = 'typing-indicator';
         typing.innerHTML = '<span></span><span></span><span></span>';
-        typing.setAttribute('aria-label', 'Ассистент формирует ответ');
+        typing.append(document.createTextNode(' Печатает...'));
+        typing.setAttribute('role', 'status');
+        typing.setAttribute('aria-label', 'Печатает...');
         markdown.append(typing);
       }
       content.append(markdown);
@@ -1385,6 +1389,71 @@ const APP_NAME = "Quasar";
     }
   }
 
+  function createResponseWithFirstChunk(response, reader, firstChunk) {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(firstChunk.value);
+      },
+      async pull(controller) {
+        try {
+          const { done, value } = await reader.read();
+          if (done) {
+            controller.close();
+            return;
+          }
+          controller.enqueue(value);
+        } catch (error) {
+          controller.error(error);
+        }
+      },
+      async cancel(reason) {
+        try {
+          await reader.cancel(reason);
+        } catch (error) {}
+      }
+    });
+    return new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers
+    });
+  }
+
+  async function fetchWithFirstByteTimeout(url, options, controller) {
+    let timeoutId = null;
+    let timedOut = false;
+    let timeoutError = null;
+    const signal = controller.signal;
+    const timeout = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => {
+        timedOut = true;
+        timeoutError = new Error('FIRST_BYTE_TIMEOUT');
+        timeoutError.code = 'FIRST_BYTE_TIMEOUT';
+        reject(timeoutError);
+        controller.abort(timeoutError);
+      }, FIRST_BYTE_TIMEOUT_MS);
+    });
+    try {
+      const response = await Promise.race([
+        fetchWithRetry(url, { ...options, signal }, signal),
+        timeout
+      ]);
+      if (!response.body) return response;
+      const reader = response.body.getReader();
+      const firstChunk = await Promise.race([reader.read(), timeout]);
+      if (firstChunk.done) {
+        reader.cancel().catch(() => {});
+        throw new Error('EMPTY_RESPONSE');
+      }
+      return createResponseWithFirstChunk(response, reader, firstChunk);
+    } catch (error) {
+      if (timedOut) throw timeoutError;
+      throw error;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  }
+
   function estimateTextTokens(text) {
     return Math.ceil(String(text || '').length / 3);
   }
@@ -1419,6 +1488,8 @@ const APP_NAME = "Quasar";
   }
 
   async function requestAssistant(chat) {
+    const lastMessage = chat.messages[chat.messages.length - 1];
+    const retryMessageId = lastMessage ? lastMessage.id : null;
     const assistantMessage = {
       id: createId(),
       role: 'assistant',
@@ -1449,11 +1520,11 @@ const APP_NAME = "Quasar";
     scrollConversation(true);
     thinkingTimer = setInterval(updateThinkingTimers, 100);
     try {
-      const response = await fetchWithRetry(PROXY_URL, {
+      const response = await fetchWithFirstByteTimeout(PROXY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: mode.model,
+          model: currentMode === 'quick' ? FLASH_MODEL : mode.model,
           messages: requestMessages,
           stream: true,
           max_tokens: mode.maxTokens,
@@ -1462,7 +1533,7 @@ const APP_NAME = "Quasar";
         signal: controller.signal,
         credentials: 'omit',
         referrerPolicy: 'no-referrer'
-      }, controller.signal);
+      }, controller);
       if (!response.ok) throw await createHttpError(response);
       await consumeResponse(response, state);
       if (!state.content && !state.reasoning) {
@@ -1473,15 +1544,17 @@ const APP_NAME = "Quasar";
       saveChats();
     } catch (error) {
       finalizeStream(state);
-      if (error.name === 'AbortError') {
-        if (!state.content && !state.reasoning) {
-          chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
-        }
+      if (!state.content && !state.reasoning) {
+        chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
+      }
+      if (error.code === 'FIRST_BYTE_TIMEOUT') {
+        showToast('Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.', 'error', {
+          label: 'Повторить',
+          onClick: () => retryAssistantRequest(chat, retryMessageId)
+        });
+      } else if (error.name === 'AbortError' || controller.signal.aborted) {
         showToast('Генерация остановлена. Можно повторить запрос когда будет удобно.', 'info');
       } else {
-        if (!state.content && !state.reasoning) {
-          chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
-        }
         showRequestError(error);
       }
       chat.updatedAt = Date.now();
@@ -1499,6 +1572,24 @@ const APP_NAME = "Quasar";
         scrollConversation(true);
       }
     }
+  }
+
+  function retryAssistantRequest(chat, messageId) {
+    if (isGenerating || !chat || !chats.some((item) => item.id === chat.id)) return;
+    const lastMessage = chat.messages[chat.messages.length - 1];
+    if (!lastMessage || lastMessage.id !== messageId || lastMessage.role !== 'user') {
+      showToast('Этот запрос уже устарел. Отправьте сообщение заново.', 'warning');
+      return;
+    }
+    if (!checkRequestRateLimits()) return;
+    recordRequestTimestamp();
+    if (activeChatId !== chat.id) {
+      activeChatId = chat.id;
+      saveChats();
+      renderAll();
+      closeMobileSidebar();
+    }
+    requestAssistant(chat);
   }
 
   async function sendMessage(textOverride, options = {}) {
