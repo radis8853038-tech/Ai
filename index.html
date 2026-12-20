@@ -28,10 +28,10 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=16">
+  <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
-  <div class="app-shell" id="app-shell">
+  <div class="app-shell" id="app-shell" data-ambient="quick">
     <div class="ambient-background" aria-hidden="true">
       <span class="ambient-grid"></span>
       <span class="ambient-noise"></span>
@@ -231,7 +231,7 @@
             <div class="welcome-features" aria-label="Преимущества" data-i18n-aria-label="Преимущества">
               <span><i data-lucide="zap"></i><span data-i18n="Мгновенные ответы">Мгновенные ответы</span></span>
               <span><i data-lucide="brain"></i><span data-i18n="Глубокий разбор">Глубокий разбор</span></span>
-              <span><i data-lucide="paperclip"></i><span data-i18n="Фото и документы">Фото и документы</span></span>
+              <span><i data-lucide="paperclip"></i><span data-i18n="Фото и скриншоты">Фото и скриншоты</span></span>
             </div>
             <div class="prompt-grid">
               <button class="prompt-card" type="button" data-prompt="Напиши чистый код на Python с подробным разбором" data-prompt-en="Write clean Python code with a detailed explanation">
@@ -268,21 +268,31 @@
           <div class="composer-box">
             <div class="attachment-preview" id="attachment-preview" hidden></div>
             <div class="composer-input-row">
-              <button class="attach-button" id="attach-button" type="button" aria-label="Прикрепить фото или файл" data-i18n-aria-label="Прикрепить фото или файл" title="Прикрепить фото или файл" data-i18n-title="Прикрепить фото или файл">
-                <i data-lucide="paperclip"></i>
-              </button>
               <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите что-нибудь у Quasar..." data-i18n-placeholder="Спросите что-нибудь у Quasar..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" enterkeyhint="send" spellcheck="true"></textarea>
             </div>
-            <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,.txt,.md,.py,.js,.html,.css,.json,.csv" hidden>
+            <input id="file-input" type="file" accept="image/*" hidden>
+            <input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
             <div class="composer-toolbar">
-              <div class="mode-switch" role="group" aria-label="Режим интеллекта" data-i18n-aria-label="Режим интеллекта">
-                <button class="mode-button active" type="button" data-mode="quick" aria-label="Quasar Flash" aria-pressed="true"><span class="mode-emoji">⚡</span><span class="mode-label">Quasar Flash</span></button>
-                <button class="mode-button" type="button" data-mode="think" aria-label="Quasar DeepThink" aria-pressed="false"><span class="mode-emoji">🧠</span><span class="mode-label">Quasar DeepThink</span></button>
+              <div class="mode-switch composer-modes" role="group" aria-label="Режимы интеллекта" data-i18n-aria-label="Режимы интеллекта">
+                <button class="mode-button" id="deepthink-toggle" type="button" data-mode="think" aria-label="Глубокое мышление" data-i18n-aria-label="Глубокое мышление" aria-pressed="false">
+                  <span class="mode-emoji">🧠</span><span class="mode-label" data-i18n="Глубокое мышление">Глубокое мышление</span>
+                </button>
+                <button class="mode-button search-mode-button" id="site-reader-toggle" type="button" data-site-reader aria-label="Чтение сайтов" data-i18n-aria-label="Чтение сайтов" aria-pressed="false">
+                  <span class="mode-emoji">🌐</span><span class="mode-label" data-i18n="Поиск">Поиск</span>
+                </button>
               </div>
               <div class="composer-actions">
-                <span class="input-hint" data-i18n="Enter — отправить · Shift+Enter — строка">Enter — отправить · Shift+Enter — строка</span>
+                <div class="attachment-picker">
+                  <button class="attach-button" id="attach-button" type="button" aria-label="Открыть меню вложений" data-i18n-aria-label="Открыть меню вложений" aria-expanded="false" aria-controls="attachment-menu">
+                    <i data-lucide="plus"></i>
+                  </button>
+                  <div class="attachment-menu" id="attachment-menu" hidden>
+                    <button type="button" data-image-source="gallery"><span aria-hidden="true">🖼️</span><span data-i18n="Выбрать фото или скрин">Выбрать фото или скрин</span></button>
+                    <button type="button" data-image-source="camera"><span aria-hidden="true">📷</span><span data-i18n="Сделать фото">Сделать фото</span></button>
+                  </div>
+                </div>
                 <button class="send-button" id="send-button" type="submit" aria-label="Отправить сообщение" data-i18n-aria-label="Отправить сообщение">
-                  <i data-lucide="send"></i><span data-i18n="Отправить">Отправить</span>
+                  <i data-lucide="arrow-up"></i><span data-i18n="Отправить">Отправить</span>
                 </button>
               </div>
             </div>
@@ -309,7 +319,7 @@
           <li data-i18n="Quasar Coder — 8 запросов в день.">Quasar Coder — 8 запросов в день.</li>
           <li data-i18n="DeepThink — 4 запроса в день.">DeepThink — 4 запроса в день.</li>
           <li data-i18n="Quasar Coder + DeepThink списывает оба лимита одновременно.">Quasar Coder + DeepThink списывает оба лимита одновременно.</li>
-          <li data-i18n="Фото и файлы — 1 загрузка в день.">Фото и файлы — 1 загрузка в день.</li>
+          <li data-i18n="Фото и скриншоты — 1 загрузка в день.">Фото и скриншоты — 1 загрузка в день.</li>
         </ul>
         <h3 data-i18n="Защита от спама">Защита от спама</h3>
         <ul>
@@ -363,6 +373,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=16"></script>
+  <script defer src="app.js?v=17"></script>
 </body>
 </html>
