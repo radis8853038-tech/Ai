@@ -855,6 +855,25 @@ const APP_NAME = "Quasar";
     if (shouldScroll) scrollConversation(true);
   }
 
+  function renderActiveStreamMessage() {
+    const chat = getActiveChat();
+    if (!chat || !activeGeneration || activeGeneration.chatId !== chat.id) return;
+    const message = chat.messages.find((item) => item.id === activeGeneration.messageId);
+    if (!message) return;
+    const current = Array.from(refs.messageList.children).find((element) => element.dataset.messageId === message.id);
+    if (!current) {
+      renderMessages(true);
+      return;
+    }
+    const lastMessage = chat.messages[chat.messages.length - 1];
+    const next = createMessageElement(message, Boolean(lastMessage && lastMessage.id === message.id));
+    next.style.animation = 'none';
+    current.replaceWith(next);
+    refreshIcons();
+    updateThinkingTimers();
+    scrollConversation(true);
+  }
+
   function renderConversation() {
     const chat = getActiveChat();
     const messages = chat ? chat.messages : [];
@@ -1291,8 +1310,7 @@ const APP_NAME = "Quasar";
     renderFrame = requestAnimationFrame(() => {
       renderFrame = null;
       if (!activeGeneration) return;
-      renderMessages(true);
-      updateThinkingTimers();
+      renderActiveStreamMessage();
     });
   }
 
