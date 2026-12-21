@@ -13,19 +13,22 @@ function forwardAbortSignal(signal, controller) {
 
 const MODEL_ALIASES = {
   'qwen4-unlim-noreason': { model: FLASH_MODEL, maxTokens: 2048 },
-  'qwen4-unlim': { model: 'qwen4-35b-a3b', maxTokens: 6000 }
+  'qwen4-unlim': { model: 'qwen4-35b-a3b', maxTokens: 8000 }
 };
 
 const MODEL_TOKEN_LIMITS = {
   [FLASH_MODEL]: 2048,
-  'qwen4-35b-a3b': 6000
+  'qwen4-35b-a3b': 8000
 };
 
 const SITE_READER_TIMEOUT_MS = 12000;
 const SITE_READER_MAX_REDIRECTS = 5;
 const SITE_READER_MAX_HTML_BYTES = 1500000;
 const SITE_READER_MAX_URL_LENGTH = 2048;
-const SITE_READER_USER_AGENT = 'QuasarAI-SiteReader/1.0';
+const SITE_READER_MAX_TEXT_CHARACTERS = 15000;
+const SITE_READER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+const SEARCH_TIMEOUT_MS = 12000;
+const SEARCH_MAX_RESULTS = 5;
 
 function siteReaderError(message, status, code) {
   const error = new Error(message);
@@ -106,7 +109,61 @@ async function readSiteResponseText(response) {
   return text + decoder.decode();
 }
 
-async function fetchSitePage(initialUrl, requestSignal) {
+function stripHtmlToText(html) {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function fetchTextWithTimeout(url, requestSignal) {
+  const controller = new AbortController();
+  const removeAbortListener = forwardAbortSignal(requestSignal, controller);
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, SITE_READER_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'Accept': 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8',
+        'User-Agent': SITE_READER_USER_AGENT
+      },
+      signal: controller.signal,
+      cache: 'no-store'
+    });
+    if (!response.ok) {
+      throw siteReaderError(`HTTP ${response.status}`, 502, 'SITE_FETCH_FAILED');
+    }
+    return await readSiteResponseText(response);
+  } catch (error) {
+    if (error.name === 'AbortError' && timedOut) {
+      throw siteReaderError('Таймаут запроса', 504, 'SITE_TIMEOUT');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+    removeAbortListener();
+  }
+}
+
+async function fetchSitePageViaJina(url, requestSignal) {
+  const text = await fetchTextWithTimeout(`https://r.jina.ai/${url}`, requestSignal);
+  const cleaned = stripHtmlToText(text).slice(0, SITE_READER_MAX_TEXT_CHARACTERS);
+  if (!cleaned) throw siteReaderError('Пустой ответ r.jina.ai', 502, 'SITE_FETCH_FAILED');
+  return { url, text: cleaned };
+}
+
+async function fetchSitePageDirect(initialUrl, requestSignal) {
   const controller = new AbortController();
   const removeAbortListener = forwardAbortSignal(requestSignal, controller);
   let timedOut = false;
@@ -161,10 +218,25 @@ async function fetchSitePage(initialUrl, requestSignal) {
   }
 }
 
+async function fetchSitePage(initialUrl, requestSignal) {
+  const parsed = parseSiteReaderUrl(initialUrl);
+  try {
+    const direct = await fetchSitePageDirect(parsed.href, requestSignal);
+    const visibleText = stripHtmlToText(direct.html);
+    if (visibleText.length >= 200) {
+      return direct;
+    }
+    return await fetchSitePageViaJina(direct.url, requestSignal);
+  } catch (error) {
+    if (requestSignal.aborted) throw error;
+    return await fetchSitePageViaJina(parsed.href, requestSignal);
+  }
+}
+
 async function handleSiteRead(request, payload, jsonResponse) {
   try {
     const result = await fetchSitePage(payload.url, request.signal);
-    return jsonResponse({ url: result.url, html: result.html }, 200);
+    return jsonResponse(result, 200);
   } catch (error) {
     if (error.name === 'AbortError' && request.signal.aborted) {
       return jsonResponse({ error: 'Запрос отменён', code: 'ABORTED' }, 400);
@@ -172,6 +244,88 @@ async function handleSiteRead(request, payload, jsonResponse) {
     return jsonResponse({
       error: error.message || 'Не удалось прочитать сайт',
       code: error.code || 'SITE_FETCH_FAILED'
+    }, error.status || 502);
+  }
+}
+
+function decodeSearchResultUrl(href) {
+  try {
+    const url = new URL(href, 'https://html.duckduckgo.com');
+    const redirectTarget = url.searchParams.get('uddg');
+    if (redirectTarget) return redirectTarget;
+    return url.href;
+  } catch (error) {
+    return href;
+  }
+}
+
+function parseDdgResults(html) {
+  const results = [];
+  const snippets = [];
+  const snippetRegex = /<([a-z]+)\b[^>]*class="result__snippet[^"]*"[^>]*>([\s\S]*?)<\/\1>/gi;
+  let snippetMatch;
+  while ((snippetMatch = snippetRegex.exec(html)) !== null) {
+    snippets.push(stripHtmlToText(snippetMatch[2]));
+  }
+  const anchorRegex = /<a\b[^>]*>[\s\S]*?<\/a>/gi;
+  let anchorMatch;
+  let snippetIndex = 0;
+  while ((anchorMatch = anchorRegex.exec(html)) !== null && results.length < SEARCH_MAX_RESULTS) {
+    const tag = anchorMatch[0];
+    if (!tag.includes('result__a')) continue;
+    const hrefMatch = tag.match(/href="([^"]+)"/i);
+    if (!hrefMatch) continue;
+    const url = decodeSearchResultUrl(hrefMatch[1].replace(/&amp;/g, '&'));
+    const title = stripHtmlToText(tag.replace(/^<a\b[^>]*>/i, '').replace(/<\/a>$/i, ''));
+    if (!url || !title || !/^https?:\/\//i.test(url)) continue;
+    results.push({ url, title, snippet: snippets[snippetIndex] || '' });
+    snippetIndex += 1;
+  }
+  return results;
+}
+
+function parseJinaSearchResults(text) {
+  const results = [];
+  const linkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  let match;
+  while ((match = linkRegex.exec(text)) !== null && results.length < SEARCH_MAX_RESULTS) {
+    const title = match[1].trim();
+    const url = match[2].trim();
+    if (!title || !url) continue;
+    const after = text.slice(linkRegex.lastIndex, linkRegex.lastIndex + 300);
+    const snippet = stripHtmlToText(after).slice(0, 300);
+    results.push({ url, title, snippet });
+  }
+  return results;
+}
+
+async function webSearch(query, requestSignal) {
+  try {
+    const html = await fetchTextWithTimeout(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, requestSignal);
+    const results = parseDdgResults(html);
+    if (results.length) return results;
+  } catch (error) {
+    if (requestSignal.aborted) throw error;
+  }
+  const text = await fetchTextWithTimeout(`https://s.jina.ai/${encodeURIComponent(query)}`, requestSignal);
+  return parseJinaSearchResults(text);
+}
+
+async function handleWebSearch(request, payload, jsonResponse) {
+  try {
+    const query = String(payload.query || '').trim().slice(0, 500);
+    if (!query) {
+      return jsonResponse({ error: 'Пустой поисковый запрос', code: 'EMPTY_QUERY' }, 400);
+    }
+    const results = await webSearch(query, request.signal);
+    return jsonResponse({ results }, 200);
+  } catch (error) {
+    if (error.name === 'AbortError' && request.signal.aborted) {
+      return jsonResponse({ error: 'Запрос отменён', code: 'ABORTED' }, 400);
+    }
+    return jsonResponse({
+      error: error.message || 'Поиск не выполнен',
+      code: error.code || 'SEARCH_FAILED'
     }, error.status || 502);
   }
 }
@@ -225,6 +379,10 @@ export default {
 
     if (payload && payload.action === 'readSite') {
       return handleSiteRead(request, payload, jsonResponse);
+    }
+
+    if (payload && payload.action === 'webSearch') {
+      return handleWebSearch(request, payload, jsonResponse);
     }
 
     if (!env.NEURALDEEP_API_KEY) {
