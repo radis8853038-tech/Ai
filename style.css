@@ -5507,3 +5507,97 @@ html[data-theme="light"] .preview-card {
     min-height: 280px;
   }
 }
+
+.voice-button {
+  border-radius: 50%;
+}
+
+.voice-button.listening {
+  border-color: rgba(56, 189, 248, 0.68);
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.08), 0 0 22px rgba(56, 189, 248, 0.32);
+  animation: voiceInputPulse 1.4s ease-in-out infinite;
+}
+
+.voice-button.listening svg {
+  animation: voiceMicPulse 1.4s ease-in-out infinite;
+}
+
+html[data-theme="light"] .voice-button.listening {
+  border-color: rgba(2, 132, 199, 0.48);
+  background: rgba(56, 189, 248, 0.14);
+  color: #0369a1;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.1), 0 0 20px rgba(56, 189, 248, 0.2);
+}
+
+.message-action.icon-action.active[data-action="compress-message"] {
+  border-color: rgba(56, 189, 248, 0.32);
+  background: rgba(56, 189, 248, 0.12);
+  color: #7dd3fc;
+}
+
+html[data-theme="light"] .message-action.icon-action.active[data-action="compress-message"] {
+  border-color: rgba(2, 132, 199, 0.28);
+  background: rgba(56, 189, 248, 0.12);
+  color: #0369a1;
+}
+
+@keyframes voiceInputPulse {
+  50% {
+    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.05), 0 0 28px rgba(56, 189, 248, 0.48);
+    transform: scale(1.06);
+  }
+}
+
+@keyframes voiceMicPulse {
+  50% {
+    opacity: 0.62;
+    transform: scale(0.9);
+  }
+}
+
+@media (max-width: 640px) {
+  .composer-actions {
+    flex-wrap: nowrap;
+  }
+
+  .voice-button {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+  }
+}
+
+@media (max-width: 360px) {
+  .composer-actions {
+    gap: 3px;
+  }
+
+  .mode-button .mode-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .voice-button,
+  .attach-button,
+  .send-button {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-button.listening,
+  .voice-button.listening svg {
+    animation: none;
+  }
+}

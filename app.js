@@ -284,6 +284,10 @@ ${SITE_READER_RULE_EN}`;
     'Прикрепить фото': 'Attach photo',
     'Открыть меню вложений': 'Open attachment menu',
     'Закрыть меню вложений': 'Close attachment menu',
+    'Диктовать вопрос': 'Dictate question',
+    'Остановить диктовку': 'Stop dictation',
+    'Голосовой ввод не поддерживается браузером': 'Voice input is not supported by this browser',
+    'Не удалось запустить голосовой ввод': 'Could not start voice input',
     'Глубокое мышление': 'DeepThink',
     'Поиск': 'Search',
     'Чтение сайтов': 'Read websites',
@@ -445,6 +449,11 @@ ${SITE_READER_RULE_EN}`;
     'Умные ответы, глубокие рассуждения и чтение сайтов': 'Smart answers, deep reasoning, and website reading',
     'Копировать сообщение': 'Copy message',
     'Озвучить текст': 'Read answer aloud',
+    'Сжать текст': 'Shorten answer',
+    'Развернуть ответ': 'Expand answer',
+    'Ответ сжат до главных тезисов': 'Answer shortened to key points',
+    'Исходный ответ восстановлен': 'Original answer restored',
+    'Ответ уже достаточно короткий': 'Answer is already short enough',
     'Остановить озвучивание': 'Stop reading aloud',
     'Озвучивание не поддерживается браузером': 'Read aloud is not supported by this browser',
     'Нет текста для озвучивания': 'There is no text to read aloud',
@@ -562,6 +571,7 @@ ${SITE_READER_RULE_EN}`;
     messageInput: $('message-input'),
     sendButton: $('send-button'),
     attachButton: $('attach-button'),
+    voiceInputButton: $('voice-input-button'),
     attachmentMenu: $('attachment-menu'),
     fileInput: $('file-input'),
     cameraInput: $('camera-input'),
@@ -684,6 +694,8 @@ ${SITE_READER_RULE_EN}`;
             createdAt: Number(message.createdAt) || Date.now(),
             reasoningDuration: Number(message.reasoningDuration) || 0,
             feedback: message.feedback === 'like' || message.feedback === 'dislike' ? message.feedback : null,
+            compressed: message.compressed === true,
+            compressedContent: String(message.compressedContent || ''),
             thinkingOpen: false,
             attachment: normalizeAttachment(message.attachment)
           }))
@@ -754,6 +766,13 @@ ${SITE_READER_RULE_EN}`;
   let previewDevice = 'desktop';
   let activityTimer = null;
   let edgeSwipeStart = null;
+  let voiceRecognition = null;
+  let voiceShouldListen = false;
+  let voiceFinalTranscript = '';
+  let voiceInterimTranscript = '';
+  let voiceBaseText = '';
+  let voiceRestartTimer = null;
+  let voiceSupported = false;
   const codeBlockStates = new Map();
 
   function saveChats() {
@@ -970,6 +989,162 @@ ${SITE_READER_RULE_EN}`;
     }
   }
 
+  function getSpeechRecognitionConstructor() {
+    return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  }
+
+  function updateVoiceButton() {
+    const button = refs.voiceInputButton;
+    if (!button) return;
+    const label = voiceShouldListen ? 'Остановить диктовку' : 'Диктовать вопрос';
+    button.hidden = !voiceSupported;
+    button.disabled = !voiceSupported || isGenerating;
+    button.classList.toggle('listening', voiceShouldListen);
+    button.setAttribute('aria-pressed', String(voiceShouldListen));
+    button.title = t(label);
+    button.setAttribute('aria-label', t(label));
+  }
+
+  function initVoiceInput() {
+    voiceSupported = Boolean(getSpeechRecognitionConstructor());
+    updateVoiceButton();
+  }
+
+  function joinVoiceTranscript(base, addition) {
+    const cleanBase = String(base || '');
+    const cleanAddition = String(addition || '').replace(/\s+/g, ' ').trim();
+    if (!cleanAddition) return cleanBase;
+    if (!cleanBase.trim()) return cleanAddition;
+    return `${cleanBase.replace(/\s+$/, '')} ${cleanAddition}`;
+  }
+
+  function renderVoiceTranscript() {
+    const dictated = joinVoiceTranscript(voiceFinalTranscript, voiceInterimTranscript);
+    const maximum = refs.messageInput.maxLength > 0 ? refs.messageInput.maxLength : 16000;
+    refs.messageInput.value = joinVoiceTranscript(voiceBaseText, dictated).slice(0, maximum);
+    autoResizeInput();
+    renderComposerState();
+  }
+
+  function stopVoiceInput() {
+    voiceShouldListen = false;
+    if (voiceRestartTimer) {
+      clearTimeout(voiceRestartTimer);
+      voiceRestartTimer = null;
+    }
+    const recognition = voiceRecognition;
+    voiceRecognition = null;
+    if (recognition) {
+      recognition.onstart = null;
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+      try {
+        recognition.stop();
+      } catch (error) {
+        try {
+          recognition.abort();
+        } catch (abortError) {}
+      }
+    }
+    voiceFinalTranscript = '';
+    voiceInterimTranscript = '';
+    voiceBaseText = '';
+    updateVoiceButton();
+  }
+
+  function startVoiceRecognition() {
+    if (!voiceShouldListen || isGenerating) return;
+    const Recognition = getSpeechRecognitionConstructor();
+    if (!Recognition) {
+      voiceSupported = false;
+      voiceShouldListen = false;
+      updateVoiceButton();
+      showToast('Голосовой ввод не поддерживается браузером', 'warning');
+      return;
+    }
+    const recognition = new Recognition();
+    let finalResultCount = 0;
+    let hasResult = false;
+    voiceRecognition = recognition;
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
+    recognition.onstart = () => {
+      if (voiceRecognition === recognition) updateVoiceButton();
+    };
+    recognition.onresult = (event) => {
+      if (voiceRecognition !== recognition) return;
+      hasResult = true;
+      let interim = '';
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        const result = event.results[index];
+        const transcript = result && result[0] ? result[0].transcript : '';
+        if (result && result.isFinal) {
+          if (index >= finalResultCount) {
+            voiceFinalTranscript = joinVoiceTranscript(voiceFinalTranscript, transcript);
+            finalResultCount = index + 1;
+          }
+        } else interim = joinVoiceTranscript(interim, transcript);
+      }
+      voiceInterimTranscript = interim;
+      renderVoiceTranscript();
+    };
+    recognition.onerror = (event) => {
+      if (voiceRecognition !== recognition) return;
+      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'no-speech'].includes(event.error)) {
+        voiceShouldListen = false;
+        updateVoiceButton();
+        if (event.error !== 'no-speech') {
+          showToast(event.error === 'network' ? 'Не удалось запустить голосовой ввод' : 'Голосовой ввод не поддерживается браузером', 'warning');
+        }
+      }
+    };
+    recognition.onend = () => {
+      if (voiceRecognition !== recognition) return;
+      voiceRecognition = null;
+      if (voiceInterimTranscript) {
+        voiceFinalTranscript = joinVoiceTranscript(voiceFinalTranscript, voiceInterimTranscript);
+        voiceInterimTranscript = '';
+        renderVoiceTranscript();
+      }
+      if (voiceShouldListen && !isGenerating && hasResult) {
+        voiceRestartTimer = setTimeout(() => {
+          voiceRestartTimer = null;
+          startVoiceRecognition();
+        }, 250);
+      } else {
+        voiceShouldListen = false;
+        updateVoiceButton();
+      }
+    };
+    try {
+      recognition.start();
+      updateVoiceButton();
+    } catch (error) {
+      voiceRecognition = null;
+      voiceShouldListen = false;
+      updateVoiceButton();
+      showToast('Не удалось запустить голосовой ввод', 'error');
+    }
+  }
+
+  function startVoiceInput() {
+    if (!voiceSupported || isGenerating) return;
+    stopVoiceInput();
+    voiceShouldListen = true;
+    voiceBaseText = refs.messageInput.value;
+    voiceFinalTranscript = '';
+    voiceInterimTranscript = '';
+    startVoiceRecognition();
+  }
+
+  function toggleVoiceInput() {
+    if (!voiceSupported || isGenerating) return;
+    if (voiceShouldListen) stopVoiceInput();
+    else startVoiceInput();
+  }
+
   function applyLanguage() {
     document.documentElement.lang = currentLanguage;
     document.querySelectorAll('[data-i18n]').forEach((element) => {
@@ -1003,9 +1178,11 @@ ${SITE_READER_RULE_EN}`;
     }
     renderThemeControls();
     updateConnectionStatus();
+    updateVoiceButton();
   }
 
   function setLanguage(language) {
+    stopVoiceInput();
     currentLanguage = language === 'en' ? 'en' : 'ru';
     writeStorage(STORAGE.language, currentLanguage);
     messageElementCache = new WeakMap();
@@ -1215,7 +1392,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function messagePlainText(message) {
-    return cleanTtsText(message.content || message.reasoning || '');
+    return cleanTtsText(getDisplayMessageContent(message) || message.reasoning || '');
   }
 
   function selectSpeechVoice() {
@@ -1619,6 +1796,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function renderComposerState() {
+    if (isGenerating && voiceShouldListen) stopVoiceInput();
     const button = refs.sendButton;
     button.setAttribute('aria-label', t(isGenerating ? 'Остановить генерацию' : 'Отправить сообщение'));
     refs.conversation.setAttribute('aria-busy', String(isGenerating));
@@ -1642,6 +1820,7 @@ ${SITE_READER_RULE_EN}`;
       item.disabled = isGenerating;
     });
     if (isGenerating) closeAttachmentMenu();
+    updateVoiceButton();
     refreshIcons();
   }
 
@@ -2119,20 +2298,92 @@ ${SITE_READER_RULE_EN}`;
     container.append(typing);
   }
 
+  function getDisplayMessageContent(message) {
+    return message.compressed && message.compressedContent ? message.compressedContent : message.content || '';
+  }
+
+  function summarizeAnswer(text) {
+    const source = String(text || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/`[^`]*`/g, ' ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/https?:\/\/\S+/gi, ' ')
+      .replace(/^\s{0,3}#{1,6}\s+.*$/gm, ' ')
+      .replace(/^\s*(?:>|[-+]|\*)\s+/gm, ' ')
+      .replace(/(\*\*|__)(.*?)\1/g, '$2')
+      .replace(/(\*|_)(.*?)\1/g, '$2')
+      .replace(/[|]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (source.length < 180) return '';
+    const sentences = (source.match(/[^.!?…]+[.!?…]+(?=\s|$)|[^.!?…]+$/g) || [])
+      .map((sentence) => sentence.trim())
+      .filter((sentence) => sentence.length >= 35);
+    if (sentences.length < 3) return '';
+    const wordsBySentence = sentences.map((sentence) => sentence.toLocaleLowerCase().match(/[\p{L}\p{N}_]{4,}/gu) || []);
+    const frequency = new Map();
+    wordsBySentence.forEach((words) => {
+      new Set(words).forEach((word) => frequency.set(word, (frequency.get(word) || 0) + 1));
+    });
+    const ranked = sentences.map((sentence, index) => {
+      const words = wordsBySentence[index];
+      const frequencyScore = words.reduce((total, word) => total + (frequency.get(word) || 0), 0) / Math.sqrt(Math.max(1, words.length));
+      const positionScore = index === 0 ? 4 : index === sentences.length - 1 ? 1.5 : 0;
+      const detailScore = /\d/.test(sentence) ? 0.75 : 0;
+      return { sentence, index, score: frequencyScore + positionScore + detailScore };
+    });
+    const count = Math.min(4, source.length > 1000 ? 4 : 3, ranked.length);
+    const selected = ranked.slice()
+      .sort((a, b) => b.score - a.score)
+      .slice(0, count)
+      .sort((a, b) => a.index - b.index);
+    return selected.map(({ sentence }) => {
+      let thesis = sentence;
+      if (thesis.length > 240) {
+        const shortened = thesis.slice(0, 237);
+        const lastSpace = shortened.lastIndexOf(' ');
+        thesis = `${shortened.slice(0, lastSpace > 80 ? lastSpace : 237).replace(/[\s,;:]+$/, '')}…`;
+      }
+      return `- ${thesis}`;
+    }).join('\n');
+  }
+
+  function toggleMessageCompression(message) {
+    if (isGenerating) return;
+    if (message.compressed) {
+      message.compressed = false;
+      showToast('Исходный ответ восстановлен', 'success');
+    } else {
+      const summary = summarizeAnswer(message.content);
+      if (!summary) {
+        showToast('Ответ уже достаточно короткий', 'info');
+        return;
+      }
+      message.compressedContent = summary;
+      message.compressed = true;
+      showToast('Ответ сжат до главных тезисов', 'success');
+    }
+    messageElementCache = new WeakMap();
+    saveChats();
+    renderMessages();
+  }
+
   function getFollowUpSuggestions(message) {
     const chat = getActiveChat();
     const messageIndex = chat ? chat.messages.findIndex((item) => item.id === message.id) : -1;
     const previousUser = messageIndex > 0
       ? [...chat.messages.slice(0, messageIndex)].reverse().find((item) => item.role === 'user')
       : null;
-    const context = `${previousUser ? previousUser.content : ''}\n${message.content || ''}`.toLocaleLowerCase();
+    const displayContent = getDisplayMessageContent(message);
+    const context = `${previousUser ? previousUser.content : ''}\n${displayContent}`.toLocaleLowerCase();
     const isCode = /```|code|код|python|javascript|typescript|java|react|function|функц|алгорит|algorithm/i.test(context);
     const isPlan = /план|plan|шаг|step|roadmap/i.test(context);
     const keys = isCode
       ? ['simple', 'examples', 'risks']
       : isPlan
         ? ['plan', 'examples', 'concise']
-        : String(message.content || '').length > 600
+        : displayContent.length > 600
           ? ['simple', 'concise', 'examples']
           : ['simple', 'plan', 'examples'];
     return keys.map((key) => FOLLOW_UP_SUGGESTIONS[key]);
@@ -2248,14 +2499,15 @@ ${SITE_READER_RULE_EN}`;
       content.className = 'assistant-content';
       const siteStatus = createSiteStatusBlock(message);
       if (siteStatus) content.append(siteStatus);
-      if (message.reasoning) {
+      if (message.reasoning && !message.compressed) {
         content.append(createThinkingBlock(message));
       }
       const markdown = document.createElement('div');
       markdown.className = 'markdown-body';
       const streaming = isGenerating && activeGeneration && activeGeneration.messageId === message.id;
-      renderMarkdownInto(markdown, message.content, Boolean(streaming && message.content), message.id);
-      if (!message.content && streaming && !message.reasoning) {
+      const displayContent = getDisplayMessageContent(message);
+      renderMarkdownInto(markdown, displayContent, Boolean(streaming && displayContent), message.id);
+      if (!displayContent && streaming && !message.reasoning) {
         appendTypingIndicator(markdown);
       }
       content.append(markdown);
@@ -2272,6 +2524,8 @@ ${SITE_READER_RULE_EN}`;
         button.title = t(label);
         button.setAttribute('aria-label', t(label));
         if (action === 'regenerate' && (!isLast || streaming)) button.disabled = true;
+        if (action === 'compress-message' && (streaming || !String(message.content || '').trim())) button.disabled = true;
+        if (action === 'compress-message' && message.compressed) button.classList.add('active');
         if ((action === 'like' && message.feedback === 'like') || (action === 'dislike' && message.feedback === 'dislike')) {
           button.classList.add('active');
         }
@@ -2282,10 +2536,11 @@ ${SITE_READER_RULE_EN}`;
       addAction('like', 'thumbs-up', 'Нравится ответ');
       addAction('dislike', 'thumbs-down', 'Не нравится ответ');
       addAction('copy-message', 'copy', 'Копировать ответ');
+      addAction('compress-message', message.compressed ? 'chevrons-down' : 'chevrons-up', message.compressed ? 'Развернуть ответ' : 'Сжать текст');
       addAction('regenerate', 'rotate-cw', 'Повторить ответ');
       addAction('tts-message', 'volume-2', 'Озвучить текст');
       content.append(actions);
-      if (!streaming && String(message.content || '').trim()) {
+      if (!streaming && displayContent.trim()) {
         content.append(createFollowUpChips(message));
       }
       body.append(content);
@@ -2300,13 +2555,17 @@ ${SITE_READER_RULE_EN}`;
     const cached = messageElementCache.get(message);
     const thinkingOpen = message.thinkingOpen === true;
     const generating = isGenerating;
+    const compressed = message.compressed === true;
+    const compressedContent = message.compressedContent || '';
     if (cached
       && cached.content === message.content
       && cached.reasoning === message.reasoning
       && cached.thinkingOpen === thinkingOpen
       && cached.isLast === isLast
       && cached.attachment === message.attachment
-      && cached.generating === generating) {
+      && cached.generating === generating
+      && cached.compressed === compressed
+      && cached.compressedContent === compressedContent) {
       return cached.element;
     }
     const element = createMessageElement(message, isLast);
@@ -2317,7 +2576,9 @@ ${SITE_READER_RULE_EN}`;
       thinkingOpen,
       isLast,
       attachment: message.attachment,
-      generating
+      generating,
+      compressed,
+      compressedContent
     });
     return element;
   }
@@ -3439,6 +3700,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   async function sendMessage(textOverride, options = {}) {
+    stopVoiceInput();
     if (isGenerating) {
       stopGeneration();
       return;
@@ -3625,6 +3887,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function switchChat(chatId) {
+    stopVoiceInput();
     if (isGenerating) {
       showToast('Сначала остановите генерацию или дождитесь ответа.', 'warning');
       return;
@@ -3639,6 +3902,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function newChat() {
+    stopVoiceInput();
     if (isGenerating) {
       showToast('Сначала остановите текущую генерацию.', 'warning');
       return;
@@ -3654,6 +3918,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function clearCurrentChat(chatId) {
+    stopVoiceInput();
     const chat = chats.find((item) => item.id === chatId);
     if (!chat) return;
     if (isGenerating && activeChatId === chatId) {
@@ -3702,6 +3967,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function deleteChat(chatId) {
+    stopVoiceInput();
     if (isGenerating && activeChatId === chatId) {
       showToast('Нельзя удалить диалог во время генерации.', 'warning');
       cancelDeleteChat();
@@ -3915,6 +4181,7 @@ ${SITE_READER_RULE_EN}`;
     refs.sidebarThemeToggle.addEventListener('click', toggleTheme);
     refs.languageToggle.addEventListener('click', toggleLanguage);
     refs.attachButton.addEventListener('click', toggleAttachmentMenu);
+    if (refs.voiceInputButton) refs.voiceInputButton.addEventListener('click', toggleVoiceInput);
     refs.fileInput.addEventListener('change', () => handleFileSelection(refs.fileInput.files[0]));
     refs.cameraInput.addEventListener('change', () => handleFileSelection(refs.cameraInput.files[0]));
     refs.attachmentMenu.querySelectorAll('[data-image-source]').forEach((button) => {
@@ -4082,8 +4349,12 @@ ${SITE_READER_RULE_EN}`;
         return;
       }
       if (action === 'copy-message') {
-        const copied = await copyText(message.content || message.reasoning || '');
+        const copied = await copyText(getDisplayMessageContent(message) || message.reasoning || '');
         if (copied) showCopiedAction(actionButton);
+        return;
+      }
+      if (action === 'compress-message') {
+        toggleMessageCompression(message);
         return;
       }
       if (action === 'regenerate') {
@@ -4164,6 +4435,7 @@ ${SITE_READER_RULE_EN}`;
     document.documentElement.dataset.theme = savedTheme;
     syncThemeColor(savedTheme);
     applyLanguage();
+    initVoiceInput();
     resetUsageIfNeeded();
     bindEvents();
     autoResizeInput();
