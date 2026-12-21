@@ -189,6 +189,28 @@ ${SITE_READER_RULE_EN}`;
     'Завершаю рассуждение...',
     'Формирую итог...'
   ];
+  const FOLLOW_UP_SUGGESTIONS = {
+    simple: {
+      label: { ru: '✨ Объясни проще', en: '✨ Explain simply' },
+      prompt: { ru: 'Объясни предыдущий ответ проще и понятнее, без лишних терминов.', en: 'Explain the previous answer more simply and clearly, without unnecessary jargon.' }
+    },
+    plan: {
+      label: { ru: '📋 Сделай краткий план', en: '📋 Make a brief plan' },
+      prompt: { ru: 'Составь краткий план действий на основе предыдущего ответа.', en: 'Create a brief action plan based on the previous answer.' }
+    },
+    examples: {
+      label: { ru: '🔍 Приведи примеры', en: '🔍 Give examples' },
+      prompt: { ru: 'Приведи конкретные практические примеры по предыдущему ответу.', en: 'Give concrete practical examples related to the previous answer.' }
+    },
+    concise: {
+      label: { ru: '✂️ Сделай ещё короче', en: '✂️ Make it shorter' },
+      prompt: { ru: 'Сожми предыдущий ответ, оставив только главное.', en: 'Summarize the previous answer, keeping only the key points.' }
+    },
+    risks: {
+      label: { ru: '⚠️ Укажи нюансы', en: '⚠️ Point out nuances' },
+      prompt: { ru: 'Укажи важные нюансы, ограничения и подводные камни предыдущего ответа.', en: 'Point out important nuances, limitations, and potential pitfalls of the previous answer.' }
+    }
+  };
 
   const I18N_EN = {
     'Российская ИИ-платформа': 'Russian AI platform',
@@ -442,7 +464,12 @@ ${SITE_READER_RULE_EN}`;
     'Факт добавлен': 'Fact added',
     'Факт уже сохранён': 'Fact already saved',
     'Скриншот прикреплён': 'Screenshot attached',
-    'Спросите Quasar о чём угодно...': 'Ask Quasar anything...'
+    'Спросите Quasar о чём угодно...': 'Ask Quasar anything...',
+    'Изучаю ссылки...': 'Reading links...',
+    'Глубоко размышляю...': 'Thinking deeply...',
+    'Пишу ответ...': 'Writing answer...',
+    'Пишу код...': 'Writing code...',
+    'Подключаюсь к Quasar...': 'Connecting to Quasar...'
   };
 
   function t(text, vars = {}) {
@@ -483,6 +510,10 @@ ${SITE_READER_RULE_EN}`;
     modelDropdown: $('model-dropdown'),
     welcomeHeroScene: $('welcome-hero-scene'),
     topModelPill: $('top-model-pill'),
+    dynamicIsland: $('dynamic-island'),
+    dynamicIslandLogo: $('dynamic-island-logo'),
+    dynamicIslandStatus: $('dynamic-island-status'),
+    dynamicIslandTimer: $('dynamic-island-timer'),
     conversation: $('conversation'),
     scrollDownButton: $('scroll-down-button'),
     welcomeScreen: $('welcome-screen'),
@@ -649,6 +680,7 @@ ${SITE_READER_RULE_EN}`;
   let thinkingStatusTimer = null;
   let thinkingStatusMessageId = null;
   let thinkingStatusIndex = 0;
+  let dynamicIslandHideTimer = null;
   let welcomeExitTimer = null;
   let welcomeExitPending = false;
   let renameChatId = null;
@@ -1762,6 +1794,51 @@ ${SITE_READER_RULE_EN}`;
     }
   }
 
+  function getDynamicIslandStage() {
+    if (!activeGeneration) return '';
+    const state = activeGeneration.state;
+    if (state.message.siteStatus === 'loading') return t('Изучаю ссылки...');
+    if (state.reasoningStartedAt && !state.reasoningFinishedAt) {
+      return currentLanguage === 'en'
+        ? t('Глубоко размышляю...')
+        : t(THINKING_STATUSES[thinkingStatusIndex] || 'Глубоко размышляю...');
+    }
+    if (state.content || state.reasoning) return t(selectedModel === 'coder' ? 'Пишу код...' : 'Пишу ответ...');
+    return t('Подключаюсь к Quasar...');
+  }
+
+  function renderDynamicIsland() {
+    const island = refs.dynamicIsland;
+    if (!island) return;
+    const active = Boolean(isGenerating && activeGeneration);
+    if (active) {
+      if (dynamicIslandHideTimer) {
+        clearTimeout(dynamicIslandHideTimer);
+        dynamicIslandHideTimer = null;
+      }
+      island.hidden = false;
+      if (!island.classList.contains('visible')) {
+        requestAnimationFrame(() => {
+          if (isGenerating && activeGeneration) island.classList.add('visible');
+        });
+      }
+      if (refs.dynamicIslandStatus) refs.dynamicIslandStatus.textContent = getDynamicIslandStage();
+      if (refs.dynamicIslandTimer) {
+        const startedAt = activeGeneration.startedAt || activeGeneration.state.message.createdAt || Date.now();
+        const seconds = Math.max(0, (Date.now() - startedAt) / 1000).toFixed(1);
+        refs.dynamicIslandTimer.textContent = `${seconds}${currentLanguage === 'en' ? 's' : 'с'}`;
+      }
+      return;
+    }
+    island.classList.remove('visible');
+    if (!island.hidden && !dynamicIslandHideTimer) {
+      dynamicIslandHideTimer = setTimeout(() => {
+        island.hidden = true;
+        dynamicIslandHideTimer = null;
+      }, 280);
+    }
+  }
+
   function updateThinkingTimers() {
     document.querySelectorAll('[data-thinking-timer]').forEach((timer) => {
       const messageId = timer.dataset.messageId;
@@ -1778,6 +1855,7 @@ ${SITE_READER_RULE_EN}`;
     });
     updateThinkingStatus();
     scrollActiveThinkingContent();
+    renderDynamicIsland();
   }
 
   function getActiveThinkingMessage() {
@@ -1883,6 +1961,48 @@ ${SITE_READER_RULE_EN}`;
     typing.setAttribute('role', 'status');
     typing.setAttribute('aria-label', t('Печатает...'));
     container.append(typing);
+  }
+
+  function getFollowUpSuggestions(message) {
+    const chat = getActiveChat();
+    const messageIndex = chat ? chat.messages.findIndex((item) => item.id === message.id) : -1;
+    const previousUser = messageIndex > 0
+      ? [...chat.messages.slice(0, messageIndex)].reverse().find((item) => item.role === 'user')
+      : null;
+    const context = `${previousUser ? previousUser.content : ''}\n${message.content || ''}`.toLocaleLowerCase();
+    const isCode = /```|code|код|python|javascript|typescript|java|react|function|функц|алгорит|algorithm/i.test(context);
+    const isPlan = /план|plan|шаг|step|roadmap/i.test(context);
+    const keys = isCode
+      ? ['simple', 'examples', 'risks']
+      : isPlan
+        ? ['plan', 'examples', 'concise']
+        : String(message.content || '').length > 600
+          ? ['simple', 'concise', 'examples']
+          : ['simple', 'plan', 'examples'];
+    return keys.map((key) => FOLLOW_UP_SUGGESTIONS[key]);
+  }
+
+  function createFollowUpChips(message) {
+    const container = document.createElement('div');
+    container.className = 'follow-up-chips';
+    getFollowUpSuggestions(message).forEach((suggestion) => {
+      const button = document.createElement('button');
+      const label = currentLanguage === 'en' ? suggestion.label.en : suggestion.label.ru;
+      const prompt = currentLanguage === 'en' ? suggestion.prompt.en : suggestion.prompt.ru;
+      button.className = 'follow-up-chip';
+      button.type = 'button';
+      button.dataset.followUp = 'true';
+      button.dataset.messageId = message.id;
+      button.disabled = isGenerating;
+      button.innerHTML = '<span></span><i data-lucide="arrow-up-right"></i>';
+      button.querySelector('span').textContent = label;
+      button.title = prompt;
+      button.addEventListener('click', () => {
+        if (!isGenerating) sendMessage(prompt, { attachment: null });
+      });
+      container.append(button);
+    });
+    return container;
   }
 
   function createMessageElement(message, isLast) {
@@ -2009,6 +2129,9 @@ ${SITE_READER_RULE_EN}`;
       addAction('regenerate', 'rotate-cw', 'Повторить ответ');
       addAction('tts-message', 'volume-2', 'Озвучить текст');
       content.append(actions);
+      if (!streaming && String(message.content || '').trim()) {
+        content.append(createFollowUpChips(message));
+      }
       body.append(content);
     }
     article.append(avatar, body);
@@ -2020,12 +2143,14 @@ ${SITE_READER_RULE_EN}`;
     if (streaming) return createMessageElement(message, isLast);
     const cached = messageElementCache.get(message);
     const thinkingOpen = message.thinkingOpen === true;
+    const generating = isGenerating;
     if (cached
       && cached.content === message.content
       && cached.reasoning === message.reasoning
       && cached.thinkingOpen === thinkingOpen
       && cached.isLast === isLast
-      && cached.attachment === message.attachment) {
+      && cached.attachment === message.attachment
+      && cached.generating === generating) {
       return cached.element;
     }
     const element = createMessageElement(message, isLast);
@@ -2035,7 +2160,8 @@ ${SITE_READER_RULE_EN}`;
       reasoning: message.reasoning,
       thinkingOpen,
       isLast,
-      attachment: message.attachment
+      attachment: message.attachment,
+      generating
     });
     return element;
   }
@@ -2131,6 +2257,7 @@ ${SITE_READER_RULE_EN}`;
     renderConversation();
     renderAttachmentPreview();
     renderComposerState();
+    renderDynamicIsland();
     refreshIcons();
     updateScrollControls();
   }
@@ -2559,6 +2686,7 @@ ${SITE_READER_RULE_EN}`;
     state.message.reasoningDuration = Date.now() - state.reasoningStartedAt;
     state.message.thinkingOpen = true;
     startThinkingStatus(state.message.id);
+    renderDynamicIsland();
     scheduleStreamRender();
   }
 
@@ -2567,6 +2695,7 @@ ${SITE_READER_RULE_EN}`;
     if (state.reasoningStartedAt && !state.reasoningFinishedAt) finishReasoning(state);
     state.content += text;
     state.message.content = state.content;
+    renderDynamicIsland();
     scheduleStreamRender();
   }
 
@@ -3004,7 +3133,7 @@ ${SITE_READER_RULE_EN}`;
     if (consumeLimits) consumeDailyLimits(requiredLimits);
     isGenerating = true;
     activeController = controller;
-    activeGeneration = { chatId: chat.id, messageId: assistantMessage.id, controller, state };
+    activeGeneration = { chatId: chat.id, messageId: assistantMessage.id, controller, state, startedAt: Date.now() };
     saveChats();
     renderAll();
     requestAnimationFrame(() => scrollToAnswer(assistantMessage.id));
@@ -3789,6 +3918,7 @@ ${SITE_READER_RULE_EN}`;
 
   function init() {
     refs.brandName.textContent = APP_NAME;
+    if (refs.dynamicIslandLogo) refs.dynamicIslandLogo.innerHTML = QUASAR_LOGO_SVG;
     updateConnectionStatus();
     const savedTheme = getPreferredTheme();
     document.documentElement.dataset.theme = savedTheme;
