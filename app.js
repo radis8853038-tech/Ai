@@ -3262,12 +3262,19 @@ ${SITE_READER_RULE_EN}`;
     }
   }
 
+  async function fetchSiteWithMicrolink(url, controller) {
+    const data = JSON.parse(await fetchPublicGatewayText(`https://api.microlink.io/?url=${encodeURIComponent(url)}&data.text.selector=body`, controller));
+    if (!data || data.status !== 'success' || !data.data || typeof data.data.text !== 'string') throw new Error('EMPTY_SITE');
+    return { text: cleanSiteHtml(data.data.text, SITE_PER_SITE_CHARACTERS), url };
+  }
+
   async function fetchSiteThroughPublicGateways(url, controller) {
     const channels = [
       async () => ({
         text: await fetchPublicGatewayText(`https://r.jina.ai/${url}`, controller),
         url
       }),
+      () => fetchSiteWithMicrolink(url, controller),
       async () => {
         const data = JSON.parse(await fetchPublicGatewayText(`https://api.allorigins.win/get?url=${encodeURIComponent(url)}`, controller));
         if (!data || typeof data.contents !== 'string') throw new Error('EMPTY_SITE');
@@ -3275,10 +3282,6 @@ ${SITE_READER_RULE_EN}`;
       },
       async () => ({
         text: cleanSiteHtml(await fetchPublicGatewayText(`https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`, controller), SITE_PER_SITE_CHARACTERS),
-        url
-      }),
-      async () => ({
-        text: cleanSiteHtml(await fetchPublicGatewayText(`https://corsproxy.io/?${encodeURIComponent(url)}`, controller), SITE_PER_SITE_CHARACTERS),
         url
       })
     ];
@@ -3316,11 +3319,12 @@ ${SITE_READER_RULE_EN}`;
     const sources = settled
       .filter((result) => result.status === 'fulfilled')
       .map((result) => result.value);
+    const sourceLimit = Math.max(1, Math.floor(SITE_TOTAL_CHARACTERS / Math.max(1, sources.length)));
     let totalCharacters = 0;
     return sources
       .map((source) => {
         const remaining = Math.max(0, SITE_TOTAL_CHARACTERS - totalCharacters);
-        const text = source.text.slice(0, remaining);
+        const text = source.text.slice(0, Math.min(sourceLimit, remaining));
         totalCharacters += text.length;
         return { ...source, text };
       })
@@ -3348,80 +3352,70 @@ ${SITE_READER_RULE_EN}`;
     };
   }
 
-  function parseBrowserSearchResults(text) {
-    const source = String(text || '').trim();
-    if (!source) return [];
-    try {
-      const data = JSON.parse(source);
-      const items = Array.isArray(data) ? data : data && Array.isArray(data.results) ? data.results : data && Array.isArray(data.data) ? data.data : [];
-      const results = items.map(normalizeSearchResult).filter(Boolean);
-      if (results.length) return results.slice(0, SEARCH_MAX_RESULTS);
-    } catch (error) {}
-    if (/<(?:html|body|div|article)\b/i.test(source)) {
-      const documentNode = new DOMParser().parseFromString(source, 'text/html');
-      const results = Array.from(documentNode.querySelectorAll('.result')).map((element) => {
-        const link = element.querySelector('.result__a');
-        const snippet = element.querySelector('.result__snippet');
-        return normalizeSearchResult({
-          url: link && link.getAttribute('href'),
-          title: link && link.textContent,
-          snippet: snippet && snippet.textContent
-        });
-      }).filter(Boolean);
-      if (results.length) return results.slice(0, SEARCH_MAX_RESULTS);
+  function parseGoogleNewsMarkdown(text) {
+    const source = String(text || '');
+    const results = [];
+    const seen = new Set();
+    const pattern = /### \[([^\]]+)]\((https?:\/\/[^)\s]+)\)/gi;
+    for (const match of source.matchAll(pattern)) {
+      if (seen.has(match[2])) continue;
+      seen.add(match[2]);
+      const nextHeading = source.indexOf('\n### [', match.index + match[0].length);
+      const block = source.slice(match.index, nextHeading < 0 ? source.length : nextHeading);
+      const snippet = block
+        .replace(/\[([^\]]+)]\([^)]+\)/g, '$1')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const result = normalizeSearchResult({ url: match[2], title: match[1], snippet });
+      if (result) results.push(result);
+      if (results.length >= SEARCH_MAX_RESULTS) break;
     }
-    const titleUrlMatches = Array.from(source.matchAll(/Title:\s*([^\n]+)[\s\S]*?URL:\s*(https?:\/\/[^\s]+)/gi));
-    if (titleUrlMatches.length) {
-      const results = titleUrlMatches.map((match, index) => {
-        const next = titleUrlMatches[index + 1];
-        const snippet = source.slice(match.index + match[0].length, next ? next.index : source.length)
-          .replace(/```[\s\S]*?```/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
-        return normalizeSearchResult({ url: match[2], title: match[1], snippet });
-      }).filter(Boolean);
-      if (results.length) return results.slice(0, SEARCH_MAX_RESULTS);
-    }
-    const linkMatches = Array.from(source.matchAll(/\[([^\]]+)]\((https?:\/\/[^)\s]+)\)/gi));
-    if (linkMatches.length) {
-      const results = linkMatches.map((match, index) => {
-        const next = linkMatches[index + 1];
-        const snippet = source.slice(match.index + match[0].length, next ? next.index : source.length)
-          .replace(/```[\s\S]*?```/g, ' ')
-          .replace(/[*_#>`]/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
-        return normalizeSearchResult({ url: match[2], title: match[1], snippet });
-      }).filter(Boolean);
-      if (results.length) return results.slice(0, SEARCH_MAX_RESULTS);
-    }
-    return [];
+    return results;
   }
 
-  async function searchWebWithJina(query, controller) {
-    const text = await fetchPublicGatewayText(`https://s.jina.ai/${encodeURIComponent(query)}`, controller);
-    const results = parseBrowserSearchResults(text);
+  async function searchWebWithGoogleNews(query, controller) {
+    const feed = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=ru&gl=RU&ceid=RU:ru`;
+    const data = JSON.parse(await fetchPublicGatewayText(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed)}`, controller));
+    if (!data || data.status !== 'ok' || !Array.isArray(data.items)) throw new Error('EMPTY_SEARCH_RESULTS');
+    const results = data.items.slice(0, SEARCH_MAX_RESULTS).map((item) => {
+      const description = String(item.description || '').replace(/<[^>]*>/g, ' ');
+      const date = item.pubDate ? ` Дата: ${item.pubDate}.` : '';
+      return normalizeSearchResult({ url: item.link, title: item.title, snippet: `${description} ${date}` });
+    }).filter(Boolean);
     if (!results.length) throw new Error('EMPTY_SEARCH_RESULTS');
     return results;
   }
 
-  async function searchWebWithDuckDuckGo(query, controller) {
-    const target = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
-    const responseText = await fetchPublicGatewayText(`https://api.allorigins.win/get?url=${encodeURIComponent(target)}`, controller);
-    let html = responseText;
-    try {
-      const data = JSON.parse(responseText);
-      if (data && typeof data.contents === 'string') html = data.contents;
-    } catch (error) {}
-    const results = parseBrowserSearchResults(html);
+  async function searchWebWithJinaGoogleNews(query, controller) {
+    const feed = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=ru&gl=RU&ceid=RU:ru`;
+    const text = await fetchPublicGatewayText(`https://r.jina.ai/${feed}`, controller);
+    const results = parseGoogleNewsMarkdown(text);
+    if (!results.length) throw new Error('EMPTY_SEARCH_RESULTS');
+    return results;
+  }
+
+  async function searchWebWithWikipedia(query, controller) {
+    const endpoint = `https://ru.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&format=json&origin=*`;
+    const data = JSON.parse(await fetchPublicGatewayText(endpoint, controller));
+    const items = data && data.query && Array.isArray(data.query.search) ? data.query.search : [];
+    const results = items
+      .filter((item) => item && item.title)
+      .slice(0, SEARCH_MAX_RESULTS)
+      .map((item) => normalizeSearchResult({
+        url: `https://ru.wikipedia.org/wiki/${encodeURIComponent(String(item.title).replaceAll(' ', '_'))}`,
+        title: item.title,
+        snippet: String(item.snippet || '').replace(/<[^>]*>/g, '')
+      }))
+      .filter(Boolean);
     if (!results.length) throw new Error('EMPTY_SEARCH_RESULTS');
     return results;
   }
 
   async function searchWebInBrowser(query, controller) {
     const channels = [
-      () => searchWebWithJina(query, controller),
-      () => searchWebWithDuckDuckGo(query, controller)
+      () => searchWebWithGoogleNews(query, controller),
+      () => searchWebWithJinaGoogleNews(query, controller),
+      () => searchWebWithWikipedia(query, controller)
     ];
     for (const channel of channels) {
       if (controller.signal.aborted) {
