@@ -124,8 +124,93 @@ ${SITE_READER_RULE_EN}`;
     language: 'quasar_language_v1',
     siteReader: 'quasar_site_reader_v1',
     memory: 'quasar_user_memory',
-    promptRole: 'quasar_prompt_role'
+    promptRole: 'quasar_prompt_role',
+    settings: 'quasar_settings_v1'
   };
+
+  const SETTINGS_DEFAULTS = {
+    customPrompt: '',
+    customPromptEnabled: false,
+    personaPreset: 'standard',
+    autoMemory: true,
+    followUpChips: true,
+    autoReadLinks: false,
+    autoExpandThinking: false,
+    autoRetry: true,
+    answerLength: 'balanced',
+    creativity: 'balanced',
+    autoStructure: true,
+    theme: 'auto',
+    accentColor: 'ice',
+    fontSize: 'normal',
+    columnWidth: 'standard',
+    aurora: true,
+    liveIsland: true,
+    compactCode: true,
+    showMessageTime: true,
+    showStatsCounter: false,
+    glassBlur: 'standard',
+    enterSends: true,
+    showVoiceButton: true,
+    smartAutoscroll: true,
+    slashCommands: true,
+    autofocusNewChat: true,
+    haptics: false,
+    imageQuality: 'high',
+    voiceRate: 1,
+    voicePitch: 0.9,
+    completionSound: false,
+    autoStopSpeech: true,
+    autoSendDictation: false
+  };
+
+  const PERSONA_PRESET_INSTRUCTIONS = {
+    standard: '',
+    strict: '\n\nОтвечай строго и по существу: только проверенные факты, точные формулировки, без «воды».',
+    friendly: '\n\nОтвечай дружелюбно, как заботливый наставник: тепло, с поощрением и понятными объяснениями.',
+    brief: '\n\nОтвечай предельно кратко, без воды: только суть, списки, минимум слов.',
+    humor: '\n\nОтвечай с лёгким юмором и живыми примерами, сохраняя точность фактов.',
+    teacher: '\n\nТы — учитель для учёбы: объясняй шаг за шагом, приводи примеры и проверяй понимание.',
+    business: '\n\nТы — бизнес-стратег: ориентируй на цели, метрики, риски и практические шаги.'
+  };
+
+  const ANSWER_LENGTH_INSTRUCTIONS = {
+    compact: '\n\nОтвечай компактно: коротко и только по сути.',
+    balanced: '',
+    detailed: '\n\nОтвечай максимально подробно: раскрывай тему полностью, с деталями, примерами и контекстом.'
+  };
+
+  const CREATIVITY_INSTRUCTIONS = {
+    precise: '\n\nПридерживайся строгих фактов, ничего не выдумывай.',
+    balanced: '',
+    creative: '\n\nБудь креативным: предлагай нестандартные идеи, метафоры и подходы.'
+  };
+
+  const SLASH_COMMAND_INSTRUCTIONS = {
+    '/кратко': 'Отвечай предельно кратко, только суть дела.',
+    '/объясни': 'Объясни понятным языком, шаг за шагом, с простыми примерами.',
+    '/код': 'Дай решение в виде готового кода с краткими комментариями.',
+    '/план': 'Составь подробный пошаговый план.',
+    '/перевод': 'Выполни точный перевод на английский язык, сохрани стиль.',
+    '/идеи': 'Предложи несколько творческих идей и вариантов.'
+  };
+
+  function loadSettings() {
+    const stored = readStorage(STORAGE.settings, null);
+    const source = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+    const merged = { ...SETTINGS_DEFAULTS, ...source };
+    if (!['auto', 'light', 'dark'].includes(merged.theme)) merged.theme = 'auto';
+    if (!('theme' in source)) {
+      try {
+        const legacyTheme = localStorage.getItem(STORAGE.theme);
+        if (legacyTheme === 'light' || legacyTheme === 'dark') merged.theme = legacyTheme;
+      } catch (error) {}
+    }
+    merged.voiceRate = [0.85, 1, 1.15, 1.3].includes(Number(merged.voiceRate)) ? Number(merged.voiceRate) : 1;
+    merged.voicePitch = [0.82, 0.9, 1].includes(Number(merged.voicePitch)) ? Number(merged.voicePitch) : 0.9;
+    merged.customPrompt = String(merged.customPrompt || '').slice(0, 5000);
+    return merged;
+  }
   const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
   const FIRST_BYTE_TIMEOUT_MS = 15000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
@@ -634,7 +719,28 @@ ${SITE_READER_RULE_EN}`;
     activityChats: $('activity-chats'),
     activityMessages: $('activity-messages'),
     usageReset: $('usage-reset'),
-    shareButton: $('share-button')
+    shareButton: $('share-button'),
+    profileMoreButton: $('profile-more-button'),
+    profileQuickMenu: $('profile-quick-menu'),
+    profileMemoryCount: $('profile-memory-count'),
+    settingsModal: $('settings-modal'),
+    settingsStats: $('settings-stats'),
+    customPromptInput: $('custom-prompt-input'),
+    customPromptCounter: $('custom-prompt-counter'),
+    customPromptSave: $('custom-prompt-save'),
+    customPromptCopy: $('custom-prompt-copy'),
+    customPromptClear: $('custom-prompt-clear'),
+    settingsResetAi: $('settings-reset-ai'),
+    settingsHotkeysButton: $('settings-hotkeys-button'),
+    settingsTestVoice: $('settings-test-voice'),
+    settingsMemoryEdit: $('settings-memory-edit'),
+    settingsExportJson: $('settings-export-json'),
+    settingsExportTxt: $('settings-export-txt'),
+    settingsImportButton: $('settings-import-button'),
+    settingsImportInput: $('settings-import-input'),
+    settingsClearCache: $('settings-clear-cache'),
+    settingsFactoryReset: $('settings-factory-reset'),
+    settingsDeleteHistory: $('settings-delete-history')
   };
 
   function readStorage(key, fallback) {
@@ -714,7 +820,7 @@ ${SITE_READER_RULE_EN}`;
             language: message.language === 'en' ? 'en' : 'ru',
             model: String(message.model || ''),
             continuationInThink: message.continuationInThink === true,
-            thinkingOpen: false,
+            thinkingOpen: message.thinkingOpen === true ? true : message.thinkingOpen === false ? false : undefined,
             attachment: normalizeAttachment(message.attachment)
           }))
       }));
@@ -780,6 +886,14 @@ ${SITE_READER_RULE_EN}`;
   let messageElementCache = new WeakMap();
   let activePromptRole = readStorage(STORAGE.promptRole, '');
   if (!PROMPT_ROLES[activePromptRole]) activePromptRole = null;
+  let settings = loadSettings();
+  settings.autoReadLinks = siteReaderEnabled;
+  let settingsTab = 'ai';
+  let factoryResetArmed = false;
+  let factoryResetTimer = null;
+  let deleteHistoryArmed = false;
+  let deleteHistoryTimer = null;
+  let settingsAudioContext = null;
   let previewDocument = '';
   let previewDevice = 'desktop';
   let activityTimer = null;
@@ -937,7 +1051,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function getUserMemoryContext() {
-    if (!userMemory.length) return '';
+    if (!settings.autoMemory || !userMemory.length) return '';
     const facts = userMemory.map((fact) => `* ${formatMemoryFact(fact)}`).join('\n');
     const header = currentLanguage === 'en'
       ? '[PERSISTENT USER MEMORY — use naturally in any dialog]:'
@@ -1125,6 +1239,12 @@ ${SITE_READER_RULE_EN}`;
         voiceFinalTranscript = joinVoiceTranscript(voiceFinalTranscript, voiceInterimTranscript);
         voiceInterimTranscript = '';
         renderVoiceTranscript();
+      }
+      if (settings.autoSendDictation && hasResult && !isGenerating && refs.messageInput.value.trim()) {
+        voiceShouldListen = false;
+        updateVoiceButton();
+        refs.chatForm.requestSubmit();
+        return;
       }
       if (voiceShouldListen && !isGenerating && hasResult) {
         voiceRestartTimer = setTimeout(() => {
@@ -1458,8 +1578,8 @@ ${SITE_READER_RULE_EN}`;
     const voice = selectSpeechVoice();
     if (voice) utterance.voice = voice;
     utterance.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
-    utterance.pitch = voice ? 1 : 0.88;
-    utterance.rate = 1.02;
+    utterance.pitch = settings.voicePitch;
+    utterance.rate = settings.voiceRate;
     activeSpeechButton = button;
     button.classList.add('speaking');
     button.dataset.icon = 'square';
@@ -1485,6 +1605,409 @@ ${SITE_READER_RULE_EN}`;
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function saveSettings() {
+    writeStorage(STORAGE.settings, settings);
+  }
+
+  function applyThemeSetting() {
+    const theme = settings.theme === 'auto'
+      ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : settings.theme;
+    document.documentElement.dataset.theme = theme;
+    syncThemeColor(theme);
+    try {
+      if (settings.theme === 'auto') localStorage.removeItem(STORAGE.theme);
+      else localStorage.setItem(STORAGE.theme, settings.theme);
+    } catch (error) {}
+    renderThemeControls();
+  }
+
+  function applySettings() {
+    const root = document.documentElement;
+    root.dataset.accent = settings.accentColor;
+    root.dataset.fontsize = settings.fontSize;
+    root.dataset.colwidth = settings.columnWidth;
+    root.dataset.blur = settings.glassBlur;
+    root.dataset.aurora = String(settings.aurora);
+    root.dataset.island = String(settings.liveIsland);
+    root.dataset.compactCode = String(settings.compactCode);
+    root.dataset.showTime = String(settings.showMessageTime);
+    root.dataset.showStats = String(settings.showStatsCounter);
+    root.dataset.followUp = String(settings.followUpChips);
+    applyThemeSetting();
+    if (refs.voiceInputButton) refs.voiceInputButton.hidden = !settings.showVoiceButton;
+    saveSettings();
+  }
+
+  function updateSetting(key, value) {
+    settings[key] = value;
+    if (key === 'autoReadLinks') setSiteReader(Boolean(value));
+    applySettings();
+    renderSettings();
+    if (key === 'showStatsCounter') {
+      messageElementCache = new WeakMap();
+      renderMessages();
+    }
+  }
+
+  function updatePromptCounter() {
+    if (!refs.customPromptCounter || !refs.customPromptInput) return;
+    const length = refs.customPromptInput.value.length;
+    refs.customPromptCounter.textContent = `${length} / 5 000`;
+    refs.customPromptCounter.classList.toggle('warn', length > 4500);
+  }
+
+  function renderSettingsStats() {
+    if (!refs.settingsStats) return;
+    const dialogs = chats.length;
+    const messages = chats.reduce((total, chat) => total + chat.messages.length, 0);
+    const chars = chats.reduce((total, chat) => total + chat.messages.reduce((sum, message) => sum + String(message.content || '').length + String(message.reasoning || '').length, 0), 0);
+    const cards = [
+      [String(dialogs), t('Диалогов')],
+      [String(messages), t('Сообщений')],
+      [chars.toLocaleString(currentLanguage === 'en' ? 'en-US' : 'ru-RU'), t('Символов')],
+      [String(userMemory.length), t('Фактов в памяти')]
+    ];
+    refs.settingsStats.replaceChildren();
+    cards.forEach(([value, label]) => {
+      const card = document.createElement('div');
+      card.className = 'settings-stat-card';
+      const strong = document.createElement('strong');
+      strong.textContent = value;
+      const copy = document.createElement('span');
+      copy.textContent = label;
+      card.append(strong, copy);
+      refs.settingsStats.append(card);
+    });
+  }
+
+  function renderSettings() {
+    document.querySelectorAll('[data-setting-toggle]').forEach((button) => {
+      const on = Boolean(settings[button.dataset.settingToggle]);
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-checked', String(on));
+    });
+    document.querySelectorAll('[data-setting-choice]').forEach((group) => {
+      const key = group.dataset.settingChoice;
+      const current = key === 'language' ? currentLanguage : String(settings[key]);
+      group.querySelectorAll('button[data-value]').forEach((button) => {
+        button.classList.toggle('active', button.dataset.value === current);
+      });
+    });
+    if (refs.customPromptInput && document.activeElement !== refs.customPromptInput) {
+      refs.customPromptInput.value = settings.customPrompt;
+    }
+    updatePromptCounter();
+    renderSettingsStats();
+    if (refs.profileMemoryCount) refs.profileMemoryCount.textContent = String(userMemory.length);
+  }
+
+  function switchSettingsTab(name) {
+    settingsTab = name;
+    document.querySelectorAll('[data-settings-tab]').forEach((button) => {
+      const active = button.dataset.settingsTab === name;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('[data-settings-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.settingsPanel !== name;
+    });
+  }
+
+  function openSettingsCenter(tab = 'ai') {
+    renderSettings();
+    switchSettingsTab(tab);
+    openModal('settings-modal');
+  }
+
+  function toggleProfileMenu(force) {
+    if (!refs.profileQuickMenu || !refs.profileMoreButton) return;
+    const shouldOpen = force === undefined ? refs.profileQuickMenu.hidden : Boolean(force);
+    refs.profileQuickMenu.hidden = !shouldOpen;
+    refs.profileMoreButton.setAttribute('aria-expanded', String(shouldOpen));
+  }
+
+  function playCompletionSound() {
+    if (!settings.completionSound) return;
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      settingsAudioContext = settingsAudioContext || new AudioContextClass();
+      if (settingsAudioContext.state === 'suspended') settingsAudioContext.resume();
+      const oscillator = settingsAudioContext.createOscillator();
+      const gain = settingsAudioContext.createGain();
+      oscillator.connect(gain);
+      gain.connect(settingsAudioContext.destination);
+      oscillator.type = 'sine';
+      oscillator.frequency.value = 660;
+      const now = settingsAudioContext.currentTime;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.08, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+      oscillator.start(now);
+      oscillator.stop(now + 0.36);
+    } catch (error) {}
+  }
+
+  function testSettingsVoice() {
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+      showToast('Озвучивание не поддерживается браузером', 'warning');
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new window.SpeechSynthesisUtterance(
+      currentLanguage === 'en'
+        ? 'This is a test of the Quasar AI male voice.'
+        : 'Это тестовая фраза мужского голоса Quasar AI.'
+    );
+    const voice = selectSpeechVoice();
+    if (voice) utterance.voice = voice;
+    utterance.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
+    utterance.rate = settings.voiceRate;
+    utterance.pitch = settings.voicePitch;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function duplicateChat(chatId) {
+    const source = chats.find((chat) => chat.id === chatId);
+    if (!source) return;
+    const copy = normalizeChats([{
+      ...source,
+      id: createId(),
+      title: `${source.title} (копия)`.slice(0, 80),
+      pinned: false,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      messages: source.messages.map((message) => ({ ...message, id: createId() }))
+    }])[0];
+    if (!copy) return;
+    chats.unshift(copy);
+    saveChats();
+    renderChatList();
+    showToast('Чат продублирован', 'success');
+  }
+
+  function exportAllChatsJson() {
+    const payload = { app: 'Quasar AI', version: 1, exportedAt: new Date().toISOString(), chats };
+    downloadFile(`quasar-backup-${getDayKey()}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+    showToast('Резервная копия .json скачана', 'success');
+  }
+
+  function exportAllChatsTxt() {
+    const lines = [];
+    chats.forEach((chat) => {
+      lines.push(`# ${chat.title}`, '');
+      chat.messages.forEach((message) => {
+        const author = message.role === 'user' ? 'Вы' : APP_NAME;
+        lines.push(`**${author}:** ${message.content || message.reasoning || ''}`, '');
+      });
+      lines.push('---', '');
+    });
+    downloadFile(`quasar-dialogs-${getDayKey()}.txt`, lines.join('\n'), 'text/plain;charset=utf-8');
+    showToast('Текстовый документ .txt скачан', 'success');
+  }
+
+  function importChatsFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const payload = JSON.parse(String(reader.result));
+        const imported = normalizeChats(Array.isArray(payload) ? payload : payload.chats);
+        if (!imported.length) throw new Error('EMPTY_IMPORT');
+        chats = imported;
+        activeChatId = chats[0].id;
+        saveChats();
+        renderAll();
+        showToast(`Импортировано диалогов: ${chats.length}`, 'success');
+      } catch (error) {
+        showToast('Не удалось импортировать файл. Проверьте формат резервной копии .json.', 'error');
+      }
+    };
+    reader.onerror = () => showToast('Не удалось прочитать файл.', 'error');
+    reader.readAsText(file);
+  }
+
+  function disarmFactoryReset() {
+    factoryResetArmed = false;
+    if (factoryResetTimer) {
+      clearTimeout(factoryResetTimer);
+      factoryResetTimer = null;
+    }
+    if (refs.settingsFactoryReset) {
+      refs.settingsFactoryReset.classList.remove('confirm');
+      const label = refs.settingsFactoryReset.querySelector('span');
+      if (label) label.textContent = t('Сбросить всё');
+    }
+  }
+
+  function disarmDeleteHistory() {
+    deleteHistoryArmed = false;
+    if (deleteHistoryTimer) {
+      clearTimeout(deleteHistoryTimer);
+      deleteHistoryTimer = null;
+    }
+    if (refs.settingsDeleteHistory) {
+      refs.settingsDeleteHistory.classList.remove('confirm');
+      const label = refs.settingsDeleteHistory.querySelector('span');
+      if (label) label.textContent = t('Удалить историю');
+    }
+  }
+
+  function bindSettingsEvents() {
+    document.querySelectorAll('[data-setting-toggle]').forEach((button) => {
+      button.addEventListener('click', () => updateSetting(button.dataset.settingToggle, !settings[button.dataset.settingToggle]));
+    });
+    document.querySelectorAll('[data-setting-choice]').forEach((group) => {
+      group.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-value]');
+        if (!button) return;
+        const key = group.dataset.settingChoice;
+        const value = button.dataset.value;
+        if (key === 'language') {
+          setLanguage(value);
+          renderSettings();
+          return;
+        }
+        if (key === 'theme') {
+          settings.theme = value;
+          applySettings();
+          renderSettings();
+          return;
+        }
+        if (key === 'voiceRate' || key === 'voicePitch') updateSetting(key, Number(value));
+        else updateSetting(key, value);
+      });
+    });
+    document.querySelectorAll('[data-settings-tab]').forEach((button) => {
+      button.addEventListener('click', () => switchSettingsTab(button.dataset.settingsTab));
+    });
+    if (refs.customPromptInput) {
+      refs.customPromptInput.addEventListener('input', updatePromptCounter);
+    }
+    if (refs.customPromptSave) refs.customPromptSave.addEventListener('click', () => {
+      settings.customPrompt = refs.customPromptInput.value.slice(0, 5000);
+      saveSettings();
+      showToast('Свой промпт сохранён и будет применён во всех чатах.', 'success');
+    });
+    if (refs.customPromptCopy) refs.customPromptCopy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(refs.customPromptInput.value);
+        showToast('Промпт скопирован в буфер обмена', 'success');
+      } catch (error) {
+        showToast('Не удалось скопировать. Выделите текст вручную.', 'warning');
+      }
+    });
+    if (refs.customPromptClear) refs.customPromptClear.addEventListener('click', () => {
+      refs.customPromptInput.value = '';
+      settings.customPrompt = '';
+      settings.customPromptEnabled = false;
+      applySettings();
+      renderSettings();
+      showToast('Свой промпт очищен', 'info');
+    });
+    if (refs.settingsResetAi) refs.settingsResetAi.addEventListener('click', () => {
+      ['customPrompt', 'customPromptEnabled', 'personaPreset', 'autoMemory', 'followUpChips', 'autoReadLinks', 'autoExpandThinking', 'autoRetry', 'answerLength', 'creativity', 'autoStructure']
+        .forEach((key) => { settings[key] = SETTINGS_DEFAULTS[key]; });
+      setSiteReader(settings.autoReadLinks);
+      applySettings();
+      renderSettings();
+      showToast('Настройки ИИ сброшены к стандартным.', 'success');
+    });
+    if (refs.settingsHotkeysButton) refs.settingsHotkeysButton.addEventListener('click', () => openModal('hotkeys-modal'));
+    if (refs.settingsTestVoice) refs.settingsTestVoice.addEventListener('click', testSettingsVoice);
+    if (refs.settingsMemoryEdit) refs.settingsMemoryEdit.addEventListener('click', () => {
+      renderMemory();
+      openModal('memory-modal');
+    });
+    if (refs.settingsExportJson) refs.settingsExportJson.addEventListener('click', exportAllChatsJson);
+    if (refs.settingsExportTxt) refs.settingsExportTxt.addEventListener('click', exportAllChatsTxt);
+    if (refs.settingsImportButton && refs.settingsImportInput) {
+      refs.settingsImportButton.addEventListener('click', () => refs.settingsImportInput.click());
+      refs.settingsImportInput.addEventListener('change', () => {
+        const file = refs.settingsImportInput.files && refs.settingsImportInput.files[0];
+        refs.settingsImportInput.value = '';
+        importChatsFile(file);
+      });
+    }
+    if (refs.settingsClearCache) refs.settingsClearCache.addEventListener('click', () => {
+      try {
+        Object.keys(localStorage)
+          .filter((key) => key.startsWith('quasar_site') || key.startsWith('quasar_cache') || key.startsWith('quasar_page'))
+          .forEach((key) => localStorage.removeItem(key));
+      } catch (error) {}
+      showToast('Кэш прочитанных веб-страниц очищен.', 'success');
+    });
+    if (refs.settingsFactoryReset) refs.settingsFactoryReset.addEventListener('click', () => {
+      if (!factoryResetArmed) {
+        factoryResetArmed = true;
+        refs.settingsFactoryReset.classList.add('confirm');
+        const label = refs.settingsFactoryReset.querySelector('span');
+        if (label) label.textContent = t('Нажмите ещё раз для полного сброса');
+        factoryResetTimer = setTimeout(disarmFactoryReset, 3000);
+        return;
+      }
+      disarmFactoryReset();
+      try {
+        Object.keys(localStorage)
+          .filter((key) => key.startsWith('quasar_'))
+          .forEach((key) => localStorage.removeItem(key));
+      } catch (error) {}
+      location.reload();
+    });
+    if (refs.settingsDeleteHistory) refs.settingsDeleteHistory.addEventListener('click', () => {
+      if (!deleteHistoryArmed) {
+        deleteHistoryArmed = true;
+        refs.settingsDeleteHistory.classList.add('confirm');
+        const label = refs.settingsDeleteHistory.querySelector('span');
+        if (label) label.textContent = t('Точно удалить всю историю?');
+        deleteHistoryTimer = setTimeout(disarmDeleteHistory, 3000);
+        return;
+      }
+      disarmDeleteHistory();
+      chats = [];
+      activeChatId = null;
+      saveChats();
+      renderAll();
+      showToast('Вся история диалогов удалена.', 'success');
+    });
+    if (refs.profileMoreButton) refs.profileMoreButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggleProfileMenu();
+    });
+    if (refs.profileCard) refs.profileCard.addEventListener('click', (event) => {
+      if (event.target.closest('button, a, input, [data-close-modal]')) return;
+      toggleProfileMenu(true);
+    });
+    if (refs.profileQuickMenu) refs.profileQuickMenu.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-profile-action]');
+      if (!button) return;
+      toggleProfileMenu(false);
+      const action = button.dataset.profileAction;
+      if (action === 'new-chat') newChat();
+      if (action === 'limits') openFreeLimits();
+      if (action === 'memory') {
+        renderMemory();
+        openModal('memory-modal');
+      }
+      if (action === 'custom-prompt') openSettingsCenter('ai');
+      if (action === 'appearance') openSettingsCenter('appearance');
+      if (action === 'voice') openSettingsCenter('voice');
+      if (action === 'stats') openSettingsCenter('data');
+      if (action === 'all-settings') openSettingsCenter('ai');
+    });
+    document.addEventListener('click', (event) => {
+      if (refs.profileQuickMenu && !refs.profileQuickMenu.hidden && !event.target.closest('#profile-card')) {
+        toggleProfileMenu(false);
+      }
+      if (settings.haptics && event.target.closest('button') && navigator.vibrate) {
+        try {
+          navigator.vibrate(8);
+        } catch (error) {}
+      }
+    });
   }
 
   function buildQuasarPreviewDocument(messageId) {
@@ -1673,16 +2196,17 @@ ${SITE_READER_RULE_EN}`;
         makeMenuAction('cancel-delete', 'x', 'Отмена')
       );
     } else {
-      const menuActions = [
-        makeMenuAction(chat.pinned ? 'unpin' : 'pin', chat.pinned ? 'pin-off' : 'pin', chat.pinned ? 'Открепить чат' : 'Закрепить чат'),
-        makeMenuAction('rename', 'pencil', 'Переименовать чат'),
-        makeMenuAction('export', 'download', 'Экспортировать чат')
-      ];
-      if (chat.id === activeChatId) menuActions.push(makeMenuAction('clear-chat', 'eraser', 'Очистить текущий чат'));
-      menuActions.push(makeMenuAction('delete', 'trash-2', 'Удалить чат', 'danger'));
-      menu.append(...menuActions);
+      menu.append(
+        makeMenuAction('rename', 'pencil', '✏️ Переименовать'),
+        makeMenuAction(chat.pinned ? 'unpin' : 'pin', chat.pinned ? 'pin-off' : 'pin', chat.pinned ? '📌 Открепить' : '📌 Закрепить'),
+        makeMenuAction('duplicate', 'copy', '📋 Дублировать чат'),
+        makeMenuAction('export-md', 'download', '📥 Скачать чат (.md)'),
+        makeMenuAction('delete', 'trash-2', '🗑️ Удалить чат', 'danger')
+      );
     }
-    actions.append(makeAction('toggle-chat-menu', 'more-horizontal', 'Действия с чатом'), menu);
+    const menuButton = makeAction('toggle-chat-menu', 'more-horizontal', 'Действия с чатом', 'chat-menu-button');
+    menuButton.textContent = '•••';
+    actions.append(menuButton, menu);
     item.append(open, actions);
     return item;
   }
@@ -1749,6 +2273,7 @@ ${SITE_READER_RULE_EN}`;
     const messagesCount = chats.reduce((total, chat) => total + chat.messages.filter((message) => message.role === 'user').length, 0);
     if (refs.activityChats) refs.activityChats.textContent = String(chats.length);
     if (refs.activityMessages) refs.activityMessages.textContent = String(messagesCount);
+    if (refs.profileMemoryCount) refs.profileMemoryCount.textContent = String(userMemory.length);
     refs.profileCard.classList.remove('pro');
     const renderUsage = (key, labelElement, valueElement, barElement, label, limit) => {
       const used = Number(usage[key]) || 0;
@@ -1874,7 +2399,8 @@ ${SITE_READER_RULE_EN}`;
     updateScrollControls();
   }
 
-  function scrollToBottom() {
+  function scrollToBottom(force = false) {
+    if (!force && !settings.smartAutoscroll) return;
     beginProgrammaticScroll();
     refs.conversation.scrollTo({ top: refs.conversation.scrollHeight, behavior: 'smooth' });
   }
@@ -2272,6 +2798,12 @@ ${SITE_READER_RULE_EN}`;
     });
   }
 
+  function isThinkingOpen(message) {
+    if (message.thinkingOpen === true) return true;
+    if (message.thinkingOpen === false) return false;
+    return settings.autoExpandThinking === true;
+  }
+
   function createThinkingBlock(message) {
     const block = document.createElement('div');
     const active = isGenerating && activeGeneration && activeGeneration.messageId === message.id ? activeGeneration.state : null;
@@ -2283,7 +2815,7 @@ ${SITE_READER_RULE_EN}`;
     toggle.className = 'thinking-toggle';
     toggle.type = 'button';
     toggle.dataset.thinkingToggle = message.id;
-    toggle.setAttribute('aria-expanded', String(message.thinkingOpen === true));
+    toggle.setAttribute('aria-expanded', String(isThinkingOpen(message)));
     toggle.innerHTML = `
       <i data-lucide="brain"></i>
       <span class="thinking-title"></span>
@@ -2299,7 +2831,7 @@ ${SITE_READER_RULE_EN}`;
     toggle.querySelector('.thinking-title').textContent = title;
     const content = document.createElement('div');
     content.className = 'thinking-content';
-    content.hidden = message.thinkingOpen !== true;
+    content.hidden = !isThinkingOpen(message);
     content.textContent = message.reasoning || t('Анализирую контекст и формирую ответ…');
     block.append(toggle, content);
     updateThinkingTimers();
@@ -2574,6 +3106,14 @@ ${SITE_READER_RULE_EN}`;
       if (!streaming && displayContent.trim()) {
         content.append(createFollowUpChips(message));
       }
+      if (String(message.content || '').length > 500) {
+        const statsLine = document.createElement('div');
+        statsLine.className = 'message-stats-line';
+        const plain = String(message.content || '').trim();
+        const words = plain ? plain.split(/\s+/).length : 0;
+        statsLine.textContent = `${words} ${t('слов')} · ${String(message.content || '').length} ${t('символов')}`;
+        content.append(statsLine);
+      }
       body.append(content);
     }
     article.append(avatar, body);
@@ -2584,7 +3124,7 @@ ${SITE_READER_RULE_EN}`;
     const streaming = isGenerating && activeGeneration && activeGeneration.messageId === message.id;
     if (streaming) return createMessageElement(message, isLast);
     const cached = messageElementCache.get(message);
-    const thinkingOpen = message.thinkingOpen === true;
+    const thinkingOpen = isThinkingOpen(message);
     const generating = isGenerating;
     const compressed = message.compressed === true;
     const compressedContent = message.compressedContent || '';
@@ -2648,9 +3188,9 @@ ${SITE_READER_RULE_EN}`;
         const toggle = block.querySelector('[data-thinking-toggle]');
         if (content) {
           content.textContent = message.reasoning;
-          content.hidden = message.thinkingOpen !== true;
+          content.hidden = !isThinkingOpen(message);
         }
-        if (toggle) toggle.setAttribute('aria-expanded', String(message.thinkingOpen === true));
+        if (toggle) toggle.setAttribute('aria-expanded', String(isThinkingOpen(message)));
         const active = isGenerating && activeGeneration && activeGeneration.messageId === message.id
           && activeGeneration.state.reasoningStartedAt && !activeGeneration.state.reasoningFinishedAt;
         block.classList.toggle('active', Boolean(active));
@@ -2789,7 +3329,9 @@ ${SITE_READER_RULE_EN}`;
     const width = image.naturalWidth || image.width;
     const height = image.naturalHeight || image.height;
     if (!width || !height) throw new Error('Изображение имеет нулевой размер.');
-    const scale = Math.min(1, 1280 / Math.max(width, height));
+    const dataSaver = settings.imageQuality === 'dataSaver';
+    const maxSide = dataSaver ? 800 : 1280;
+    const scale = Math.min(1, maxSide / Math.max(width, height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
@@ -2798,7 +3340,7 @@ ${SITE_READER_RULE_EN}`;
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.85);
+    return canvas.toDataURL('image/jpeg', dataSaver ? 0.6 : 0.85);
   }
 
   function showUploadLimitExceeded() {
@@ -2998,16 +3540,17 @@ ${SITE_READER_RULE_EN}`;
 
   function toApiMessage(message, includeSiteContext = false) {
     const siteContext = includeSiteContext ? getSiteContextText(message) : '';
+    const slashNote = message.slashInstruction ? `\n\n${message.slashInstruction}` : '';
     if (message.role === 'user' && message.attachment && message.attachment.type === 'image') {
       return {
         role: 'user',
         content: [
-          { type: 'text', text: `${getMessageText(message) || ''}${siteContext}` },
+          { type: 'text', text: `${getMessageText(message) || ''}${slashNote}${siteContext}` },
           { type: 'image_url', image_url: { url: message.attachment.dataUrl } }
         ]
       };
     }
-    return { role: message.role, content: `${getMessageText(message) || ''}${siteContext}` };
+    return { role: message.role, content: `${getMessageText(message) || ''}${slashNote}${siteContext}` };
   }
 
   function autoResizeInput() {
@@ -3030,8 +3573,11 @@ ${SITE_READER_RULE_EN}`;
     if (isGenerating) return;
     siteReaderEnabled = Boolean(enabled);
     writeStorage(STORAGE.siteReader, siteReaderEnabled);
+    settings.autoReadLinks = siteReaderEnabled;
+    saveSettings();
     renderMode();
     renderComposerState();
+    renderSettings();
   }
 
   function closeAttachmentMenu() {
@@ -3551,7 +4097,15 @@ ${SITE_READER_RULE_EN}`;
     const role = activePromptRole && PROMPT_ROLES[activePromptRole];
     const roleInstruction = role ? `\n\n${language === 'en' ? role.instruction.en : role.instruction.ru}` : '';
     const thinkInstruction = mode === 'think' ? `\n\n${language === 'en' ? DEEPTHINK_TOKEN_RULE_EN : DEEPTHINK_TOKEN_RULE}` : '';
-    return `${basePrompt}\n${LANGUAGE_RULES[language]}${roleInstruction}${thinkInstruction}`;
+    const isRu = language !== 'en';
+    const presetInstruction = isRu ? PERSONA_PRESET_INSTRUCTIONS[settings.personaPreset] || '' : '';
+    const lengthInstruction = isRu ? ANSWER_LENGTH_INSTRUCTIONS[settings.answerLength] || '' : '';
+    const creativityInstruction = isRu ? CREATIVITY_INSTRUCTIONS[settings.creativity] || '' : '';
+    const structureInstruction = isRu && settings.autoStructure ? '\n\nСтруктурируй длинные ответы: используй заголовки и маркированные списки.' : '';
+    const customInstruction = settings.customPromptEnabled && settings.customPrompt.trim()
+      ? `\n\nПользовательский системный промпт (обязателен к учёту в этом и всех последующих диалогах):\n${settings.customPrompt.trim()}`
+      : '';
+    return `${basePrompt}\n${LANGUAGE_RULES[language]}${roleInstruction}${thinkInstruction}${presetInstruction}${lengthInstruction}${creativityInstruction}${structureInstruction}${customInstruction}`;
   }
 
   function buildRequestMessages(chat, assistantId, systemPrompt) {
@@ -3598,7 +4152,7 @@ ${SITE_READER_RULE_EN}`;
     return mode === 'think' ? 0.55 : 0.65;
   }
 
-  async function requestAssistant(chat, { consumeLimits = true, siteContext = null, continuationMessage = null } = {}) {
+  async function requestAssistant(chat, { consumeLimits = true, siteContext = null, continuationMessage = null, retryCount = 0 } = {}) {
     const isContinuation = Boolean(continuationMessage);
     const requestMode = isContinuation
       ? continuationMessage.mode || (continuationMessage.finishReason === 'length' ? 'think' : 'quick')
@@ -3721,6 +4275,7 @@ ${SITE_READER_RULE_EN}`;
       chat.feedbackSignal = null;
       chat.updatedAt = Date.now();
       saveChats();
+      playCompletionSound();
     } catch (error) {
       finalizeStream(state);
       const hasNewResponse = state.content !== initialContent || state.reasoning !== initialReasoning;
@@ -3729,7 +4284,15 @@ ${SITE_READER_RULE_EN}`;
         else chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
         if (consumeLimits) refundDailyLimits(requiredLimits);
       }
-      if (error.code === 'MESSAGE_TOO_LARGE') {
+      if (!isContinuation && settings.autoRetry && retryCount === 0 && !controller.signal.aborted
+        && (error.code === 'FIRST_BYTE_TIMEOUT' || error.code === 'STREAM_TIMEOUT' || error.name === 'TypeError')) {
+        showToast('Соединение прервано. Автоматически повторяем запрос…', 'info');
+        setTimeout(() => {
+          if (!isGenerating && chats.some((item) => item.id === chat.id)) {
+            requestAssistant(chat, { consumeLimits, siteContext, retryCount: retryCount + 1 });
+          }
+        }, 1500);
+      } else if (error.code === 'MESSAGE_TOO_LARGE') {
         showToast('Сообщение и системный промпт превышают 32 000 токенов. Сократите текст сообщения.', 'error');
       } else if (!isContinuation && (error.code === 'SITE_READ_FAILED' || error.code === 'SITE_FETCH_TIMEOUT')) {
         const message = error.code === 'SITE_FETCH_TIMEOUT'
@@ -3820,6 +4383,12 @@ ${SITE_READER_RULE_EN}`;
       if (!hasOverride) showToast('Введите сообщение или прикрепите фото.', 'warning');
       return;
     }
+    if (settings.autoStopSpeech && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    let slashInstruction = '';
+    if (settings.slashCommands && text.startsWith('/')) {
+      const command = text.split(/\s+/, 1)[0].toLocaleLowerCase('ru');
+      slashInstruction = SLASH_COMMAND_INSTRUCTIONS[command] || '';
+    }
     resetUsageIfNeeded();
     if (!checkDailyLimits() || !checkRequestRateLimits()) return;
     const plan = getPlan();
@@ -3848,7 +4417,8 @@ ${SITE_READER_RULE_EN}`;
       role: 'user',
       content: text,
       createdAt: Date.now(),
-      attachment
+      attachment,
+      slashInstruction: slashInstruction || null
     };
     if (options.siteContext) setSiteContext(userMessage, options.siteContext);
     chat.messages.push(userMessage);
@@ -4021,7 +4591,9 @@ ${SITE_READER_RULE_EN}`;
     autoResizeInput();
     renderAll();
     closeMobileSidebar();
-    refs.messageInput.focus();
+    if (settings.autofocusNewChat && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) {
+      refs.messageInput.focus();
+    }
   }
 
   function clearCurrentChat(chatId) {
@@ -4120,10 +4692,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function getPreferredTheme() {
-    try {
-      const storedTheme = localStorage.getItem(STORAGE.theme);
-      if (storedTheme === 'light' || storedTheme === 'dark') return storedTheme;
-    } catch (error) {}
+    if (settings.theme === 'light' || settings.theme === 'dark') return settings.theme;
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
 
@@ -4144,13 +4713,8 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function toggleTheme() {
-    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-    document.documentElement.dataset.theme = next;
-    try {
-      localStorage.setItem(STORAGE.theme, next);
-    } catch (error) {}
-    syncThemeColor(next);
-    renderThemeControls();
+    settings.theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    applySettings();
   }
 
   function syncViewportHeight() {
@@ -4333,6 +4897,11 @@ ${SITE_READER_RULE_EN}`;
       }
       if (action === 'rename') openRename(chatId);
       if (action === 'export') openExport(chatId);
+      if (action === 'export-md') {
+        exportChatId = chatId;
+        exportChat('md');
+      }
+      if (action === 'duplicate') duplicateChat(chatId);
       if (action === 'clear-chat') clearCurrentChat(chatId);
       if (action === 'delete') requestDeleteChat(chatId);
       if (action === 'delete-confirm') deleteChat(chatId);
@@ -4361,7 +4930,7 @@ ${SITE_READER_RULE_EN}`;
     });
     refs.messageInput.addEventListener('keydown', (event) => {
       const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !coarsePointer) {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !coarsePointer && settings.enterSends) {
         event.preventDefault();
         refs.chatForm.requestSubmit();
       }
@@ -4518,6 +5087,7 @@ ${SITE_READER_RULE_EN}`;
         closeMobileSidebar();
         closeModelDropdown();
         closeAttachmentMenu();
+        toggleProfileMenu(false);
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === 'k') {
         event.preventDefault();
@@ -4525,7 +5095,7 @@ ${SITE_READER_RULE_EN}`;
       }
     });
     refs.conversation.addEventListener('scroll', handleConversationScroll, { passive: true });
-    refs.scrollDownButton.addEventListener('click', scrollToBottom);
+    refs.scrollDownButton.addEventListener('click', () => scrollToBottom(true));
     window.addEventListener('online', () => {
       updateConnectionStatus();
       showToast('Интернет-соединение восстановлено.', 'success');
@@ -4536,6 +5106,7 @@ ${SITE_READER_RULE_EN}`;
     });
     window.addEventListener('beforeunload', saveChats);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewportHeight);
+    bindSettingsEvents();
   }
 
   function init() {
@@ -4545,6 +5116,7 @@ ${SITE_READER_RULE_EN}`;
     const savedTheme = getPreferredTheme();
     document.documentElement.dataset.theme = savedTheme;
     syncThemeColor(savedTheme);
+    applySettings();
     applyLanguage();
     initVoiceInput();
     resetUsageIfNeeded();

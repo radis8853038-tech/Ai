@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=27">
+  <link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
@@ -130,6 +130,17 @@
                 </div>
                 <small id="plan-expiry" data-i18n="Тариф: Free (Бесплатный доступ)">Тариф: Free (Бесплатный доступ)</small>
               </div>
+              <button class="profile-more-button" id="profile-more-button" type="button" aria-label="Меню профиля" data-i18n-aria-label="Меню профиля" aria-haspopup="menu" aria-expanded="false" aria-controls="profile-quick-menu">•••</button>
+            </div>
+            <div class="profile-quick-menu" id="profile-quick-menu" role="menu" aria-label="Быстрые действия" data-i18n-aria-label="Быстрые действия" hidden>
+              <button type="button" role="menuitem" data-profile-action="new-chat"><span>➕</span><span data-i18n="Новый чат">Новый чат</span></button>
+              <button type="button" role="menuitem" data-profile-action="limits"><span>📊</span><span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span></button>
+              <button type="button" role="menuitem" data-profile-action="memory"><span>🧠</span><span data-i18n="Память о пользователе">Память о пользователе</span>&nbsp;(<span id="profile-memory-count">0</span>)</button>
+              <button type="button" role="menuitem" data-profile-action="custom-prompt"><span>📝</span><span data-i18n="Свой промпт для ИИ (до 5 000 симв.)">Свой промпт для ИИ (до 5 000 симв.)</span></button>
+              <button type="button" role="menuitem" data-profile-action="appearance"><span>🎨</span><span data-i18n="Внешний вид">Внешний вид</span></button>
+              <button type="button" role="menuitem" data-profile-action="voice"><span>🔊</span><span data-i18n="Голос и звук">Голос и звук</span></button>
+              <button type="button" role="menuitem" data-profile-action="stats"><span>📊</span><span data-i18n="Статистика">Статистика</span></button>
+              <button type="button" role="menuitem" data-profile-action="all-settings"><span>⚙️</span><span data-i18n="Все настройки (45 функций)">Все настройки (45 функций)</span></button>
             </div>
             <div class="activity-stats">
               <div><strong id="activity-chats">0</strong><span data-i18n="Диалоги">Диалоги</span></div>
@@ -494,11 +505,310 @@
     </section>
   </div>
 
+  <div class="modal settings-modal" id="settings-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="settings-modal"></div>
+    <section class="settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-head settings-head">
+        <div><span class="modal-eyebrow">Quasar AI</span><h2 id="settings-title" data-i18n="Центр настроек">Центр настроек</h2></div>
+        <button class="icon-button" type="button" data-close-modal="settings-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div class="settings-tabs" role="tablist" aria-label="Разделы настроек">
+        <button type="button" role="tab" data-settings-tab="ai" class="active" aria-selected="true">🧠 ИИ и свой промпт</button>
+        <button type="button" role="tab" data-settings-tab="appearance" aria-selected="false">🎨 Внешний вид</button>
+        <button type="button" role="tab" data-settings-tab="input" aria-selected="false">⌨️ Ввод и управление</button>
+        <button type="button" role="tab" data-settings-tab="voice" aria-selected="false">🔊 Голос и звуки</button>
+        <button type="button" role="tab" data-settings-tab="data" aria-selected="false">📦 Данные и память</button>
+      </div>
+      <div class="settings-body">
+
+        <div class="settings-panel" data-settings-panel="ai">
+          <div class="settings-prompt-area">
+            <div class="setting-info"><strong>📝 Свой системный промпт (до 5 000 символов)</strong><small data-i18n="Текст автоматически добавляется в системный промпт во всех чатах">Текст автоматически добавляется в системный промпт во всех чатах</small></div>
+            <textarea id="custom-prompt-input" maxlength="5000" placeholder="Например: Отвечай на русском, используй простые примеры из жизни…" data-i18n-placeholder="Например: Отвечай на русском, используй простые примеры из жизни…"></textarea>
+            <div class="settings-prompt-toolbar">
+              <span class="prompt-counter" id="custom-prompt-counter">0 / 5 000</span>
+              <span class="setting-inline-toggle"><span data-i18n="Включить свой промпт">Включить свой промпт</span><button class="settings-switch" type="button" role="switch" data-setting-toggle="customPromptEnabled" aria-checked="false" aria-label="Включить свой промпт" data-i18n-aria-label="Включить свой промпт"><span class="switch-knob"></span></button></span>
+            </div>
+            <div class="settings-prompt-buttons">
+              <button class="primary-button" type="button" id="custom-prompt-save" data-i18n="Сохранить">Сохранить</button>
+              <button class="secondary-button" type="button" id="custom-prompt-copy" data-i18n="Скопировать">Скопировать</button>
+              <button class="secondary-button" type="button" id="custom-prompt-clear" data-i18n="Очистить">Очистить</button>
+            </div>
+          </div>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>🎭 Пресеты характера ИИ (в 1 клик)</strong></div>
+            <div class="settings-chips" data-setting-choice="personaPreset">
+              <button type="button" data-value="standard">Стандартный</button>
+              <button type="button" data-value="strict">Строгий эксперт</button>
+              <button type="button" data-value="friendly">Дружелюбный наставник</button>
+              <button type="button" data-value="brief">Кратко без воды</button>
+              <button type="button" data-value="humor">С юмором</button>
+              <button type="button" data-value="teacher">Учитель для учёбы</button>
+              <button type="button" data-value="business">Бизнес-стратег</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🧠 Авто-память между диалогами</strong><small data-i18n="Автоматически запоминать имя, город, возраст и факты о пользователе">Автоматически запоминать имя, город, возраст и факты о пользователе</small></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="autoMemory" aria-checked="true" aria-label="Авто-память"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>💡 Умные кнопки-продолжения после ответа</strong><small data-i18n="2–3 чипа продолжения под ответами">2–3 чипа продолжения под ответами</small></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="followUpChips" aria-checked="true" aria-label="Умные кнопки-продолжения"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🌐 Авто-чтение ссылок при вставке URL</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="autoReadLinks" aria-checked="false" aria-label="Авто-чтение ссылок"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🧩 Авто-раскрытие блока мыслей (DeepThink)</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="autoExpandThinking" aria-checked="false" aria-label="Авто-раскрытие DeepThink"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🔄 Авто-повтор при сбое сети</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="autoRetry" aria-checked="true" aria-label="Авто-повтор при сбое сети"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>📏 Формат длины ответов</strong></div>
+            <div class="settings-chips" data-setting-choice="answerLength">
+              <button type="button" data-value="compact">Компактно</button>
+              <button type="button" data-value="balanced">Сбалансированно</button>
+              <button type="button" data-value="detailed">Максимально подробно</button>
+            </div>
+          </div>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>🎯 Уровень креативности ответов</strong></div>
+            <div class="settings-chips" data-setting-choice="creativity">
+              <button type="button" data-value="precise">Точный (строгие факты)</button>
+              <button type="button" data-value="balanced">Сбалансированный</button>
+              <button type="button" data-value="creative">Творческий</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>📚 Авто-структурирование длинных ответов</strong><small data-i18n="Заголовки и списки">Заголовки и списки</small></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="autoStructure" aria-checked="true" aria-label="Авто-структурирование ответов"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🔁 Сбросить настройки ИИ к стандартным</strong></div>
+            <div class="setting-control"><button class="secondary-button" type="button" id="settings-reset-ai" data-i18n="Сбросить настройки ИИ">Сбросить настройки ИИ</button></div>
+          </div>
+        </div>
+
+        <div class="settings-panel" data-settings-panel="appearance" hidden>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>🌓 Тема оформления</strong></div>
+            <div class="settings-chips" data-setting-choice="theme">
+              <button type="button" data-value="dark">Тёмная (Обсидиан)</button>
+              <button type="button" data-value="light">Светлая (Apple Frost)</button>
+              <button type="button" data-value="auto">Авто (системная)</button>
+            </div>
+          </div>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>🎨 Акцентный цвет подсветки</strong></div>
+            <div class="settings-chips" data-setting-choice="accentColor">
+              <button type="button" data-value="ice">Ледяной голубой</button>
+              <button type="button" data-value="indigo">Сапфировый индиго</button>
+              <button type="button" data-value="emerald">Изумрудный</button>
+              <button type="button" data-value="amber">Золотой янтарь</button>
+              <button type="button" data-value="coral">Коралловый</button>
+              <button type="button" data-value="silver">Серебристо-белый</button>
+            </div>
+          </div>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>🔤 Размер шрифта в чате</strong></div>
+            <div class="settings-chips" data-setting-choice="fontSize">
+              <button type="button" data-value="small">Мелкий (14px)</button>
+              <button type="button" data-value="normal">Обычный (15.5px)</button>
+              <button type="button" data-value="large">Крупный (17.5px)</button>
+              <button type="button" data-value="xlarge">Очень крупный (19px)</button>
+            </div>
+          </div>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>📐 Ширина колонки сообщений на ПК</strong></div>
+            <div class="settings-chips" data-setting-choice="columnWidth">
+              <button type="button" data-value="narrow">Узкая (740px)</button>
+              <button type="button" data-value="standard">Стандартная (840px)</button>
+              <button type="button" data-value="wide">Широкая (1040px)</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>✨ Живое свечение фона (Aurora) и анимации</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="aurora" aria-checked="true" aria-label="Aurora и анимации"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🏝️ Плавающий «Живой остров» статуса вверху экрана</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="liveIsland" aria-checked="true" aria-label="Живой остров"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>💻 Компактные окна кода с внутренней прокруткой (300px)</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="compactCode" aria-checked="true" aria-label="Компактные окна кода"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🕒 Показывать время отправки под сообщениями</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="showMessageTime" aria-checked="true" aria-label="Показывать время сообщений"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>📊 Показывать счётчик слов/символов под длинными ответами</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="showStatsCounter" aria-checked="false" aria-label="Счётчик слов и символов"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>🪞 Интенсивность размытия стекла (Glass Blur)</strong></div>
+            <div class="settings-chips" data-setting-choice="glassBlur">
+              <button type="button" data-value="standard">Стандартная</button>
+              <button type="button" data-value="max">Максимальная</button>
+              <button type="button" data-value="eco">Экономная</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-panel" data-settings-panel="input" hidden>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>🌐 Язык интерфейса и ответов</strong></div>
+            <div class="settings-chips" data-setting-choice="language">
+              <button type="button" data-value="ru">Русский (RU)</button>
+              <button type="button" data-value="en">English (EN)</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>⏎ Поведение клавиши Enter</strong><small data-i18n="Вкл: Enter отправляет, Shift+Enter — перенос. Выкл: Enter переносит строку.">Вкл: Enter отправляет, Shift+Enter — перенос. Выкл: Enter переносит строку.</small></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="enterSends" aria-checked="true" aria-label="Enter отправляет сообщение"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🎤 Кнопка голосового ввода (микрофон) в капсуле ввода</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="showVoiceButton" aria-checked="true" aria-label="Кнопка голосового ввода"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>📜 Умный автоскролл к началу ответа</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="smartAutoscroll" aria-checked="true" aria-label="Умный автоскролл"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>⚡ Быстрые слэш-команды (/) в поле ввода</strong><small>/кратко · /объясни · /код · /план · /перевод · /идеи</small></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="slashCommands" aria-checked="true" aria-label="Слэш-команды"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🎯 Автофокус на поле ввода при создании нового чата</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="autofocusNewChat" aria-checked="true" aria-label="Автофокус на поле ввода"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>📳 Тактильный виброотклик при нажатии кнопок на телефоне</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="haptics" aria-checked="false" aria-label="Виброотклик"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>🖼️ Авто-сжатие загружаемых фото перед отправкой</strong></div>
+            <div class="settings-chips" data-setting-choice="imageQuality">
+              <button type="button" data-value="high">Высокое качество</button>
+              <button type="button" data-value="dataSaver">Экономия трафика</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>⌨️ Шпаргалка горячих клавиш (Ctrl+K, Esc, Shift+Enter)</strong></div>
+            <div class="setting-control"><button class="secondary-button" type="button" id="settings-hotkeys-button" data-i18n="Показать горячие клавиши">Показать горячие клавиши</button></div>
+          </div>
+        </div>
+
+        <div class="settings-panel" data-settings-panel="voice" hidden>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>🗣️ Скорость мужского голоса озвучки</strong></div>
+            <div class="settings-chips" data-setting-choice="voiceRate">
+              <button type="button" data-value="0.85">0.85x</button>
+              <button type="button" data-value="1">1.0x</button>
+              <button type="button" data-value="1.15">1.15x</button>
+              <button type="button" data-value="1.3">1.3x</button>
+            </div>
+          </div>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>🎚️ Тембр голоса (pitch)</strong></div>
+            <div class="settings-chips" data-setting-choice="voicePitch">
+              <button type="button" data-value="0.82">Глубокий баритон (0.82)</button>
+              <button type="button" data-value="0.9">Естественный мужской (0.90)</button>
+              <button type="button" data-value="1">Стандартный (1.0)</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>▶️ Проверить мужской голос сейчас</strong><small data-i18n="Тестовая фраза озвучивается локально браузером">Тестовая фраза озвучивается локально браузером</small></div>
+            <div class="setting-control"><button class="secondary-button" type="button" id="settings-test-voice" data-i18n="Проверить голос">Проверить голос</button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🔔 Звуковой сигнал завершения ответа</strong><small data-i18n="Мягкий звук через Web Audio API">Мягкий звук через Web Audio API</small></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="completionSound" aria-checked="false" aria-label="Звук завершения ответа"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🔇 Авто-остановка озвучки при отправке нового вопроса</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="autoStopSpeech" aria-checked="true" aria-label="Авто-остановка озвучки"><span class="switch-knob"></span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🎙️ Авто-отправка после завершения голосовой диктовки</strong></div>
+            <div class="setting-control"><button class="settings-switch" type="button" role="switch" data-setting-toggle="autoSendDictation" aria-checked="false" aria-label="Авто-отправка после диктовки"><span class="switch-knob"></span></button></div>
+          </div>
+        </div>
+
+        <div class="settings-panel" data-settings-panel="data" hidden>
+          <div class="setting-row column">
+            <div class="setting-info"><strong>📊 Детальная статистика</strong></div>
+            <div class="settings-stats" id="settings-stats"></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🧠 Редактор постоянной памяти пользователя</strong><small data-i18n="Список фактов с возможностью добавить или удалить запись">Список фактов с возможностью добавить или удалить запись</small></div>
+            <div class="setting-control"><button class="secondary-button" type="button" id="settings-memory-edit" data-i18n="Открыть редактор памяти">Открыть редактор памяти</button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>📦 Экспорт всех диалогов (резервная копия .json)</strong></div>
+            <div class="setting-control"><button class="secondary-button" type="button" id="settings-export-json" data-i18n="Скачать .json">Скачать .json</button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>📄 Экспорт всех диалогов в текстовый документ (.txt)</strong></div>
+            <div class="setting-control"><button class="secondary-button" type="button" id="settings-export-txt" data-i18n="Скачать .txt">Скачать .txt</button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>📥 Импорт резервной копии (.json)</strong></div>
+            <div class="setting-control">
+              <button class="secondary-button" type="button" id="settings-import-button" data-i18n="Выбрать файл .json">Выбрать файл .json</button>
+              <input type="file" id="settings-import-input" accept=".json,application/json" hidden>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🧹 Очистить кэш прочитанных веб-страниц</strong></div>
+            <div class="setting-control"><button class="secondary-button" type="button" id="settings-clear-cache" data-i18n="Очистить кэш">Очистить кэш</button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🔄 Сбросить все настройки к заводским</strong><small data-i18n="Требуется подтверждение в 2 клика">Требуется подтверждение в 2 клика</small></div>
+            <div class="setting-control"><button class="secondary-button settings-danger-button" type="button" id="settings-factory-reset"><span data-i18n="Сбросить всё">Сбросить всё</span></button></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-info"><strong>🗑️ Удалить всю историю диалогов</strong><small data-i18n="Требуется подтверждение в 2 клика">Требуется подтверждение в 2 клика</small></div>
+            <div class="setting-control"><button class="secondary-button settings-danger-button" type="button" id="settings-delete-history"><span data-i18n="Удалить историю">Удалить историю</span></button></div>
+          </div>
+        </div>
+
+      </div>
+      <div class="settings-footer">ℹ️ Quasar AI · Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на выделенных серверах в России · Работает без VPN</div>
+    </section>
+  </div>
+
+  <div class="modal" id="hotkeys-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="hotkeys-modal"></div>
+    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="hotkeys-title">
+      <div class="modal-head">
+        <div><span class="modal-eyebrow">Quasar AI</span><h2 id="hotkeys-title" data-i18n="Горячие клавиши">Горячие клавиши</h2></div>
+        <button class="icon-button" type="button" data-close-modal="hotkeys-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div class="hotkeys-list">
+        <div><span data-i18n="Новый чат">Новый чат</span><span><kbd>Ctrl</kbd> + <kbd>K</kbd></span></div>
+        <div><span data-i18n="Отправить сообщение">Отправить сообщение</span><span><kbd>Enter</kbd></span></div>
+        <div><span data-i18n="Перенос строки">Перенос строки</span><span><kbd>Shift</kbd> + <kbd>Enter</kbd></span></div>
+        <div><span data-i18n="Закрыть окно или меню">Закрыть окно или меню</span><span><kbd>Esc</kbd></span></div>
+        <div><span data-i18n="Быстрые слэш-команды">Быстрые слэш-команды</span><span><kbd>/</kbd> кратко · объясни · код · план · перевод · идеи</span></div>
+      </div>
+      <div class="modal-actions">
+        <button class="primary-button" type="button" data-close-modal="hotkeys-modal" data-i18n="Понятно">Понятно</button>
+      </div>
+    </section>
+  </div>
+
   <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/common.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=29"></script>
+  <script defer src="app.js?v=30"></script>
 </body>
 </html>
