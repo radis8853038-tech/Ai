@@ -5001,3 +5001,44 @@ html[data-theme="light"] .markdown-body strong {
     max-width: 145px;
   }
 }
+
+.code-block pre,
+.code-block.code-collapsed pre {
+  max-height: 300px;
+  overflow-x: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.code-block.code-expanded pre {
+  max-height: none;
+}
+
+.code-head {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  flex: 0 0 auto;
+}
+
+.code-toggle {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
+.code-toggle span {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .code-block pre,
+  .code-block.code-collapsed pre {
+    max-height: 260px;
+  }
+
+  .code-block.code-expanded pre {
+    max-height: none;
+  }
+}

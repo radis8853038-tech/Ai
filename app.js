@@ -664,6 +664,7 @@ ${SITE_READER_RULE_EN}`;
   let lastFocusedElement = null;
   let requestErrorToast = null;
   let messageElementCache = new WeakMap();
+  const codeBlockStates = new Map();
 
   function saveChats() {
     writeStorage(STORAGE.chats, chats);
@@ -1554,21 +1555,64 @@ ${SITE_READER_RULE_EN}`;
     });
   }
 
+  function codeBlockStateKey(messageId, index) {
+    return messageId ? `${messageId}:${index}` : '';
+  }
+
+  function captureCodeBlockStates(container, messageId) {
+    if (!messageId) return;
+    container.querySelectorAll('.code-block').forEach((block, index) => {
+      const key = codeBlockStateKey(messageId, index);
+      const state = codeBlockStates.get(key) || { expanded: false, scrollTop: 0, autoScroll: true };
+      const pre = block.querySelector('pre');
+      state.expanded = block.classList.contains('code-expanded');
+      if (pre) {
+        state.scrollTop = pre.scrollTop;
+        if (!state.programmatic && state.autoScroll !== false) state.autoScroll = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 32;
+      }
+      codeBlockStates.set(key, state);
+    });
+  }
+
+  function bindCodeBlockScroll(pre, state) {
+    pre.addEventListener('scroll', () => {
+      const distance = pre.scrollHeight - pre.scrollTop - pre.clientHeight;
+      if (state.programmatic && distance < 32) return;
+      state.programmatic = false;
+      state.scrollTop = pre.scrollTop;
+      state.autoScroll = distance < 32;
+    }, { passive: true });
+  }
+
+  function scrollCodeBlockToEnd(pre, state) {
+    if (!pre.isConnected || state.autoScroll === false) return;
+    state.programmatic = true;
+    pre.scrollTop = pre.scrollHeight;
+    state.scrollTop = pre.scrollTop;
+    requestAnimationFrame(() => {
+      state.programmatic = false;
+    });
+  }
+
   function setCodeBlockExpanded(block, expanded) {
     block.classList.toggle('code-collapsed', !expanded);
     block.classList.toggle('code-expanded', expanded);
+    const key = block.dataset.codeBlockKey;
+    const state = key && codeBlockStates.get(key);
+    if (state) state.expanded = expanded;
     const button = block.querySelector('[data-code-toggle]');
     if (!button) return;
     const label = expanded ? 'Свернуть' : 'Развернуть';
     button.dataset.label = label;
+    button.title = t(label);
     button.setAttribute('aria-expanded', String(expanded));
     button.setAttribute('aria-label', t(label));
     button.innerHTML = `<i data-lucide="${expanded ? 'chevrons-down' : 'chevrons-up'}"></i><span>${t(label)}</span>`;
     refreshIcons();
   }
 
-  function enhanceCodeBlocks(container, cleanFences = false) {
-    container.querySelectorAll('pre').forEach((pre) => {
+  function enhanceCodeBlocks(container, cleanFences = false, messageId = '', streaming = false) {
+    container.querySelectorAll('pre').forEach((pre, index) => {
       if (pre.parentElement && pre.parentElement.classList.contains('code-block')) return;
       const code = pre.querySelector('code');
       if (cleanFences && code) {
@@ -1577,25 +1621,24 @@ ${SITE_READER_RULE_EN}`;
       }
       const languageClass = code ? Array.from(code.classList).find((name) => name.startsWith('language-')) : null;
       const language = languageClass ? languageClass.replace('language-', '') : 'code';
-      const codeText = code ? code.textContent : pre.textContent;
-      const isLong = codeText.split('\n').length > 25 || codeText.length > 1200;
+      const key = codeBlockStateKey(messageId, index);
+      const state = key
+        ? codeBlockStates.get(key) || { expanded: false, scrollTop: 0, autoScroll: true }
+        : { expanded: false, scrollTop: 0, autoScroll: true };
+      if (key) codeBlockStates.set(key, state);
       const wrapper = document.createElement('div');
-      wrapper.className = `code-block${isLong ? ' code-collapsed' : ''}`;
+      wrapper.className = 'code-block';
+      wrapper.dataset.codeBlockKey = key;
       const header = document.createElement('div');
       header.className = 'code-head';
       const languageLabel = document.createElement('span');
       languageLabel.className = 'code-language';
       languageLabel.textContent = language;
-      let toggleButton = null;
-      if (isLong) {
-        toggleButton = document.createElement('button');
-        toggleButton.className = 'code-toggle';
-        toggleButton.type = 'button';
-        toggleButton.dataset.codeToggle = 'true';
-        header.append(languageLabel, toggleButton);
-      } else {
-        header.append(languageLabel);
-      }
+      const toggleButton = document.createElement('button');
+      toggleButton.className = 'code-toggle';
+      toggleButton.type = 'button';
+      toggleButton.dataset.codeToggle = 'true';
+      header.append(languageLabel, toggleButton);
       const copyButton = document.createElement('button');
       copyButton.className = 'code-copy';
       copyButton.type = 'button';
@@ -1606,12 +1649,15 @@ ${SITE_READER_RULE_EN}`;
       header.append(copyButton);
       pre.replaceWith(wrapper);
       wrapper.append(header, pre);
-      if (toggleButton) setCodeBlockExpanded(wrapper, false);
+      setCodeBlockExpanded(wrapper, state.expanded === true);
+      bindCodeBlockScroll(pre, state);
+      if (state.scrollTop) pre.scrollTop = state.scrollTop;
       if (code && window.hljs && typeof window.hljs.highlightElement === 'function') {
         try {
           window.hljs.highlightElement(code);
         } catch (error) {}
       }
+      if (streaming) scrollCodeBlockToEnd(pre, state);
     });
   }
 
@@ -1679,7 +1725,8 @@ ${SITE_READER_RULE_EN}`;
     });
   }
 
-  function renderMarkdownInto(element, markdown, streaming = false) {
+  function renderMarkdownInto(element, markdown, streaming = false, messageId = '') {
+    captureCodeBlockStates(element, messageId);
     element.classList.toggle('streaming', streaming);
     element.replaceChildren();
     if (!markdown) return;
@@ -1687,11 +1734,11 @@ ${SITE_READER_RULE_EN}`;
       element.innerHTML = markdownToHtml(normalizeStreamingMarkdown(markdown));
       sanitizeStreamingMarkdownHtml(element);
       enhanceTables(element);
-      enhanceCodeBlocks(element, true);
+      enhanceCodeBlocks(element, true, messageId, true);
     } else {
       element.innerHTML = markdownToHtml(normalizeStreamingMarkdown(markdown));
       enhanceTables(element);
-      enhanceCodeBlocks(element, true);
+      enhanceCodeBlocks(element, true, messageId, false);
       if (typeof window.renderMathInElement === 'function') {
         try {
           window.renderMathInElement(element, {
@@ -1931,7 +1978,7 @@ ${SITE_READER_RULE_EN}`;
       const markdown = document.createElement('div');
       markdown.className = 'markdown-body';
       const streaming = isGenerating && activeGeneration && activeGeneration.messageId === message.id;
-      renderMarkdownInto(markdown, message.content, Boolean(streaming && message.content));
+      renderMarkdownInto(markdown, message.content, Boolean(streaming && message.content), message.id);
       if (!message.content && streaming && !message.reasoning) {
         appendTypingIndicator(markdown);
       }
@@ -2031,7 +2078,7 @@ ${SITE_READER_RULE_EN}`;
           && activeGeneration.state.reasoningStartedAt && !activeGeneration.state.reasoningFinishedAt;
         block.classList.toggle('active', Boolean(active));
       }
-      renderMarkdownInto(markdown, message.content, true);
+      renderMarkdownInto(markdown, message.content, true, message.id);
       if (!message.content && !message.reasoning) appendTypingIndicator(markdown);
       updateThinkingTimers();
       return;
