@@ -12,11 +12,14 @@
   <script>
     (() => {
       let storedTheme = null;
+      let storedSettings = null;
       try {
         storedTheme = localStorage.getItem('quasar_theme_v1');
+        storedSettings = JSON.parse(localStorage.getItem('quasar_settings_v1') || 'null');
       } catch (error) {}
       const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const theme = storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : prefersDark ? 'dark' : 'light';
+      const settingsTheme = storedSettings && storedSettings.theme;
+      const theme = settingsTheme === 'auto' ? (prefersDark ? 'dark' : 'light') : settingsTheme === 'light' || settingsTheme === 'dark' ? settingsTheme : storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : prefersDark ? 'dark' : 'light';
       document.documentElement.dataset.theme = theme;
       let storedLanguage = null;
       try {
@@ -31,7 +34,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=27">
+  <link rel="stylesheet" href="style.css?v=29">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
@@ -130,6 +133,9 @@
                 </div>
                 <small id="plan-expiry" data-i18n="Тариф: Free (Бесплатный доступ)">Тариф: Free (Бесплатный доступ)</small>
               </div>
+              <button class="profile-more-button" id="profile-more-button" type="button" aria-label="Меню пользователя" aria-haspopup="menu" aria-expanded="false" aria-controls="profile-quick-menu">
+                <span aria-hidden="true">•••</span>
+              </button>
             </div>
             <div class="activity-stats">
               <div><strong id="activity-chats">0</strong><span data-i18n="Диалоги">Диалоги</span></div>
@@ -158,6 +164,16 @@
                 <span id="upload-usage-value">1</span>
               </div>
               <div class="progress-track"><div class="progress-fill upload-fill" id="upload-usage-bar"></div></div>
+            </div>
+            <div class="profile-quick-menu" id="profile-quick-menu" role="menu" aria-label="Быстрые действия" hidden>
+              <button type="button" role="menuitem" data-profile-action="new-chat"><span aria-hidden="true">➕</span><span data-i18n="Новый чат">Новый чат</span></button>
+              <button type="button" role="menuitem" data-profile-action="limits"><span aria-hidden="true">📊</span><span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span></button>
+              <button type="button" role="menuitem" data-profile-action="memory"><span aria-hidden="true">🧠</span><span id="profile-memory-menu-label">Память о пользователе (0)</span></button>
+              <button type="button" role="menuitem" data-profile-action="custom-prompt"><span aria-hidden="true">📝</span><span data-i18n="Свой промпт для ИИ (до 5 000 симв.)">Свой промпт для ИИ (до 5 000 симв.)</span></button>
+              <button type="button" role="menuitem" data-profile-action="appearance"><span aria-hidden="true">🎨</span><span data-i18n="Внешний вид">Внешний вид</span></button>
+              <button type="button" role="menuitem" data-profile-action="voice"><span aria-hidden="true">🔊</span><span data-i18n="Голос и звук">Голос и звук</span></button>
+              <button type="button" role="menuitem" data-profile-action="statistics"><span aria-hidden="true">📊</span><span data-i18n="Статистика">Статистика</span></button>
+              <button type="button" role="menuitem" data-profile-action="all-settings"><span aria-hidden="true">⚙️</span><span data-i18n="Все настройки (45 функций)">Все настройки (45 функций)</span></button>
             </div>
           </div>
           <button class="settings-button sidebar-theme-button" id="sidebar-theme-toggle" type="button">
@@ -326,6 +342,7 @@
               <button type="button" id="clear-prompt-role" aria-label="Сбросить роль" data-i18n-aria-label="Сбросить роль"><i data-lucide="x"></i></button>
             </div>
             <div class="attachment-preview" id="attachment-preview" hidden></div>
+            <div class="slash-menu" id="slash-menu" role="menu" aria-label="Слэш-команды" hidden></div>
             <div class="composer-input-row">
               <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" enterkeyhint="send" spellcheck="true"></textarea>
             </div>
@@ -494,11 +511,50 @@
     </section>
   </div>
 
+  <div class="modal settings-modal" id="settings-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="settings-modal"></div>
+    <section class="modal-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-head settings-head">
+        <div><span class="modal-eyebrow">Quasar AI</span><h2 id="settings-title" data-i18n="Центр настроек">Центр настроек</h2></div>
+        <div class="settings-head-actions"><span class="settings-count">45 функций</span><button class="icon-button" type="button" data-close-modal="settings-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button></div>
+      </div>
+      <p class="modal-subtitle" data-i18n="Настройки сохраняются в этом браузере и применяются сразу.">Настройки сохраняются в этом браузере и применяются сразу.</p>
+      <div class="settings-tabs" role="tablist" aria-label="Разделы настроек">
+        <button class="active" id="settings-tab-1" type="button" role="tab" aria-selected="true" aria-controls="settings-panel-1" data-settings-tab="1">🧠 ИИ и свой промпт</button>
+        <button id="settings-tab-2" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-2" data-settings-tab="2">🎨 Внешний вид</button>
+        <button id="settings-tab-3" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-3" data-settings-tab="3">⌨️ Ввод и управление</button>
+        <button id="settings-tab-4" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-4" data-settings-tab="4">🔊 Голос и звук</button>
+        <button id="settings-tab-5" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-5" data-settings-tab="5">📦 Данные и память</button>
+      </div>
+      <div class="settings-panels">
+        <section class="settings-panel active" id="settings-panel-1" role="tabpanel" aria-labelledby="settings-tab-1" data-settings-panel="1"></section>
+        <section class="settings-panel" id="settings-panel-2" role="tabpanel" aria-labelledby="settings-tab-2" data-settings-panel="2" hidden></section>
+        <section class="settings-panel" id="settings-panel-3" role="tabpanel" aria-labelledby="settings-tab-3" data-settings-panel="3" hidden></section>
+        <section class="settings-panel" id="settings-panel-4" role="tabpanel" aria-labelledby="settings-tab-4" data-settings-panel="4" hidden></section>
+        <section class="settings-panel" id="settings-panel-5" role="tabpanel" aria-labelledby="settings-tab-5" data-settings-panel="5" hidden></section>
+      </div>
+      <div class="settings-info" id="settings-info" data-setting-index="45">ℹ️ Quasar AI · Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на выделенных серверах в России · Работает без VPN</div>
+    </section>
+  </div>
+
+  <div class="modal" id="hotkeys-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="hotkeys-modal"></div>
+    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="hotkeys-title">
+      <div class="modal-head"><div><span class="modal-eyebrow">Quasar AI</span><h2 id="hotkeys-title" data-i18n="Горячие клавиши">Горячие клавиши</h2></div><button class="icon-button" type="button" data-close-modal="hotkeys-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button></div>
+      <div class="hotkeys-list">
+        <div><kbd>Ctrl</kbd><span>+</span><kbd>K</kbd><span data-i18n="Новый чат">Новый чат</span></div>
+        <div><kbd>Esc</kbd><span data-i18n="Закрыть окно или меню">Закрыть окно или меню</span></div>
+        <div><kbd>Shift</kbd><span>+</span><kbd>Enter</kbd><span data-i18n="Перенос строки">Перенос строки</span></div>
+      </div>
+      <div class="modal-actions"><button class="primary-button" type="button" data-close-modal="hotkeys-modal" data-i18n="Понятно">Понятно</button></div>
+    </section>
+  </div>
+
   <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/common.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=29"></script>
+  <script defer src="app.js?v=31"></script>
 </body>
 </html>
