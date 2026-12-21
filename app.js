@@ -112,7 +112,8 @@ ${SITE_READER_RULE_EN}`;
     rate: 'quasar_rate_v1',
     language: 'quasar_language_v1',
     siteReader: 'quasar_site_reader_v1',
-    memory: 'quasar_user_memory'
+    memory: 'quasar_user_memory',
+    promptRole: 'quasar_prompt_role'
   };
   const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
   const FIRST_BYTE_TIMEOUT_MS = 15000;
@@ -211,6 +212,25 @@ ${SITE_READER_RULE_EN}`;
       prompt: { ru: 'Укажи важные нюансы, ограничения и подводные камни предыдущего ответа.', en: 'Point out important nuances, limitations, and potential pitfalls of the previous answer.' }
     }
   };
+  const PROMPT_ROLES = {
+    tutor: {
+      label: { ru: '🎓 Репетитор и учёба', en: '🎓 Tutor & learning' },
+      instruction: { ru: 'Режим репетитора: объясняй тему шаг за шагом, просто и живо, решай задачи без сухого занудства и проверяй понимание.', en: 'Tutor mode: explain step by step in a clear, lively way, solve problems without dry lectures, and check understanding.' }
+    },
+    business: {
+      label: { ru: '💼 Бизнес и идеи', en: '💼 Business & ideas' },
+      instruction: { ru: 'Режим бизнес-аналитика: разбирай идеи, оценивай окупаемость, маркетинг и давай пошаговый план запуска.', en: 'Business analyst mode: evaluate ideas, unit economics, marketing, and provide a step-by-step launch plan.' }
+    },
+    editor: {
+      label: { ru: '✍️ Редактор текста', en: '✍️ Text editor' },
+      instruction: { ru: 'Режим редактора: улучшай стиль, исправляй ошибки и пиши убедительные посты, письма и сценарии.', en: 'Editor mode: improve style, correct mistakes, and write compelling posts, letters, and scripts.' }
+    },
+    brief: {
+      label: { ru: '⚡ Кратко и по делу', en: '⚡ Brief & to the point' },
+      instruction: { ru: 'Режим краткости: отвечай строго 3–5 буллетами, без вступлений и лишних слов.', en: 'Brevity mode: answer strictly in 3–5 bullets, with no introductions or filler.' }
+    }
+  };
+  const QUASAR_SHARE_URL = 'https://radis8853038-tech.github.io/Ai/';
 
   const I18N_EN = {
     'Российская ИИ-платформа': 'Russian AI platform',
@@ -469,7 +489,27 @@ ${SITE_READER_RULE_EN}`;
     'Глубоко размышляю...': 'Thinking deeply...',
     'Пишу ответ...': 'Writing answer...',
     'Пишу код...': 'Writing code...',
-    'Подключаюсь к Quasar...': 'Connecting to Quasar...'
+    'Подключаюсь к Quasar...': 'Connecting to Quasar...',
+    'Prompt Studio': 'Prompt Studio',
+    '🎓 Репетитор и учёба': '🎓 Tutor & learning',
+    '💼 Бизнес и идеи': '💼 Business & ideas',
+    '✍️ Редактор текста': '✍️ Text editor',
+    '⚡ Кратко и по делу': '⚡ Brief & to the point',
+    'Сбросить роль': 'Reset role',
+    'Диалоги': 'Chats',
+    'Сообщения': 'Messages',
+    'Обновление через {time}': 'Resets in {time}',
+    'Поделиться ссылкой': 'Share link',
+    'Ссылка скопирована — отправьте другу': 'Link copied — send it to a friend',
+    'Очистить текущий чат': 'Clear current chat',
+    'Текущий чат очищен': 'Current chat cleared',
+    'Запустить': 'Run',
+    'Живой предпросмотр': 'Live preview',
+    'Телефон': 'Phone',
+    'Компьютер': 'Computer',
+    'Скачать .html': 'Download .html',
+    'Размер экрана': 'Screen size',
+    'Предпросмотр не найден': 'Preview not found'
   };
 
   function t(text, vars = {}) {
@@ -560,7 +600,19 @@ ${SITE_READER_RULE_EN}`;
     editMessageForm: $('edit-message-form'),
     editMessageInput: $('edit-message-input'),
     lightboxModal: $('image-lightbox'),
-    lightboxImage: $('lightbox-image')
+    lightboxImage: $('lightbox-image'),
+    previewModal: $('quasar-preview-modal'),
+    previewCard: $('preview-card'),
+    previewFrame: $('quasar-preview-frame'),
+    previewDownload: $('preview-download'),
+    promptStudio: $('prompt-studio'),
+    activeRoleBadge: $('active-role-badge'),
+    activeRoleLabel: $('active-role-label'),
+    clearPromptRole: $('clear-prompt-role'),
+    activityChats: $('activity-chats'),
+    activityMessages: $('activity-messages'),
+    usageReset: $('usage-reset'),
+    shareButton: $('share-button')
   };
 
   function readStorage(key, fallback) {
@@ -696,6 +748,12 @@ ${SITE_READER_RULE_EN}`;
   let lastFocusedElement = null;
   let requestErrorToast = null;
   let messageElementCache = new WeakMap();
+  let activePromptRole = readStorage(STORAGE.promptRole, '');
+  if (!PROMPT_ROLES[activePromptRole]) activePromptRole = null;
+  let previewDocument = '';
+  let previewDevice = 'desktop';
+  let activityTimer = null;
+  let edgeSwipeStart = null;
   const codeBlockStates = new Map();
 
   function saveChats() {
@@ -1094,7 +1152,7 @@ ${SITE_READER_RULE_EN}`;
     return successful;
   }
 
-  async function copyText(text) {
+  async function copyText(text, successMessage = 'Скопировано') {
     let copied = false;
     try {
       if (navigator.clipboard && window.isSecureContext) {
@@ -1106,8 +1164,15 @@ ${SITE_READER_RULE_EN}`;
     } catch (error) {
       copied = legacyCopy(text);
     }
-    showToast(copied ? 'Скопировано' : 'Не удалось скопировать. Попробуйте ещё раз.', copied ? 'success' : 'error');
+    showToast(copied ? successMessage : 'Не удалось скопировать. Попробуйте ещё раз.', copied ? 'success' : 'error');
     return copied;
+  }
+
+  function shareQuasar() {
+    const invitation = currentLanguage === 'en'
+      ? '✨ Join Quasar AI — a Russian AI platform that works without a VPN.'
+      : '✨ Присоединяйся к Quasar AI — российской ИИ-платформе, которая работает без VPN.';
+    copyText(`${invitation}\n${QUASAR_SHARE_URL}`, 'Ссылка скопирована — отправьте другу');
   }
 
   function showCopiedAction(button) {
@@ -1227,6 +1292,71 @@ ${SITE_READER_RULE_EN}`;
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function buildQuasarPreviewDocument(messageId) {
+    const article = Array.from(document.querySelectorAll('.message')).find((element) => element.dataset.messageId === messageId);
+    if (!article) return '';
+    let html = '';
+    let css = '';
+    let js = '';
+    article.querySelectorAll('.code-block').forEach((block) => {
+      const code = block.querySelector('code');
+      const languageClass = code && Array.from(code.classList).find((name) => name.startsWith('language-'));
+      const languageLabel = block.querySelector('.code-language');
+      const language = (languageClass ? languageClass.replace('language-', '') : languageLabel ? languageLabel.textContent : '').toLowerCase();
+      const content = code ? code.textContent : block.querySelector('pre')?.textContent || '';
+      if (language === 'html' || language === 'htm') {
+        if (!html) html = content;
+      } else if (language === 'css') {
+        css += `${content}\n`;
+      } else if (language === 'js' || language === 'javascript' || language === 'jsx') {
+        js += `${content}\n`;
+      }
+    });
+    if (!html && (css || js)) html = '<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>';
+    if (!html) return '';
+    if (!/<html[\s>]/i.test(html)) {
+      html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>${html}</body></html>`;
+    }
+    if (css) {
+      const style = `\n<style>\n${css}\n</style>\n`;
+      html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${style}</head>`) : style + html;
+    }
+    if (js) {
+      const safeJs = js.replace(/<\/script/gi, '<\\/script');
+      const script = `\n<script>\n${safeJs}\n</script>\n`;
+      html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${script}</body>`) : html + script;
+    }
+    if (!/name=["']viewport/i.test(html) && /<head[^>]*>/i.test(html)) {
+      html = html.replace(/<head[^>]*>/i, (match) => `${match}<meta name="viewport" content="width=device-width, initial-scale=1">`);
+    }
+    return html;
+  }
+
+  function setPreviewDevice(device) {
+    previewDevice = device === 'phone' ? 'phone' : 'desktop';
+    if (refs.previewCard) refs.previewCard.classList.toggle('preview-phone', previewDevice === 'phone');
+    document.querySelectorAll('[data-preview-device]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.previewDevice === previewDevice);
+    });
+  }
+
+  function openQuasarPreview(messageId) {
+    const documentHtml = buildQuasarPreviewDocument(messageId);
+    if (!documentHtml) {
+      showToast('Предпросмотр не найден', 'warning');
+      return;
+    }
+    previewDocument = documentHtml;
+    if (refs.previewFrame) refs.previewFrame.srcdoc = previewDocument;
+    setPreviewDevice('desktop');
+    openModal('quasar-preview-modal');
+  }
+
+  function downloadQuasarPreview() {
+    if (!previewDocument) return;
+    downloadFile('quasar-preview.html', previewDocument, 'text/html;charset=utf-8');
+  }
+
   function openModal(id) {
     const modal = $(id);
     if (!modal) return;
@@ -1240,6 +1370,7 @@ ${SITE_READER_RULE_EN}`;
     const modal = $(id);
     if (!modal) return;
     modal.hidden = true;
+    if (id === 'quasar-preview-modal' && refs.previewFrame) refs.previewFrame.srcdoc = '';
     if (id === 'memory-modal') resetClearMemoryConfirmation();
     if (id === 'edit-message-modal') editingMessageId = null;
     if (lastFocusedElement && lastFocusedElement.isConnected) {
@@ -1347,12 +1478,14 @@ ${SITE_READER_RULE_EN}`;
         makeMenuAction('cancel-delete', 'x', 'Отмена')
       );
     } else {
-      menu.append(
+      const menuActions = [
         makeMenuAction(chat.pinned ? 'unpin' : 'pin', chat.pinned ? 'pin-off' : 'pin', chat.pinned ? 'Открепить чат' : 'Закрепить чат'),
         makeMenuAction('rename', 'pencil', 'Переименовать чат'),
-        makeMenuAction('export', 'download', 'Экспортировать чат'),
-        makeMenuAction('delete', 'trash-2', 'Удалить чат', 'danger')
-      );
+        makeMenuAction('export', 'download', 'Экспортировать чат')
+      ];
+      if (chat.id === activeChatId) menuActions.push(makeMenuAction('clear-chat', 'eraser', 'Очистить текущий чат'));
+      menuActions.push(makeMenuAction('delete', 'trash-2', 'Удалить чат', 'danger'));
+      menu.append(...menuActions);
     }
     actions.append(makeAction('toggle-chat-menu', 'more-horizontal', 'Действия с чатом'), menu);
     item.append(open, actions);
@@ -1403,11 +1536,24 @@ ${SITE_READER_RULE_EN}`;
     refreshIcons();
   }
 
+  function updateUsageResetLabel() {
+    if (!refs.usageReset) return;
+    const resetAt = Number(usage.resetAt) || Date.now() + DAY_DURATION_MS;
+    const remaining = Math.max(0, resetAt - Date.now());
+    const hours = Math.floor(remaining / 3600000);
+    const minutes = Math.floor((remaining % 3600000) / 60000);
+    const time = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+    refs.usageReset.textContent = t('Обновление через {time}', { time });
+  }
+
   function renderProfile() {
     resetUsageIfNeeded();
     const plan = FREE_PLAN;
     refs.planBadge.textContent = plan.name;
     refs.planExpiry.textContent = t('Тариф: Free (Бесплатный доступ)');
+    const messagesCount = chats.reduce((total, chat) => total + chat.messages.filter((message) => message.role === 'user').length, 0);
+    if (refs.activityChats) refs.activityChats.textContent = String(chats.length);
+    if (refs.activityMessages) refs.activityMessages.textContent = String(messagesCount);
     refs.profileCard.classList.remove('pro');
     const renderUsage = (key, labelElement, valueElement, barElement, label, limit) => {
       const used = Number(usage[key]) || 0;
@@ -1420,6 +1566,7 @@ ${SITE_READER_RULE_EN}`;
     renderUsage('coder', refs.coderUsageLabel, refs.coderUsageValue, refs.coderUsageBar, 'Quasar Coder', plan.coderLimit);
     renderUsage('think', refs.thinkUsageLabel, refs.thinkUsageValue, refs.thinkUsageBar, 'DeepThink', plan.thinkLimit);
     renderUsage('uploads', refs.uploadUsageLabel, refs.uploadUsageValue, refs.uploadUsageBar, 'Загрузки', plan.uploadLimit);
+    updateUsageResetLabel();
   }
 
   function renderModelSelector() {
@@ -1652,7 +1799,7 @@ ${SITE_READER_RULE_EN}`;
         if (cleaned !== code.textContent) code.textContent = cleaned;
       }
       const languageClass = code ? Array.from(code.classList).find((name) => name.startsWith('language-')) : null;
-      const language = languageClass ? languageClass.replace('language-', '') : 'code';
+      const language = (languageClass ? languageClass.replace('language-', '') : 'code').toLowerCase();
       const key = codeBlockStateKey(messageId, index);
       const state = key
         ? codeBlockStates.get(key) || { expanded: false, scrollTop: 0, autoScroll: true }
@@ -1671,6 +1818,15 @@ ${SITE_READER_RULE_EN}`;
       toggleButton.type = 'button';
       toggleButton.dataset.codeToggle = 'true';
       header.append(languageLabel, toggleButton);
+      if (language === 'html' || language === 'htm') {
+        const previewButton = document.createElement('button');
+        previewButton.className = 'code-preview-button';
+        previewButton.type = 'button';
+        previewButton.dataset.codePreview = 'true';
+        previewButton.dataset.messageId = messageId;
+        previewButton.innerHTML = `<span aria-hidden="true">▶️</span><span>${t('Запустить')}</span>`;
+        header.append(previewButton);
+      }
       const copyButton = document.createElement('button');
       copyButton.className = 'code-copy';
       copyButton.type = 'button';
@@ -2258,6 +2414,7 @@ ${SITE_READER_RULE_EN}`;
     renderAttachmentPreview();
     renderComposerState();
     renderDynamicIsland();
+    renderPromptRole();
     refreshIcons();
     updateScrollControls();
   }
@@ -3059,10 +3216,36 @@ ${SITE_READER_RULE_EN}`;
     return 0;
   }
 
+  function renderPromptRole() {
+    const chat = getActiveChat();
+    if (refs.promptStudio) refs.promptStudio.hidden = Boolean(chat && chat.messages.length);
+    if (refs.activeRoleBadge) refs.activeRoleBadge.hidden = !activePromptRole;
+    if (refs.activeRoleLabel) {
+      const role = activePromptRole && PROMPT_ROLES[activePromptRole];
+      refs.activeRoleLabel.textContent = role ? (currentLanguage === 'en' ? role.label.en : role.label.ru) : '';
+    }
+    document.querySelectorAll('[data-prompt-role]').forEach((button) => {
+      const active = button.dataset.promptRole === activePromptRole;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function setPromptRole(role) {
+    activePromptRole = PROMPT_ROLES[role] ? role : null;
+    try {
+      if (activePromptRole) localStorage.setItem(STORAGE.promptRole, activePromptRole);
+      else localStorage.removeItem(STORAGE.promptRole);
+    } catch (error) {}
+    renderPromptRole();
+  }
+
   function getSystemPrompt() {
     const config = MODEL_CONFIG[selectedModel];
     const basePrompt = currentLanguage === 'en' ? config.systemPromptEn : config.systemPrompt;
-    return `${basePrompt}\n${LANGUAGE_RULES[currentLanguage]}`;
+    const role = activePromptRole && PROMPT_ROLES[activePromptRole];
+    const roleInstruction = role ? `\n\n${currentLanguage === 'en' ? role.instruction.en : role.instruction.ru}` : '';
+    return `${basePrompt}\n${LANGUAGE_RULES[currentLanguage]}${roleInstruction}`;
   }
 
   function buildRequestMessages(chat, assistantId, systemPrompt) {
@@ -3470,6 +3653,32 @@ ${SITE_READER_RULE_EN}`;
     refs.messageInput.focus();
   }
 
+  function clearCurrentChat(chatId) {
+    const chat = chats.find((item) => item.id === chatId);
+    if (!chat) return;
+    if (isGenerating && activeChatId === chatId) {
+      showToast('Сначала остановите текущую генерацию.', 'warning');
+      return;
+    }
+    chat.messages = [];
+    chat.title = t('Новый диалог');
+    chat.feedbackSignal = null;
+    chat.updatedAt = Date.now();
+    activeChatId = chatId;
+    welcomeExitPending = false;
+    if (welcomeExitTimer) {
+      clearTimeout(welcomeExitTimer);
+      welcomeExitTimer = null;
+    }
+    clearAttachment();
+    refs.messageInput.value = '';
+    autoResizeInput();
+    saveChats();
+    renderAll();
+    closeMobileSidebar();
+    showToast('Текущий чат очищен', 'success');
+  }
+
   function requestDeleteChat(chatId) {
     if (deleteConfirmChatId === chatId) {
       deleteChat(chatId);
@@ -3636,6 +3845,22 @@ ${SITE_READER_RULE_EN}`;
       sidebarTouchStart = null;
       if (deltaX < -60 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) closeMobileSidebar();
     }, { passive: true });
+    document.addEventListener('touchstart', (event) => {
+      if (!window.matchMedia('(max-width: 900px)').matches || refs.appShell.classList.contains('sidebar-open') || event.touches.length !== 1) {
+        edgeSwipeStart = null;
+        return;
+      }
+      const touch = event.touches[0];
+      edgeSwipeStart = touch.clientX <= 28 ? { x: touch.clientX, y: touch.clientY } : null;
+    }, { passive: true });
+    document.addEventListener('touchend', (event) => {
+      if (!edgeSwipeStart) return;
+      const touch = event.changedTouches[0];
+      const deltaX = touch.clientX - edgeSwipeStart.x;
+      const deltaY = touch.clientY - edgeSwipeStart.y;
+      edgeSwipeStart = null;
+      if (deltaX > 60 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) openMobileSidebar();
+    }, { passive: true });
     refs.modelSelectorButton.addEventListener('click', toggleModelDropdown);
     refs.modelSelectorButton.addEventListener('keydown', (event) => {
       if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -3682,6 +3907,10 @@ ${SITE_READER_RULE_EN}`;
     });
     refs.welcomeHeroScene.addEventListener('pointermove', handleHeroPointer);
     refs.welcomeHeroScene.addEventListener('pointerleave', resetHeroPointer);
+    document.querySelectorAll('[data-preview-device]').forEach((button) => {
+      button.addEventListener('click', () => setPreviewDevice(button.dataset.previewDevice));
+    });
+    if (refs.previewDownload) refs.previewDownload.addEventListener('click', downloadQuasarPreview);
     refs.themeToggle.addEventListener('click', toggleTheme);
     refs.sidebarThemeToggle.addEventListener('click', toggleTheme);
     refs.languageToggle.addEventListener('click', toggleLanguage);
@@ -3730,6 +3959,7 @@ ${SITE_READER_RULE_EN}`;
       }
       if (action === 'rename') openRename(chatId);
       if (action === 'export') openExport(chatId);
+      if (action === 'clear-chat') clearCurrentChat(chatId);
       if (action === 'delete') requestDeleteChat(chatId);
       if (action === 'delete-confirm') deleteChat(chatId);
       if (action === 'cancel-delete') cancelDeleteChat();
@@ -3742,6 +3972,11 @@ ${SITE_READER_RULE_EN}`;
         refs.messageInput.focus();
       });
     });
+    document.querySelectorAll('[data-prompt-role]').forEach((button) => {
+      button.addEventListener('click', () => setPromptRole(button.dataset.promptRole));
+    });
+    if (refs.clearPromptRole) refs.clearPromptRole.addEventListener('click', () => setPromptRole(null));
+    if (refs.shareButton) refs.shareButton.addEventListener('click', shareQuasar);
     refs.chatForm.addEventListener('submit', (event) => {
       event.preventDefault();
       sendMessage();
@@ -3790,6 +4025,11 @@ ${SITE_READER_RULE_EN}`;
           message.thinkingOpen = message.thinkingOpen !== true;
           renderMessages();
         }
+        return;
+      }
+      const codePreview = event.target.closest('[data-code-preview]');
+      if (codePreview) {
+        openQuasarPreview(codePreview.dataset.messageId);
         return;
       }
       const codeToggle = event.target.closest('[data-code-toggle]');
@@ -3930,6 +4170,10 @@ ${SITE_READER_RULE_EN}`;
     refs.messageInput.setAttribute('enterkeyhint', window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'enter' : 'send');
     syncViewportHeight();
     renderAll();
+    activityTimer = setInterval(() => {
+      resetUsageIfNeeded();
+      renderProfile();
+    }, 30000);
     if (getActiveChat() && getActiveChat().messages.length) {
       requestAnimationFrame(() => {
         beginProgrammaticScroll();
