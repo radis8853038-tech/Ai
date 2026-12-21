@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
@@ -157,6 +157,9 @@
           <button class="settings-button sidebar-theme-button" id="sidebar-theme-toggle" type="button">
             <i data-lucide="sun"></i>
             <span data-i18n="Сменить тему">Сменить тему</span>
+          </button>
+          <button class="settings-button" id="memory-button" type="button">
+            <span id="memory-button-label">🧠 Память (0)</span>
           </button>
           <button class="settings-button" id="limits-button" type="button">
             <i data-lucide="info"></i>
@@ -292,9 +295,6 @@
       </section>
 
       <div class="composer-area">
-        <button class="scroll-down-button scroll-up-button" id="scroll-up-button" type="button" aria-label="Прокрутить к началу диалога" data-i18n-aria-label="Прокрутить к началу диалога" data-i18n-title="Прокрутить к началу диалога" title="Прокрутить к началу диалога" hidden>
-          <i data-lucide="arrow-up"></i>
-        </button>
         <button class="scroll-down-button" id="scroll-down-button" type="button" aria-label="Прокрутить к концу диалога" data-i18n-aria-label="Прокрутить к концу диалога" data-i18n-title="Прокрутить к концу диалога" title="Прокрутить к концу диалога" hidden>
           <i data-lucide="arrow-down"></i>
         </button>
@@ -337,6 +337,22 @@
   </div>
 
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
+
+  <div class="modal" id="memory-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="memory-modal"></div>
+    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="memory-title">
+      <div class="modal-head">
+        <div><span class="modal-eyebrow">Quasar</span><h2 id="memory-title" data-i18n="Память пользователя">Память пользователя</h2></div>
+        <button class="icon-button" type="button" data-close-modal="memory-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <p class="modal-subtitle" data-i18n="Факты хранятся только в этом браузере и передаются модели только для контекста диалога.">Факты хранятся только в этом браузере и передаются модели только для контекста диалога.</p>
+      <div class="memory-list" id="memory-list"></div>
+      <div class="modal-actions">
+        <button class="secondary-button" id="memory-clear-button" type="button" data-i18n="Очистить память">Очистить память</button>
+        <button class="primary-button" type="button" data-close-modal="memory-modal" data-i18n="Понятно">Понятно</button>
+      </div>
+    </section>
+  </div>
 
   <div class="modal" id="limits-modal" hidden>
     <div class="modal-backdrop" data-close-modal="limits-modal"></div>
@@ -407,6 +423,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=20"></script>
+  <script defer src="app.js?v=21"></script>
 </body>
 </html>
