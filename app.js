@@ -68,6 +68,33 @@ ${SITE_READER_RULE}`;
     ru: 'Продолжи ровно с того же символа, где оборвался текст/код, без повторов начала и без вступлений.',
     en: 'Continue exactly from the same character where the text/code was cut off, without repeating the beginning and without introductions.'
   };
+  const PERSONA_INSTRUCTIONS = {
+    standard: { ru: '', en: '' },
+    strict: { ru: 'Отвечай строго, точно и без лишних рассуждений. Проверяй факты перед выводом.', en: 'Be strict, precise and concise. Verify facts before drawing conclusions.' },
+    friendly: { ru: 'Будь доброжелательным наставником, объясняй просто и поддерживай пользователя.', en: 'Be a friendly mentor, explain simply and support the user.' },
+    brief: { ru: 'Отвечай строго по делу, без воды и длинных вступлений.', en: 'Answer to the point without filler or long introductions.' },
+    humor: { ru: 'Добавляй уместный лёгкий юмор, не ухудшая точность ответа.', en: 'Add appropriate light humour without reducing accuracy.' },
+    teacher: { ru: 'Обучай шаг за шагом, давай пояснения и проверяй понимание.', en: 'Teach step by step, give explanations and check understanding.' },
+    business: { ru: 'Рассматривай задачу с бизнес-точки зрения: метрики, риски, окупаемость и план запуска.', en: 'Analyze from a business perspective: metrics, risks, ROI and launch plan.' }
+  };
+  const RESPONSE_LENGTH_INSTRUCTIONS = {
+    compact: { ru: 'Отвечай максимально компактно, оставляя только главное.', en: 'Answer as compactly as possible, keeping only the essentials.' },
+    balanced: { ru: '', en: '' },
+    detailed: { ru: 'Давай максимум подробный, структурированный ответ с примерами и пояснениями.', en: 'Give the most detailed structured answer with examples and explanations.' }
+  };
+  const STRUCTURE_INSTRUCTION = {
+    ru: 'Для длинных ответов автоматически используй заголовки, короткие абзацы и списки.',
+    en: 'For long answers, automatically use headings, short paragraphs and lists.'
+  };
+  const ACCENT_SETTINGS = {
+    ice: { color: '#38bdf8', strong: '#0284c7', soft: 'rgba(56, 189, 248, 0.14)', cyan: '#7dd3fc', ambient: '#38bdf8', glow: 'rgba(56, 189, 248, 0.18)' },
+    indigo: { color: '#818cf8', strong: '#4f46e5', soft: 'rgba(129, 140, 248, 0.16)', cyan: '#c4b5fd', ambient: '#818cf8', glow: 'rgba(129, 140, 248, 0.18)' },
+    emerald: { color: '#10b981', strong: '#059669', soft: 'rgba(16, 185, 129, 0.14)', cyan: '#6ee7b7', ambient: '#10b981', glow: 'rgba(16, 185, 129, 0.16)' },
+    amber: { color: '#fbbf24', strong: '#d97706', soft: 'rgba(251, 191, 36, 0.14)', cyan: '#fde68a', ambient: '#fbbf24', glow: 'rgba(251, 191, 36, 0.14)' },
+    coral: { color: '#fb7185', strong: '#e11d48', soft: 'rgba(251, 113, 133, 0.14)', cyan: '#fda4af', ambient: '#fb7185', glow: 'rgba(251, 113, 133, 0.14)' },
+    silver: { color: '#e2e8f0', strong: '#94a3b8', soft: 'rgba(226, 232, 240, 0.14)', cyan: '#f8fafc', ambient: '#cbd5e1', glow: 'rgba(203, 213, 225, 0.14)' }
+  };
+
   const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar (Quasar AI), the flagship intelligent assistant of the Russian AI platform Quasar AI.
 
 1. WHO YOU ARE AND YOUR BACKGROUND:
@@ -124,7 +151,8 @@ ${SITE_READER_RULE_EN}`;
     language: 'quasar_language_v1',
     siteReader: 'quasar_site_reader_v1',
     memory: 'quasar_user_memory',
-    promptRole: 'quasar_prompt_role'
+    promptRole: 'quasar_prompt_role',
+    settings: 'quasar_settings_v1'
   };
   const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
   const FIRST_BYTE_TIMEOUT_MS = 15000;
@@ -328,6 +356,9 @@ ${SITE_READER_RULE_EN}`;
     'Ничего не найдено. Попробуйте другой запрос.': 'Nothing found. Try another request.',
     'Здесь появятся ваши диалоги.': 'Your chats will appear here.',
     'Переименовать чат': 'Rename chat',
+    'Копия': 'Copy',
+    'Чат дублирован': 'Chat duplicated',
+    'Меню профиля': 'Profile menu',
     'Экспорт': 'Export',
     'Экспортировать чат': 'Export chat',
     'Обычные запросы Quasar v1.0 + Flash': 'Standard requests Quasar v1.0 + Flash',
@@ -533,6 +564,193 @@ ${SITE_READER_RULE_EN}`;
     'Предпросмотр не найден': 'Preview not found'
   };
 
+  Object.assign(I18N_EN, {
+    "Центр настроек": "Settings center",
+    "Все настройки (45 функций)": "All settings (45 functions)",
+    "Свой промпт для ИИ": "Custom AI prompt",
+    "Внешний вид": "Appearance",
+    "Голос и звук": "Voice and sound",
+    "Статистика": "Statistics",
+    "Память о пользователе": "User memory",
+    "🧠 ИИ и свой промпт": "🧠 AI and custom prompt",
+    "🎨 Внешний вид": "🎨 Appearance",
+    "⌨️ Ввод и управление": "⌨️ Input and controls",
+    "🔊 Голос и звуки": "🔊 Voice and sounds",
+    "📦 Данные и статистика": "📦 Data and statistics",
+    "Quasar AI · Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на выделенных серверах в России · Работает без VPN": "Quasar AI · Russian AI platform powered by an open language model deployed on dedicated servers in Russia · Works without VPN",
+    "Выключить": "Turn off",
+    "Включить": "Turn on",
+    "Ваш системный промпт для Quasar...": "Your system prompt for Quasar...",
+    "Включить свой промпт": "Enable custom prompt",
+    "Скопировать": "Copy",
+    "Свой промпт сохранён": "Custom prompt saved",
+    "Промпт скопирован": "Prompt copied",
+    "Очистить": "Clear",
+    "Свой промпт очищен": "Custom prompt cleared",
+    "📝 Свой системный промпт (до 5 000 символов)": "📝 Custom system prompt (up to 5,000 characters)",
+    "Текст добавляется в системный промпт во всех чатах при включённом тумблере.": "The text is added to the system prompt in every chat when enabled.",
+    "Стандартный": "Standard",
+    "Строгий эксперт": "Strict expert",
+    "Дружелюбный наставник": "Friendly mentor",
+    "Кратко без воды": "Brief, no filler",
+    "С юмором": "With humour",
+    "Учитель для учёбы": "Study teacher",
+    "Бизнес-стратег": "Business strategist",
+    "🎭 Пресеты характера ИИ": "🎭 AI persona presets",
+    "Выберите стиль общения в один клик.": "Choose a communication style in one click.",
+    "🧠 Авто-память между диалогами": "🧠 Auto-memory between chats",
+    "Автоматически запоминать имя, город, возраст и факты о пользователе.": "Automatically remember the user's name, city, age, and facts.",
+    "💡 Умные кнопки-продолжения": "💡 Smart follow-up buttons",
+    "Показывать 2–3 чипа продолжения под ответами.": "Show 2–3 follow-up chips under answers.",
+    "🌐 Авто-чтение ссылок при вставке URL": "🌐 Auto-read links when pasting a URL",
+    "Automatically read public links when they are inserted.": "Automatically read public links when they are inserted.",
+    "🧩 Авто-раскрытие блока мыслей DeepThink": "🧩 Auto-expand DeepThink reasoning",
+    "Открывать рассуждения автоматически.": "Open reasoning automatically.",
+    "🔄 Авто-повтор при сбое сети": "🔄 Auto-retry on network failure",
+    "Повторять запрос один раз при временной сетевой ошибке.": "Retry the request once after a temporary network error.",
+    "📏 Формат длины ответов": "📏 Answer length format",
+    "Управляет инструкцией к каждому запросу.": "Controls the instruction sent with each request.",
+    "Компактно": "Compact",
+    "Сбалансированно": "Balanced",
+    "Максимально подробно": "Most detailed",
+    "🎯 Уровень креативности ответов": "🎯 Answer creativity level",
+    "Точность также влияет на temperature.": "Also affects the model temperature.",
+    "Точный (строгие факты)": "Precise (strict facts)",
+    "Сбалансированный": "Balanced",
+    "Творческий": "Creative",
+    "📚 Авто-структурирование длинных ответов": "📚 Auto-structure long answers",
+    "Автоматически добавлять заголовки и списки в инструкцию.": "Automatically add headings and lists to the instruction.",
+    "🔁 Сбросить настройки ИИ к стандартным": "🔁 Reset AI settings to defaults",
+    "Вернуть параметры первой вкладки к стандартным.": "Restore the first tab's parameters to defaults.",
+    "Сбросить": "Reset",
+    "🌓 Тема оформления": "🌓 Interface theme",
+    "Тёмная, светлая или системная.": "Dark, light, or system.",
+    "Тёмная (Обсидиан)": "Dark (Obsidian)",
+    "Светлая (Apple Frost)": "Light (Apple Frost)",
+    "Авто (системная)": "Auto (system)",
+    "🎨 Акцентный цвет подсветки": "🎨 Accent highlight color",
+    "Применяется ко всем активным элементам.": "Applied to all active elements.",
+    "Ледяной голубой": "Ice blue",
+    "Сапфировый индиго": "Sapphire indigo",
+    "Изумерудный": "Emerald",
+    "Золотой янтарь": "Golden amber",
+    "Коралловый": "Coral",
+    "Серебристо-белый": "Silver white",
+    "🔤 Размер шрифта в чате": "🔤 Chat font size",
+    "Применяется к сообщениям ассистента.": "Applied to assistant messages.",
+    "Мелкий (14px)": "Small (14px)",
+    "Обычный (15.5px)": "Normal (15.5px)",
+    "Крупный (17.5px)": "Large (17.5px)",
+    "Очень крупный (19px)": "Very large (19px)",
+    "📐 Ширина колонки сообщений на ПК": "📐 Message column width on desktop",
+    "Доступные widths: 740, 840 и 1040 px.": "Available widths: 740, 840, and 1040 px.",
+    "Узкая (740px)": "Narrow (740px)",
+    "Стандартная (840px)": "Standard (840px)",
+    "Широкая (1040px)": "Wide (1040px)",
+    "✨ Живое свечение фона Aurora и анимации": "✨ Live Aurora background glow and animations",
+    "Отключить фоновые световые сферы и анимации.": "Turn off background light spheres and animations.",
+    "🏝️ Плавающий живой остров статуса": "🏝️ Floating live status island",
+    "Показывать статус генерации в верхней части экрана.": "Show generation status at the top of the screen.",
+    "💻 Компактные окна кода с внутренней прокруткой": "💻 Compact code windows with internal scrolling",
+    "Ограничивать высоту код-блоков 300px.": "Limit code block height to 300px.",
+    "🕒 Показывать время отправки": "🕒 Show sent time",
+    "Показывать время под сообщениями.": "Show time under messages.",
+    "📊 Показывать счётчик слов и символов": "📊 Show word and character counter",
+    "Показывать статистику под длинными ответами.": "Show statistics under long answers.",
+    "🪞 Интенсивность размытия стекла": "🪞 Glass blur intensity",
+    "Стандартная, максимальная или экономная.": "Standard, maximum, or economy.",
+    "Стандартная": "Standard",
+    "Максимальная": "Maximum",
+    "Экономная": "Economy",
+    "🌐 Язык интерфейса и ответов": "🌐 Interface and answer language",
+    "RU или EN.": "RU or EN.",
+    "Русский (RU)": "Russian (RU)",
+    "English (EN)": "English (EN)",
+    "⏎ Поведение клавиши Enter": "⏎ Enter key behavior",
+    "Enter отправляет, Shift+Enter переносит строку.": "Enter sends, Shift+Enter adds a new line.",
+    "🎤 Кнопка голосового ввода": "🎤 Voice input button",
+    "Показывать или скрывать микрофон в капсуле.": "Show or hide the microphone in the composer.",
+    "📜 Умный автоскролл к началу ответа": "📜 Smart scroll to answer start",
+    "Плавно перемещать экран к началу нового ответа.": "Smoothly scroll to the start of a new answer.",
+    "⚡ Быстрые слэш-команды": "⚡ Quick slash commands",
+    "/кратко, /объясни, /код, /план, /перевод, /идеи.": "/кратко, /объясни, /код, /план, /перевод, /идеи.",
+    "🎯 Автофокус при создании нового чата": "🎯 Autofocus when creating a chat",
+    "Автоматически фокусировать поле ввода.": "Automatically focus the input field.",
+    "📳 Тактильный виброотклик": "📳 Haptic feedback",
+    "Короткая вибрация при нажатии кнопок на поддерживаемых телефонах.": "Short vibration when tapping buttons on supported phones.",
+    "🖼️ Авто-сжатие загружаемых фото": "🖼️ Auto-compress uploaded photos",
+    "Выберите качество или экономию трафика.": "Choose quality or data savings.",
+    "Высокое качество": "High quality",
+    "Экономия трафика": "Data savings",
+    "⌨️ Шпаргалка горячих клавиш": "⌨️ Keyboard shortcuts",
+    "Ctrl+K, Esc и Shift+Enter.": "Ctrl+K, Esc, and Shift+Enter.",
+    "Скрыть": "Hide",
+    "Показать": "Show",
+    "Закрыть меню и модальные окна": "Close menus and modals",
+    "Перенос строки": "New line",
+    "🗣️ Скорость мужского голоса озвучки": "🗣️ Male voice playback speed",
+    "Скорость SpeechSynthesis.": "SpeechSynthesis speed.",
+    "🎚️ Тембр голоса": "🎚️ Voice pitch",
+    "Глубокий баритон, естественный или стандартный.": "Deep baritone, natural, or standard.",
+    "Глубокий баритон (0.82)": "Deep baritone (0.82)",
+    "Естественный мужской (0.90)": "Natural male (0.90)",
+    "Стандартный (1.0)": "Standard (1.0)",
+    "▶️ Проверить мужской голос сейчас": "▶️ Test the male voice now",
+    "Локальная тестовая фраза без API и разметки.": "Local test phrase without API or markup.",
+    "Проверить": "Test",
+    "🔔 Звуковой сигнал завершения ответа": "🔔 Answer completion sound",
+    "Мягкий звук через Web Audio API.": "Soft sound through the Web Audio API.",
+    "🔇 Авто-остановка озвучки при новом вопросе": "🔇 Auto-stop speech on a new question",
+    "Останавливать текущую озвучку при отправке.": "Stop current speech when sending.",
+    "🎙️ Авто-отправка после диктовки": "🎙️ Auto-send after dictation",
+    "Отправлять текст автоматически после завершения распознавания.": "Automatically send text after recognition finishes.",
+    "Символы": "Characters",
+    "Факты в памяти": "Facts in memory",
+    "📊 Детальная статистика": "📊 Detailed statistics",
+    "Живые счётчики текущего браузера.": "Live counters for this browser.",
+    "Точно импортировать": "Confirm import",
+    "🧠 Редактор постоянной памяти": "🧠 Persistent memory editor",
+    "Открыть список фактов и добавить или удалить запись.": "Open facts and add or delete an entry.",
+    "Открыть память": "Open memory",
+    "📦 Экспорт всех диалогов (.json)": "📦 Export all chats (.json)",
+    "Полная резервная копия чатов.": "Full chat backup.",
+    "Скачать JSON": "Download JSON",
+    "📄 Экспорт всех диалогов (.txt)": "📄 Export all chats (.txt)",
+    "Единый текстовый документ.": "One text document.",
+    "Скачать TXT": "Download TXT",
+    "📥 Импорт резервной копии (.json)": "📥 Import JSON backup",
+    "Выберите JSON-файл и подтвердите восстановление.": "Choose a JSON file and confirm restoration.",
+    "Выбрать файл": "Choose file",
+    "🧹 Очистить кэш прочитанных веб-страниц": "🧹 Clear read webpage cache",
+    "Сбросить сохранённый контекст ссылок.": "Reset saved link context.",
+    "Очистить кэш": "Clear cache",
+    "🔄 Сбросить все настройки к заводским": "🔄 Reset all settings to factory defaults",
+    "Первый клик включает подтверждение, второй выполняет сброс.": "First click asks for confirmation; second performs the reset.",
+    "Точно сбросить?": "Confirm reset?",
+    "🗑️ Удалить всю историю диалогов": "🗑️ Delete all chat history",
+    "Первый клик включает подтверждение, второй удаляет историю.": "First click asks for confirmation; second deletes history.",
+    "Удалить историю": "Delete history",
+    "Отмена подтверждения": "Cancel confirmation",
+    "Отменить выбранное опасное действие.": "Cancel the selected destructive action.",
+    "Настройки ИИ сброшены": "AI settings reset",
+    "Это тест мужского голоса Quasar AI.": "This is a test of the Quasar male voice.",
+    "Озвучиваю тест локально": "Playing voice test locally",
+    "Резервная копия подготовлена": "Backup prepared",
+    "Текстовый архив подготовлен": "Text archive prepared",
+    "Кэш прочитанных страниц очищен": "Read page cache cleared",
+    "Настройки сброшены к заводским": "Settings reset to factory defaults",
+    "Сначала остановите генерацию": "Stop generation first",
+    "Вся история диалогов удалена": "All chat history deleted",
+    "Нажмите кнопку ещё раз для подтверждения": "Press the button again to confirm",
+    "Файл слишком большой. Максимум 25 МБ.": "File is too large. Maximum size is 25 MB.",
+    "Не удалось прочитать резервную копию JSON": "Could not read the JSON backup",
+    "Диалоги импортированы": "Chats imported",
+    "Диалог подготовлен к скачиванию.": "Dialog prepared for download.",
+    "Новый диалог": "New chat",
+    "Дублировать чат": "Duplicate chat",
+    "Скачать чат (.md)": "Download chat (.md)"
+  });
+
   function t(text, vars = {}) {
     const source = String(text);
     let translated = currentLanguage === 'en' ? (I18N_EN[source] || source) : source;
@@ -604,6 +822,13 @@ ${SITE_READER_RULE_EN}`;
     planBadge: $('plan-badge'),
     planExpiry: $('plan-expiry'),
     profileCard: $('profile-card'),
+    profileMenuButton: $('profile-menu-button'),
+    profileQuickMenu: $('profile-quick-menu'),
+    profileMemoryLabel: $('profile-memory-label'),
+    settingsModal: $('settings-modal'),
+    settingsBody: $('settings-body'),
+    settingsImportInput: $('settings-import-input'),
+    slashCommands: $('slash-commands'),
     memoryButton: $('memory-button'),
     memoryButtonLabel: $('memory-button-label'),
     memoryModal: $('memory-modal'),
@@ -714,11 +939,100 @@ ${SITE_READER_RULE_EN}`;
             language: message.language === 'en' ? 'en' : 'ru',
             model: String(message.model || ''),
             continuationInThink: message.continuationInThink === true,
-            thinkingOpen: false,
+            thinkingOpen: typeof message.thinkingOpen === 'boolean' ? message.thinkingOpen : false,
             attachment: normalizeAttachment(message.attachment)
           }))
       }));
   }
+
+  function getStoredThemeSetting() {
+    try {
+      const value = localStorage.getItem(STORAGE.theme);
+      return value === 'light' || value === 'dark' ? value : 'auto';
+    } catch (error) {
+      return 'auto';
+    }
+  }
+
+  const DEFAULT_SETTINGS = {
+    customPrompt: '',
+    customPromptEnabled: false,
+    persona: 'standard',
+    autoMemory: true,
+    followUpSuggestions: true,
+    autoReadLinks: readStorage(STORAGE.siteReader, false) === true,
+    autoExpandThinking: true,
+    autoRetryNetwork: true,
+    responseLength: 'balanced',
+    creativity: 'balanced',
+    autoStructure: true,
+    theme: getStoredThemeSetting(),
+    accent: 'ice',
+    fontSize: 15.5,
+    columnWidth: 840,
+    aurora: true,
+    dynamicIsland: true,
+    compactCode: true,
+    showMessageTime: true,
+    showMessageStats: false,
+    glassBlur: 'standard',
+    language: readStorage(STORAGE.language, 'ru') === 'en' ? 'en' : 'ru',
+    enterSends: true,
+    showVoiceButton: true,
+    smartScroll: true,
+    slashCommands: true,
+    autoFocus: true,
+    haptics: true,
+    imageQuality: 'high',
+    showShortcutGuide: false,
+    ttsRate: 1,
+    ttsPitch: 0.9,
+    completionSound: false,
+    autoStopSpeech: true,
+    autoSendDictation: false
+  };
+
+  function normalizeSettings(value) {
+    const stored = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    const result = { ...DEFAULT_SETTINGS, ...stored };
+    [
+      'customPromptEnabled', 'autoMemory', 'followUpSuggestions', 'autoReadLinks', 'autoExpandThinking',
+      'autoRetryNetwork', 'autoStructure', 'aurora', 'dynamicIsland', 'compactCode', 'showMessageTime',
+      'showMessageStats', 'enterSends', 'showVoiceButton', 'smartScroll', 'slashCommands', 'autoFocus',
+      'haptics', 'showShortcutGuide', 'completionSound', 'autoStopSpeech', 'autoSendDictation'
+    ].forEach((key) => {
+      result[key] = Boolean(result[key]);
+    });
+    result.customPrompt = String(result.customPrompt || '').slice(0, 5000);
+    const enums = {
+      persona: ['standard', 'strict', 'friendly', 'brief', 'humor', 'teacher', 'business'],
+      responseLength: ['compact', 'balanced', 'detailed'],
+      creativity: ['precise', 'balanced', 'creative'],
+      theme: ['dark', 'light', 'auto'],
+      accent: ['ice', 'indigo', 'emerald', 'amber', 'coral', 'silver'],
+      glassBlur: ['standard', 'maximum', 'economy'],
+      language: ['ru', 'en'],
+      imageQuality: ['high', 'data']
+    };
+    Object.entries(enums).forEach(([key, values]) => {
+      if (!values.includes(result[key])) result[key] = DEFAULT_SETTINGS[key];
+    });
+    if (![14, 15.5, 17.5, 19].includes(Number(result.fontSize))) result.fontSize = DEFAULT_SETTINGS.fontSize;
+    else result.fontSize = Number(result.fontSize);
+    if (![740, 840, 1040].includes(Number(result.columnWidth))) result.columnWidth = DEFAULT_SETTINGS.columnWidth;
+    else result.columnWidth = Number(result.columnWidth);
+    if (![0.85, 1, 1.15, 1.3].includes(Number(result.ttsRate))) result.ttsRate = DEFAULT_SETTINGS.ttsRate;
+    else result.ttsRate = Number(result.ttsRate);
+    if (![0.82, 0.9, 1].includes(Number(result.ttsPitch))) result.ttsPitch = DEFAULT_SETTINGS.ttsPitch;
+    else result.ttsPitch = Number(result.ttsPitch);
+    return result;
+  }
+
+  let settings = normalizeSettings(readStorage(STORAGE.settings, {}));
+  let settingsTab = 'ai';
+  let settingsConfirmAction = null;
+  let pendingImportChats = null;
+  let pendingImportMemory = null;
 
   let chats = normalizeChats(readStorage(STORAGE.chats, []));
   let activeChatId = readStorage(STORAGE.activeChat, null);
@@ -726,8 +1040,8 @@ ${SITE_READER_RULE_EN}`;
     activeChatId = null;
   }
   let currentMode = readStorage(STORAGE.mode, 'quick') === 'think' ? 'think' : 'quick';
-  let siteReaderEnabled = readStorage(STORAGE.siteReader, false) === true;
-  let currentLanguage = readStorage(STORAGE.language, 'ru') === 'en' ? 'en' : 'ru';
+  let siteReaderEnabled = settings.autoReadLinks === true;
+  let currentLanguage = settings.language === 'en' ? 'en' : 'ru';
   let selectedModel = readStorage(STORAGE.model, 'v1') === 'coder' ? 'coder' : 'v1';
   let usage = readStorage(STORAGE.usage, { date: getDayKey(), general: 0, coder: 0, think: 0, uploads: 0 });
   if (!usage || typeof usage !== 'object') usage = { date: getDayKey(), general: 0, coder: 0, think: 0, uploads: 0 };
@@ -865,7 +1179,9 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function renderMemory() {
-    if (refs.memoryButtonLabel) refs.memoryButtonLabel.textContent = `🧠 Память (${userMemory.length})`;
+    const memoryCount = userMemory.length;
+    if (refs.memoryButtonLabel) refs.memoryButtonLabel.textContent = currentLanguage === 'en' ? `🧠 Memory (${memoryCount})` : `🧠 Память (${memoryCount})`;
+    if (refs.profileMemoryLabel) refs.profileMemoryLabel.textContent = currentLanguage === 'en' ? `🧠 User memory (${memoryCount})` : `🧠 Память о пользователе (${memoryCount})`;
     if (!refs.memoryList) return;
     refs.memoryList.replaceChildren();
     if (!userMemory.length) {
@@ -1015,8 +1331,8 @@ ${SITE_READER_RULE_EN}`;
     const button = refs.voiceInputButton;
     if (!button) return;
     const label = voiceShouldListen ? 'Остановить диктовку' : 'Диктовать вопрос';
-    button.hidden = !voiceSupported;
-    button.disabled = !voiceSupported || isGenerating;
+    button.hidden = !voiceSupported || !settings.showVoiceButton;
+    button.disabled = !voiceSupported || !settings.showVoiceButton || isGenerating;
     button.classList.toggle('listening', voiceShouldListen);
     button.setAttribute('aria-pressed', String(voiceShouldListen));
     button.title = t(label);
@@ -1126,6 +1442,13 @@ ${SITE_READER_RULE_EN}`;
         voiceInterimTranscript = '';
         renderVoiceTranscript();
       }
+      if (settings.autoSendDictation && hasResult && voiceFinalTranscript.trim() && !isGenerating) {
+        const dictatedText = joinVoiceTranscript(voiceBaseText, voiceFinalTranscript).trim();
+        voiceShouldListen = false;
+        updateVoiceButton();
+        if (dictatedText) sendMessage(dictatedText, { attachment: null });
+        return;
+      }
       if (voiceShouldListen && !isGenerating && hasResult) {
         voiceRestartTimer = setTimeout(() => {
           voiceRestartTimer = null;
@@ -1202,10 +1525,13 @@ ${SITE_READER_RULE_EN}`;
   function setLanguage(language) {
     stopVoiceInput();
     currentLanguage = language === 'en' ? 'en' : 'ru';
+    settings.language = currentLanguage;
+    saveSettings();
     writeStorage(STORAGE.language, currentLanguage);
     messageElementCache = new WeakMap();
     applyLanguage();
     renderAll();
+    if (refs.settingsModal && !refs.settingsModal.hidden) renderSettings();
   }
 
   function toggleLanguage() {
@@ -1458,8 +1784,8 @@ ${SITE_READER_RULE_EN}`;
     const voice = selectSpeechVoice();
     if (voice) utterance.voice = voice;
     utterance.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
-    utterance.pitch = voice ? 1 : 0.88;
-    utterance.rate = 1.02;
+    utterance.pitch = settings.ttsPitch;
+    utterance.rate = settings.ttsRate;
     activeSpeechButton = button;
     button.classList.add('speaking');
     button.dataset.icon = 'square';
@@ -1654,6 +1980,13 @@ ${SITE_READER_RULE_EN}`;
       button.dataset.action = action;
       button.title = t(label);
       button.setAttribute('aria-label', t(label));
+      if (action === 'toggle-chat-menu') {
+        button.classList.add('chat-menu-trigger');
+        button.textContent = '•••';
+        button.setAttribute('aria-haspopup', 'menu');
+        button.setAttribute('aria-expanded', 'false');
+        return button;
+      }
       button.innerHTML = `<i data-lucide="${icon}"></i>`;
       return button;
     };
@@ -1674,9 +2007,10 @@ ${SITE_READER_RULE_EN}`;
       );
     } else {
       const menuActions = [
-        makeMenuAction(chat.pinned ? 'unpin' : 'pin', chat.pinned ? 'pin-off' : 'pin', chat.pinned ? 'Открепить чат' : 'Закрепить чат'),
         makeMenuAction('rename', 'pencil', 'Переименовать чат'),
-        makeMenuAction('export', 'download', 'Экспортировать чат')
+        makeMenuAction(chat.pinned ? 'unpin' : 'pin', chat.pinned ? 'pin-off' : 'pin', chat.pinned ? 'Открепить чат' : 'Закрепить чат'),
+        makeMenuAction('duplicate', 'copy', 'Дублировать чат'),
+        makeMenuAction('export', 'download', 'Скачать чат (.md)')
       ];
       if (chat.id === activeChatId) menuActions.push(makeMenuAction('clear-chat', 'eraser', 'Очистить текущий чат'));
       menuActions.push(makeMenuAction('delete', 'trash-2', 'Удалить чат', 'danger'));
@@ -2163,7 +2497,7 @@ ${SITE_READER_RULE_EN}`;
   function renderDynamicIsland() {
     const island = refs.dynamicIsland;
     if (!island) return;
-    const active = Boolean(isGenerating && activeGeneration);
+    const active = Boolean(settings.dynamicIsland && isGenerating && activeGeneration);
     if (active) {
       if (dynamicIslandHideTimer) {
         clearTimeout(dynamicIslandHideTimer);
@@ -2450,6 +2784,7 @@ ${SITE_READER_RULE_EN}`;
     const time = document.createElement('time');
     time.dateTime = new Date(message.createdAt).toISOString();
     time.textContent = formatTime(message.createdAt);
+    time.hidden = !settings.showMessageTime;
     meta.append(author, time);
     body.append(meta);
     if (message.role === 'user') {
@@ -2571,8 +2906,17 @@ ${SITE_READER_RULE_EN}`;
         continueButton.querySelector('span').textContent = t('Продолжить');
         content.append(continueButton);
       }
-      if (!streaming && displayContent.trim()) {
+      if (!streaming && settings.followUpSuggestions && displayContent.trim()) {
         content.append(createFollowUpChips(message));
+      }
+      if (settings.showMessageStats && displayContent.trim()) {
+        const stats = document.createElement('div');
+        stats.className = 'message-stats';
+        const words = displayContent.trim().split(/\s+/).filter(Boolean).length;
+        stats.textContent = currentLanguage === 'en'
+          ? `${words} words · ${displayContent.length} characters`
+          : `${words} слов · ${displayContent.length} символов`;
+        content.append(stats);
       }
       body.append(content);
     }
@@ -2789,7 +3133,8 @@ ${SITE_READER_RULE_EN}`;
     const width = image.naturalWidth || image.width;
     const height = image.naturalHeight || image.height;
     if (!width || !height) throw new Error('Изображение имеет нулевой размер.');
-    const scale = Math.min(1, 1280 / Math.max(width, height));
+    const maxDimension = settings.imageQuality === 'data' ? 800 : 1280;
+    const scale = Math.min(1, maxDimension / Math.max(width, height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
@@ -2798,7 +3143,7 @@ ${SITE_READER_RULE_EN}`;
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.85);
+    return canvas.toDataURL('image/jpeg', settings.imageQuality === 'data' ? 0.65 : 0.85);
   }
 
   function showUploadLimitExceeded() {
@@ -3029,6 +3374,8 @@ ${SITE_READER_RULE_EN}`;
   function setSiteReader(enabled) {
     if (isGenerating) return;
     siteReaderEnabled = Boolean(enabled);
+    settings.autoReadLinks = siteReaderEnabled;
+    saveSettings();
     writeStorage(STORAGE.siteReader, siteReaderEnabled);
     renderMode();
     renderComposerState();
@@ -3136,7 +3483,7 @@ ${SITE_READER_RULE_EN}`;
     state.reasoning += text;
     state.message.reasoning = state.reasoning;
     state.message.reasoningDuration = Date.now() - state.reasoningStartedAt;
-    state.message.thinkingOpen = true;
+    state.message.thinkingOpen = settings.autoExpandThinking === true;
     startThinkingStatus(state.message.id);
     renderDynamicIsland();
     scheduleStreamRender();
@@ -3418,7 +3765,7 @@ ${SITE_READER_RULE_EN}`;
       return await fetch(url, options);
     } catch (error) {
       const transient = error instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(error.message || '');
-      if (signal.aborted || error.name === 'AbortError' || !transient || attempt >= 1) throw error;
+      if (signal.aborted || error.name === 'AbortError' || !transient || attempt >= (settings.autoRetryNetwork ? 1 : 0)) throw error;
       await delayWithAbort(1000, signal);
       return fetchWithRetry(url, options, signal, attempt + 1);
     }
@@ -3547,11 +3894,22 @@ ${SITE_READER_RULE_EN}`;
 
   function getSystemPrompt({ model = selectedModel, language = currentLanguage, mode = currentMode } = {}) {
     const config = MODEL_CONFIG[model] || MODEL_CONFIG.v1;
-    const basePrompt = language === 'en' ? config.systemPromptEn : config.systemPrompt;
+    const locale = language === 'en' ? 'en' : 'ru';
+    const basePrompt = locale === 'en' ? config.systemPromptEn : config.systemPrompt;
     const role = activePromptRole && PROMPT_ROLES[activePromptRole];
-    const roleInstruction = role ? `\n\n${language === 'en' ? role.instruction.en : role.instruction.ru}` : '';
-    const thinkInstruction = mode === 'think' ? `\n\n${language === 'en' ? DEEPTHINK_TOKEN_RULE_EN : DEEPTHINK_TOKEN_RULE}` : '';
-    return `${basePrompt}\n${LANGUAGE_RULES[language]}${roleInstruction}${thinkInstruction}`;
+    const roleInstruction = role ? `\n\n${locale === 'en' ? role.instruction.en : role.instruction.ru}` : '';
+    const thinkInstruction = mode === 'think' ? `\n\n${locale === 'en' ? DEEPTHINK_TOKEN_RULE_EN : DEEPTHINK_TOKEN_RULE}` : '';
+    const personaInstruction = settings.persona !== 'standard' && PERSONA_INSTRUCTIONS[settings.persona]
+      ? `\n\n${PERSONA_INSTRUCTIONS[settings.persona][locale]}`
+      : '';
+    const lengthInstruction = RESPONSE_LENGTH_INSTRUCTIONS[settings.responseLength]
+      ? `\n\n${RESPONSE_LENGTH_INSTRUCTIONS[settings.responseLength][locale]}`
+      : '';
+    const structureInstruction = settings.autoStructure ? `\n\n${STRUCTURE_INSTRUCTION[locale]}` : '';
+    const customInstruction = settings.customPromptEnabled && settings.customPrompt.trim()
+      ? `\n\n${settings.customPrompt.trim()}`
+      : '';
+    return `${basePrompt}\n${LANGUAGE_RULES[locale]}${roleInstruction}${thinkInstruction}${personaInstruction}${lengthInstruction}${structureInstruction}${customInstruction}`;
   }
 
   function buildRequestMessages(chat, assistantId, systemPrompt) {
@@ -3594,8 +3952,37 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function getRequestTemperature(mode = currentMode, model = selectedModel) {
-    if (model === 'coder') return 0.25;
-    return mode === 'think' ? 0.55 : 0.65;
+    const base = model === 'coder' ? 0.25 : mode === 'think' ? 0.55 : 0.65;
+    if (settings.creativity === 'precise') return Math.max(0, base - 0.15);
+    if (settings.creativity === 'creative') return Math.min(1, base + 0.15);
+    return base;
+  }
+
+  function playCompletionSound() {
+    if (!settings.completionSound) return;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    try {
+      const context = new AudioContextClass();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(660, context.currentTime);
+      oscillator.frequency.exponentialRampToValueAtTime(880, context.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.0001, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.08, context.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.22);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + 0.24);
+      oscillator.onended = () => {
+        try {
+          const closing = context.close();
+          if (closing && closing.catch) closing.catch(() => {});
+        } catch (error) {}
+      };
+    } catch (error) {}
   }
 
   async function requestAssistant(chat, { consumeLimits = true, siteContext = null, continuationMessage = null } = {}) {
@@ -3628,7 +4015,7 @@ ${SITE_READER_RULE_EN}`;
       language: currentLanguage,
       model: currentMode === 'quick' ? FLASH_MODEL : MODE_CONFIG[currentMode].model,
       continuationInThink: false,
-      thinkingOpen: false,
+      thinkingOpen: settings.autoExpandThinking === true,
       siteStatus: 'idle',
       siteSources: []
     };
@@ -3669,7 +4056,9 @@ ${SITE_READER_RULE_EN}`;
     activeGeneration = { chatId: chat.id, messageId: assistantMessage.id, controller, state, startedAt: Date.now(), continuation: isContinuation };
     saveChats();
     renderAll();
-    requestAnimationFrame(() => scrollToAnswer(assistantMessage.id));
+    requestAnimationFrame(() => {
+      if (settings.smartScroll) scrollToAnswer(assistantMessage.id);
+    });
     thinkingTimer = setInterval(updateThinkingTimers, 250);
     try {
       let requestMessages = initialRequestMessages;
@@ -3718,6 +4107,7 @@ ${SITE_READER_RULE_EN}`;
         const error = new Error('EMPTY_RESPONSE');
         throw error;
       }
+      playCompletionSound();
       chat.feedbackSignal = null;
       chat.updatedAt = Date.now();
       saveChats();
@@ -3808,6 +4198,11 @@ ${SITE_READER_RULE_EN}`;
 
   async function sendMessage(textOverride, options = {}) {
     stopVoiceInput();
+    if (settings.autoStopSpeech && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      if (activeSpeechButton) resetSpeechAction(activeSpeechButton);
+      activeSpeechButton = null;
+    }
     if (isGenerating) {
       stopGeneration();
       return;
@@ -3852,7 +4247,7 @@ ${SITE_READER_RULE_EN}`;
     };
     if (options.siteContext) setSiteContext(userMessage, options.siteContext);
     chat.messages.push(userMessage);
-    saveUserMemoryFacts(extractUserMemoryFacts(text));
+    if (settings.autoMemory) saveUserMemoryFacts(extractUserMemoryFacts(text));
     if (firstUserMessage) chat.title = makeTitle(text, attachment);
     chat.updatedAt = Date.now();
     if (!hasOverride) {
@@ -4021,7 +4416,7 @@ ${SITE_READER_RULE_EN}`;
     autoResizeInput();
     renderAll();
     closeMobileSidebar();
-    refs.messageInput.focus();
+    if (settings.autoFocus) refs.messageInput.focus();
   }
 
   function clearCurrentChat(chatId) {
@@ -4071,6 +4466,29 @@ ${SITE_READER_RULE_EN}`;
     deleteConfirmTimer = null;
     deleteConfirmChatId = null;
     renderChatList();
+  }
+
+  function duplicateChat(chatId) {
+    const source = chats.find((chat) => chat.id === chatId);
+    if (!source) return;
+    const now = Date.now();
+    const clone = normalizeChats([{
+      ...source,
+      id: createId(),
+      title: `${source.title} (${t('Копия')})`.slice(0, 80),
+      createdAt: now,
+      updatedAt: now,
+      pinned: false,
+      feedbackSignal: null,
+      messages: source.messages.map((message) => ({ ...message, id: createId() }))
+    }])[0];
+    const index = chats.findIndex((chat) => chat.id === chatId);
+    chats.splice(index + 1, 0, clone);
+    activeChatId = clone.id;
+    saveChats();
+    renderAll();
+    closeMobileSidebar();
+    showToast('Чат дублирован', 'success');
   }
 
   function deleteChat(chatId) {
@@ -4145,6 +4563,8 @@ ${SITE_READER_RULE_EN}`;
 
   function toggleTheme() {
     const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    settings.theme = next;
+    saveSettings();
     document.documentElement.dataset.theme = next;
     try {
       localStorage.setItem(STORAGE.theme, next);
@@ -4275,8 +4695,13 @@ ${SITE_READER_RULE_EN}`;
       if (!event.target.closest('#model-selector')) closeModelDropdown();
       if (!event.target.closest('.attachment-picker')) closeAttachmentMenu();
       document.querySelectorAll('.chat-context-menu').forEach((menu) => {
-        if (!event.target.closest('.chat-actions')) menu.hidden = true;
+        if (!event.target.closest('.chat-actions')) {
+          menu.hidden = true;
+          const trigger = menu.closest('.chat-actions') && menu.closest('.chat-actions').querySelector('[data-action="toggle-chat-menu"]');
+          if (trigger) trigger.setAttribute('aria-expanded', 'false');
+        }
       });
+      if (!event.target.closest('.profile-card')) closeProfileMenu();
     });
     refs.welcomeHeroScene.addEventListener('pointermove', handleHeroPointer);
     refs.welcomeHeroScene.addEventListener('pointerleave', resetHeroPointer);
@@ -4315,8 +4740,11 @@ ${SITE_READER_RULE_EN}`;
         const shouldOpen = menu.hidden;
         document.querySelectorAll('.chat-context-menu').forEach((element) => {
           element.hidden = true;
+          const trigger = element.closest('.chat-actions') && element.closest('.chat-actions').querySelector('[data-action="toggle-chat-menu"]');
+          if (trigger) trigger.setAttribute('aria-expanded', 'false');
         });
         menu.hidden = !shouldOpen;
+        actionButton.setAttribute('aria-expanded', String(shouldOpen));
         return;
       }
       const contextMenu = actionButton && actionButton.closest('.chat-context-menu');
@@ -4332,7 +4760,11 @@ ${SITE_READER_RULE_EN}`;
         }
       }
       if (action === 'rename') openRename(chatId);
-      if (action === 'export') openExport(chatId);
+      if (action === 'duplicate') duplicateChat(chatId);
+      if (action === 'export') {
+        exportChatId = chatId;
+        exportChat('md');
+      }
       if (action === 'clear-chat') clearCurrentChat(chatId);
       if (action === 'delete') requestDeleteChat(chatId);
       if (action === 'delete-confirm') deleteChat(chatId);
@@ -4358,10 +4790,12 @@ ${SITE_READER_RULE_EN}`;
     refs.messageInput.addEventListener('input', () => {
       autoResizeInput();
       renderComposerState();
+      renderSlashCommands();
     });
     refs.messageInput.addEventListener('keydown', (event) => {
       const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !coarsePointer) {
+      if (event.key === 'Escape') refs.slashCommands.hidden = true;
+      if (settings.enterSends && event.key === 'Enter' && !event.shiftKey && !event.isComposing && !coarsePointer) {
         event.preventDefault();
         refs.chatForm.requestSubmit();
       }
@@ -4538,6 +4972,700 @@ ${SITE_READER_RULE_EN}`;
     if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewportHeight);
   }
 
+  function saveSettings() {
+    writeStorage(STORAGE.settings, settings);
+  }
+
+  function applyThemeSetting() {
+    const theme = settings.theme === 'auto'
+      ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      : settings.theme;
+    document.documentElement.dataset.theme = theme;
+    if (settings.theme !== 'auto') {
+      try {
+        localStorage.setItem(STORAGE.theme, theme);
+      } catch (error) {}
+    }
+    syncThemeColor(theme);
+    renderThemeControls();
+  }
+
+  function applySettings() {
+    const root = document.documentElement;
+    root.classList.toggle('no-aurora', !settings.aurora);
+    root.classList.toggle('compact-code-off', !settings.compactCode);
+    root.classList.toggle('glass-blur-max', settings.glassBlur === 'maximum');
+    root.classList.toggle('glass-blur-eco', settings.glassBlur === 'economy');
+    root.style.setProperty('--chat-font-size', `${settings.fontSize}px`);
+    root.style.setProperty('--message-column-width', `${settings.columnWidth}px`);
+    const accent = ACCENT_SETTINGS[settings.accent] || ACCENT_SETTINGS.ice;
+    root.style.setProperty('--accent', accent.color);
+    root.style.setProperty('--accent-strong', accent.strong);
+    root.style.setProperty('--accent-soft', accent.soft);
+    root.style.setProperty('--cyan', accent.cyan);
+    root.style.setProperty('--ambient-primary', accent.ambient);
+    root.style.setProperty('--ambient-glow', accent.glow);
+    applyThemeSetting();
+    if (currentLanguage !== settings.language) {
+      currentLanguage = settings.language;
+      writeStorage(STORAGE.language, currentLanguage);
+      applyLanguage();
+    }
+    if (siteReaderEnabled !== settings.autoReadLinks) {
+      siteReaderEnabled = settings.autoReadLinks;
+      writeStorage(STORAGE.siteReader, siteReaderEnabled);
+      renderMode();
+    }
+    updateVoiceButton();
+  }
+
+  function updateSetting(key, value) {
+    if (key === 'language') {
+      settings.language = value === 'en' ? 'en' : 'ru';
+      saveSettings();
+      setLanguage(settings.language);
+      if (refs.settingsModal && !refs.settingsModal.hidden) renderSettings();
+      return;
+    }
+    settings[key] = value;
+    messageElementCache = new WeakMap();
+    if (key === 'autoExpandThinking') {
+      chats.forEach((chat) => chat.messages.forEach((message) => {
+        if (message.role === 'assistant') message.thinkingOpen = Boolean(value);
+      }));
+    }
+    saveSettings();
+    applySettings();
+    renderAll();
+    renderSlashCommands();
+    if (refs.settingsModal && !refs.settingsModal.hidden) renderSettings();
+  }
+
+  function closeProfileMenu() {
+    if (refs.profileQuickMenu) refs.profileQuickMenu.hidden = true;
+    if (refs.profileMenuButton) refs.profileMenuButton.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleProfileMenu() {
+    if (!refs.profileQuickMenu || !refs.profileMenuButton) return;
+    const willOpen = refs.profileQuickMenu.hidden;
+    refs.profileQuickMenu.hidden = !willOpen;
+    refs.profileMenuButton.setAttribute('aria-expanded', String(willOpen));
+  }
+
+  function openProfileAction(action) {
+    closeProfileMenu();
+    if (action === 'new-chat') newChat();
+    if (action === 'limits') openFreeLimits();
+    if (action === 'memory') {
+      renderMemory();
+      openModal('memory-modal');
+    }
+    if (action === 'prompt') openSettings('ai', true);
+    if (action === 'appearance') openSettings('appearance');
+    if (action === 'voice') openSettings('voice');
+    if (action === 'statistics' || action === 'all-settings') openSettings('data');
+  }
+
+  const SLASH_COMMANDS = [
+    { command: '/кратко', label: 'Кратко', prompt: 'Отвечай кратко, строго 3–5 главных тезисов без воды.' },
+    { command: '/объясни', label: 'Объясни', prompt: 'Объясни тему шаг за шагом простыми словами.' },
+    { command: '/код', label: 'Код', prompt: 'Напиши полный рабочий код без заглушек и кратко поясни запуск.' },
+    { command: '/план', label: 'План', prompt: 'Составь пошаговый план действий.' },
+    { command: '/перевод', label: 'Перевод', prompt: 'Переведи текст на английский естественным языком.' },
+    { command: '/идеи', label: 'Идеи', prompt: 'Приведи несколько креативных идей и коротко объясни каждую.' }
+  ];
+
+  function renderSlashCommands() {
+    if (!refs.slashCommands) return;
+    const value = refs.messageInput.value;
+    if (!settings.slashCommands || !value.startsWith('/')) {
+      refs.slashCommands.hidden = true;
+      refs.slashCommands.replaceChildren();
+      return;
+    }
+    const query = value.slice(1).toLocaleLowerCase(currentLanguage === 'en' ? 'en' : 'ru');
+    const commands = SLASH_COMMANDS.filter((item) => item.command.slice(1).toLocaleLowerCase().includes(query));
+    refs.slashCommands.replaceChildren();
+    refs.slashCommands.hidden = !commands.length;
+    commands.forEach((item) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.slashPrompt = item.prompt;
+      const command = document.createElement('strong');
+      command.textContent = item.command;
+      const label = document.createElement('span');
+      label.textContent = t(item.label);
+      button.append(command, label);
+      refs.slashCommands.append(button);
+    });
+  }
+
+  function settingsRow(title, description, control, className = '') {
+    const row = document.createElement('div');
+    row.className = `settings-row ${className}`.trim();
+    const copy = document.createElement('div');
+    copy.className = 'settings-row-copy';
+    const heading = document.createElement('strong');
+    heading.textContent = t(title);
+    copy.append(heading);
+    if (description) {
+      const text = document.createElement('small');
+      text.textContent = t(description);
+      copy.append(text);
+    }
+    row.append(copy, control);
+    return row;
+  }
+
+  function settingsSwitchControl(key) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `settings-switch${settings[key] ? ' active' : ''}`;
+    button.setAttribute('role', 'switch');
+    button.setAttribute('aria-checked', String(Boolean(settings[key])));
+    button.setAttribute('aria-label', t(settings[key] ? 'Выключить' : 'Включить'));
+    button.innerHTML = '<span class="settings-switch-track"><span></span></span>';
+    button.addEventListener('click', () => updateSetting(key, !settings[key]));
+    return button;
+  }
+
+  function settingsToggle(key, title, description) {
+    return settingsRow(title, description, settingsSwitchControl(key));
+  }
+
+  function settingsSelect(key, title, description, options) {
+    const select = document.createElement('select');
+    select.className = 'text-input settings-select';
+    options.forEach(([value, label]) => {
+      const option = document.createElement('option');
+      option.value = String(value);
+      option.textContent = t(label);
+      select.append(option);
+    });
+    select.value = String(settings[key]);
+    select.addEventListener('change', () => {
+      const numeric = ['fontSize', 'columnWidth', 'ttsRate', 'ttsPitch'].includes(key);
+      updateSetting(key, numeric ? Number(select.value) : select.value);
+    });
+    return settingsRow(title, description, select);
+  }
+
+  function settingsAction(title, description, buttonLabel, onClick, options = {}) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `secondary-button settings-action${options.danger ? ' danger' : ''}`;
+    button.textContent = t(buttonLabel);
+    button.addEventListener('click', onClick);
+    return settingsRow(title, description, button, options.rowClass || '');
+  }
+
+  function createCustomPromptControl() {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'settings-custom-control';
+    const textarea = document.createElement('textarea');
+    textarea.className = 'text-input settings-prompt-input';
+    textarea.id = 'custom-system-prompt';
+    textarea.rows = 7;
+    textarea.maxLength = 5000;
+    textarea.value = settings.customPrompt;
+    textarea.placeholder = t('Ваш системный промпт для Quasar...');
+    const counter = document.createElement('div');
+    counter.className = 'settings-counter';
+    const updateCounter = () => {
+      counter.textContent = `${textarea.value.length} / 5 000`;
+      counter.classList.toggle('warning', textarea.value.length > 4500);
+    };
+    textarea.addEventListener('input', () => {
+      settings.customPrompt = textarea.value.slice(0, 5000);
+      saveSettings();
+      updateCounter();
+    });
+    updateCounter();
+    const enabled = document.createElement('div');
+    enabled.className = 'settings-custom-enabled';
+    const enabledLabel = document.createElement('span');
+    enabledLabel.textContent = t('Включить свой промпт');
+    enabled.append(enabledLabel, settingsSwitchControl('customPromptEnabled'));
+    const actions = document.createElement('div');
+    actions.className = 'settings-inline-actions';
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'primary-button';
+    save.textContent = t('Сохранить');
+    save.addEventListener('click', () => {
+      settings.customPrompt = textarea.value.slice(0, 5000);
+      saveSettings();
+      applySettings();
+      showToast('Свой промпт сохранён', 'success');
+    });
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'secondary-button';
+    copy.textContent = t('Скопировать');
+    copy.addEventListener('click', async () => {
+      const copied = await copyText(settings.customPrompt);
+      if (copied) showToast('Промпт скопирован', 'success');
+    });
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'secondary-button danger';
+    clear.textContent = t('Очистить');
+    clear.addEventListener('click', () => {
+      textarea.value = '';
+      settings.customPrompt = '';
+      saveSettings();
+      updateCounter();
+      showToast('Свой промпт очищен', 'success');
+    });
+    actions.append(save, copy, clear);
+    wrapper.append(textarea, counter, enabled, actions);
+    return settingsRow('📝 Свой системный промпт (до 5 000 символов)', 'Текст добавляется в системный промпт во всех чатах при включённом тумблере.', wrapper, 'settings-row-custom');
+  }
+
+  function createPersonaChips() {
+    const labels = {
+      standard: 'Стандартный', strict: 'Строгий эксперт', friendly: 'Дружелюбный наставник',
+      brief: 'Кратко без воды', humor: 'С юмором', teacher: 'Учитель для учёбы', business: 'Бизнес-стратег'
+    };
+    const wrapper = document.createElement('div');
+    wrapper.className = 'settings-chips';
+    Object.keys(PERSONA_INSTRUCTIONS).forEach((key) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = settings.persona === key ? 'active' : '';
+      button.textContent = t(labels[key]);
+      button.addEventListener('click', () => updateSetting('persona', key));
+      wrapper.append(button);
+    });
+    return settingsRow('🎭 Пресеты характера ИИ', 'Выберите стиль общения в один клик.', wrapper);
+  }
+
+  function renderAiSettings() {
+    refs.settingsBody.append(
+      createCustomPromptControl(),
+      createPersonaChips(),
+      settingsToggle('autoMemory', '🧠 Авто-память между диалогами', 'Автоматически запоминать имя, город, возраст и факты о пользователе.'),
+      settingsToggle('followUpSuggestions', '💡 Умные кнопки-продолжения', 'Показывать 2–3 чипа продолжения под ответами.'),
+      settingsToggle('autoReadLinks', '🌐 Авто-чтение ссылок при вставке URL', 'Automatically read public links when they are inserted.'),
+      settingsToggle('autoExpandThinking', '🧩 Авто-раскрытие блока мыслей DeepThink', 'Открывать рассуждения автоматически.'),
+      settingsToggle('autoRetryNetwork', '🔄 Авто-повтор при сбое сети', 'Повторять запрос один раз при временной сетевой ошибке.'),
+      settingsSelect('responseLength', '📏 Формат длины ответов', 'Управляет инструкцией к каждому запросу.', [
+        ['compact', 'Компактно'], ['balanced', 'Сбалансированно'], ['detailed', 'Максимально подробно']
+      ]),
+      settingsSelect('creativity', '🎯 Уровень креативности ответов', 'Точность также влияет на temperature.', [
+        ['precise', 'Точный (строгие факты)'], ['balanced', 'Сбалансированный'], ['creative', 'Творческий']
+      ]),
+      settingsToggle('autoStructure', '📚 Авто-структурирование длинных ответов', 'Автоматически добавлять заголовки и списки в инструкцию.'),
+      settingsAction('🔁 Сбросить настройки ИИ к стандартным', 'Вернуть параметры первой вкладки к стандартным.', 'Сбросить', resetAiSettings, { danger: true })
+    );
+  }
+
+  function renderAppearanceSettings() {
+    refs.settingsBody.append(
+      settingsSelect('theme', '🌓 Тема оформления', 'Тёмная, светлая или системная.', [
+        ['dark', 'Тёмная (Обсидиан)'], ['light', 'Светлая (Apple Frost)'], ['auto', 'Авто (системная)']
+      ]),
+      settingsSelect('accent', '🎨 Акцентный цвет подсветки', 'Применяется ко всем активным элементам.', [
+        ['ice', 'Ледяной голубой'], ['indigo', 'Сапфировый индиго'], ['emerald', 'Изумерудный'],
+        ['amber', 'Золотой янтарь'], ['coral', 'Коралловый'], ['silver', 'Серебристо-белый']
+      ]),
+      settingsSelect('fontSize', '🔤 Размер шрифта в чате', 'Применяется к сообщениям ассистента.', [
+        [14, 'Мелкий (14px)'], [15.5, 'Обычный (15.5px)'], [17.5, 'Крупный (17.5px)'], [19, 'Очень крупный (19px)']
+      ]),
+      settingsSelect('columnWidth', '📐 Ширина колонки сообщений на ПК', 'Доступные widths: 740, 840 и 1040 px.', [
+        [740, 'Узкая (740px)'], [840, 'Стандартная (840px)'], [1040, 'Широкая (1040px)']
+      ]),
+      settingsToggle('aurora', '✨ Живое свечение фона Aurora и анимации', 'Отключить фоновые световые сферы и анимации.'),
+      settingsToggle('dynamicIsland', '🏝️ Плавающий живой остров статуса', 'Показывать статус генерации в верхней части экрана.'),
+      settingsToggle('compactCode', '💻 Компактные окна кода с внутренней прокруткой', 'Ограничивать высоту код-блоков 300px.'),
+      settingsToggle('showMessageTime', '🕒 Показывать время отправки', 'Показывать время под сообщениями.'),
+      settingsToggle('showMessageStats', '📊 Показывать счётчик слов и символов', 'Показывать статистику под длинными ответами.'),
+      settingsSelect('glassBlur', '🪞 Интенсивность размытия стекла', 'Стандартная, максимальная или экономная.', [
+        ['standard', 'Стандартная'], ['maximum', 'Максимальная'], ['economy', 'Экономная']
+      ])
+    );
+  }
+
+  function renderInputSettings() {
+    refs.settingsBody.append(
+      settingsSelect('language', '🌐 Язык интерфейса и ответов', 'RU или EN.', [['ru', 'Русский (RU)'], ['en', 'English (EN)']]),
+      settingsToggle('enterSends', '⏎ Поведение клавиши Enter', 'Enter отправляет, Shift+Enter переносит строку.'),
+      settingsToggle('showVoiceButton', '🎤 Кнопка голосового ввода', 'Показывать или скрывать микрофон в капсуле.'),
+      settingsToggle('smartScroll', '📜 Умный автоскролл к началу ответа', 'Плавно перемещать экран к началу нового ответа.'),
+      settingsToggle('slashCommands', '⚡ Быстрые слэш-команды', '/кратко, /объясни, /код, /план, /перевод, /идеи.'),
+      settingsToggle('autoFocus', '🎯 Автофокус при создании нового чата', 'Автоматически фокусировать поле ввода.'),
+      settingsToggle('haptics', '📳 Тактильный виброотклик', 'Короткая вибрация при нажатии кнопок на поддерживаемых телефонах.'),
+      settingsSelect('imageQuality', '🖼️ Авто-сжатие загружаемых фото', 'Выберите качество или экономию трафика.', [
+        ['high', 'Высокое качество'], ['data', 'Экономия трафика']
+      ]),
+      settingsAction('⌨️ Шпаргалка горячих клавиш', 'Ctrl+K, Esc и Shift+Enter.', settings.showShortcutGuide ? 'Скрыть' : 'Показать', () => updateSetting('showShortcutGuide', !settings.showShortcutGuide))
+    );
+    if (settings.showShortcutGuide) {
+      const guide = document.createElement('div');
+      guide.className = 'settings-shortcut-guide';
+      [['Ctrl + K', 'Новый чат'], ['Esc', 'Закрыть меню и модальные окна'], ['Shift + Enter', 'Перенос строки']].forEach(([key, label]) => {
+        const row = document.createElement('div');
+        const keyElement = document.createElement('kbd');
+        keyElement.textContent = key;
+        const text = document.createElement('span');
+        text.textContent = t(label);
+        row.append(keyElement, text);
+        guide.append(row);
+      });
+      refs.settingsBody.append(guide);
+    }
+  }
+
+  function renderVoiceSettings() {
+    refs.settingsBody.append(
+      settingsSelect('ttsRate', '🗣️ Скорость мужского голоса озвучки', 'Скорость SpeechSynthesis.', [
+        [0.85, '0.85x'], [1, '1.0x'], [1.15, '1.15x'], [1.3, '1.3x']
+      ]),
+      settingsSelect('ttsPitch', '🎚️ Тембр голоса', 'Глубокий баритон, естественный или стандартный.', [
+        [0.82, 'Глубокий баритон (0.82)'], [0.9, 'Естественный мужской (0.90)'], [1, 'Стандартный (1.0)']
+      ]),
+      settingsAction('▶️ Проверить мужской голос сейчас', 'Локальная тестовая фраза без API и разметки.', 'Проверить', testVoice, {}),
+      settingsToggle('completionSound', '🔔 Звуковой сигнал завершения ответа', 'Мягкий звук через Web Audio API.'),
+      settingsToggle('autoStopSpeech', '🔇 Авто-остановка озвучки при новом вопросе', 'Останавливать текущую озвучку при отправке.'),
+      settingsToggle('autoSendDictation', '🎙️ Авто-отправка после диктовки', 'Отправлять текст автоматически после завершения распознавания.')
+    );
+  }
+
+  function renderDataSettings() {
+    const messagesCount = chats.reduce((total, chat) => total + chat.messages.length, 0);
+    const charactersCount = chats.reduce((total, chat) => total + chat.messages.reduce((sum, message) => sum + String(message.content || '').length, 0), 0);
+    const stats = document.createElement('div');
+    stats.className = 'settings-stats-grid';
+    [['Диалоги', chats.length], ['Сообщения', messagesCount], ['Символы', charactersCount], ['Факты в памяти', userMemory.length]].forEach(([label, value]) => {
+      const card = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.textContent = String(value);
+      const span = document.createElement('span');
+      span.textContent = t(label);
+      card.append(strong, span);
+      stats.append(card);
+    });
+    refs.settingsBody.append(settingsRow('📊 Детальная статистика', 'Живые счётчики текущего браузера.', stats));
+    if (pendingImportChats) {
+      const importPanel = document.createElement('div');
+      importPanel.className = 'settings-import-confirm';
+      const text = document.createElement('span');
+      text.textContent = currentLanguage === 'en'
+        ? `Ready to import chats: ${pendingImportChats.length}`
+        : `Готов импортировать диалогов: ${pendingImportChats.length}`;
+      const confirm = document.createElement('button');
+      confirm.type = 'button';
+      confirm.className = 'primary-button';
+      confirm.textContent = t('Точно импортировать');
+      confirm.addEventListener('click', confirmChatImport);
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'secondary-button';
+      cancel.textContent = t('Отмена');
+      cancel.addEventListener('click', () => {
+        pendingImportChats = null;
+        pendingImportMemory = null;
+        renderSettings();
+      });
+      importPanel.append(text, confirm, cancel);
+      refs.settingsBody.append(importPanel);
+    }
+    refs.settingsBody.append(
+      settingsAction('🧠 Редактор постоянной памяти', 'Открыть список фактов и добавить или удалить запись.', 'Открыть память', () => {
+        closeModal('settings-modal');
+        renderMemory();
+        openModal('memory-modal');
+      }),
+      settingsAction('📦 Экспорт всех диалогов (.json)', 'Полная резервная копия чатов.', 'Скачать JSON', exportAllChatsJson),
+      settingsAction('📄 Экспорт всех диалогов (.txt)', 'Единый текстовый документ.', 'Скачать TXT', exportAllChatsTxt),
+      settingsAction('📥 Импорт резервной копии (.json)', 'Выберите JSON-файл и подтвердите восстановление.', 'Выбрать файл', () => refs.settingsImportInput && refs.settingsImportInput.click()),
+      settingsAction('🧹 Очистить кэш прочитанных веб-страниц', 'Сбросить сохранённый контекст ссылок.', 'Очистить кэш', clearSiteCache),
+      settingsAction('🔄 Сбросить все настройки к заводским', 'Первый клик включает подтверждение, второй выполняет сброс.', settingsConfirmAction === 'reset-settings' ? 'Точно сбросить?' : 'Сбросить', () => handleSettingsConfirmation('reset-settings', resetAllSettings), { danger: true }),
+      settingsAction('🗑️ Удалить всю историю диалогов', 'Первый клик включает подтверждение, второй удаляет историю.', settingsConfirmAction === 'delete-history' ? 'Точно удалить?' : 'Удалить историю', () => handleSettingsConfirmation('delete-history', deleteAllChats), { danger: true })
+    );
+    if (settingsConfirmAction) {
+      refs.settingsBody.append(settingsAction('Отмена подтверждения', 'Отменить выбранное опасное действие.', 'Отмена', () => {
+        settingsConfirmAction = null;
+        renderSettings();
+      }));
+    }
+  }
+
+  function renderSettings() {
+    if (!refs.settingsBody) return;
+    document.querySelectorAll('[data-settings-tab]').forEach((button) => {
+      const active = button.dataset.settingsTab === settingsTab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+    });
+    refs.settingsBody.replaceChildren();
+    if (settingsTab === 'ai') renderAiSettings();
+    if (settingsTab === 'appearance') renderAppearanceSettings();
+    if (settingsTab === 'input') renderInputSettings();
+    if (settingsTab === 'voice') renderVoiceSettings();
+    if (settingsTab === 'data') renderDataSettings();
+    refreshIcons();
+  }
+
+  function openSettings(tab = 'ai', focusPrompt = false) {
+    settingsTab = ['ai', 'appearance', 'input', 'voice', 'data'].includes(tab) ? tab : 'ai';
+    settingsConfirmAction = null;
+    closeProfileMenu();
+    closeMobileSidebar();
+    renderSettings();
+    openModal('settings-modal');
+    if (focusPrompt) {
+      setTimeout(() => {
+        const textarea = $('custom-system-prompt');
+        if (textarea) {
+          textarea.focus();
+          textarea.select();
+        }
+      }, 80);
+    }
+  }
+
+  function resetAiSettings() {
+    [
+      'customPrompt', 'customPromptEnabled', 'persona', 'autoMemory', 'followUpSuggestions',
+      'autoReadLinks', 'autoExpandThinking', 'autoRetryNetwork', 'responseLength', 'creativity', 'autoStructure'
+    ].forEach((key) => {
+      settings[key] = DEFAULT_SETTINGS[key];
+    });
+    saveSettings();
+    applySettings();
+    renderAll();
+    renderSettings();
+    showToast('Настройки ИИ сброшены', 'success');
+  }
+
+  function testVoice() {
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+      showToast('Озвучивание не поддерживается браузером', 'warning');
+      return;
+    }
+    window.speechSynthesis.cancel();
+    if (activeSpeechButton) resetSpeechAction(activeSpeechButton);
+    activeSpeechButton = null;
+    const text = currentLanguage === 'en'
+      ? 'This is a test of the Quasar male voice.'
+      : 'Это тест мужского голоса Quasar AI.';
+    const utterance = new window.SpeechSynthesisUtterance(text);
+    const voice = selectSpeechVoice();
+    if (voice) utterance.voice = voice;
+    utterance.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
+    utterance.rate = settings.ttsRate;
+    utterance.pitch = settings.ttsPitch;
+    showToast(currentLanguage === 'en' ? 'Playing voice test locally' : 'Озвучиваю тест локально', 'info');
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function exportAllChatsJson() {
+    const payload = {
+      app: 'Quasar AI',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      chats,
+      memory: userMemory
+    };
+    downloadFile(`quasar-backup-${getDayKey()}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+    showToast('Резервная копия подготовлена', 'success');
+  }
+
+  function exportAllChatsTxt() {
+    const parts = [`# ${APP_NAME} AI`, `Exported: ${new Date().toLocaleString(currentLanguage === 'ru' ? 'ru-RU' : 'en-GB')}`, ''];
+    chats.forEach((chat) => {
+      parts.push(`# ${chat.title}`, '');
+      if (!chat.messages.length) parts.push('—', '');
+      chat.messages.forEach((message) => {
+        parts.push(`## ${message.role === 'user' ? 'You' : APP_NAME}`, '');
+        if (message.reasoning) parts.push(`Reasoning:\n${message.reasoning}`, '');
+        if (message.attachment) {
+          parts.push(`Attachment: ${message.attachment.name}`, message.attachment.type === 'file' ? message.attachment.text : '[Image]', '');
+        }
+        parts.push(message.content || '—', '');
+      });
+    });
+    downloadFile(`quasar-dialogs-${getDayKey()}.txt`, parts.join('\n'), 'text/plain;charset=utf-8');
+    showToast('Текстовый архив подготовлен', 'success');
+  }
+
+  function clearSiteCache() {
+    ['quasar_site_cache', 'quasar_reader_cache', 'quasar_page_cache'].forEach((key) => {
+      try {
+        localStorage.removeItem(key);
+        sessionStorage.removeItem(key);
+      } catch (error) {}
+    });
+    showToast('Кэш прочитанных страниц очищен', 'success');
+  }
+
+  function resetAllSettings() {
+    settings = normalizeSettings({});
+    saveSettings();
+    siteReaderEnabled = settings.autoReadLinks;
+    messageElementCache = new WeakMap();
+    applySettings();
+    renderAll();
+    renderSettings();
+    showToast('Настройки сброшены к заводским', 'success');
+  }
+
+  function deleteAllChats() {
+    if (isGenerating) {
+      showToast('Сначала остановите генерацию', 'warning');
+      return;
+    }
+    stopVoiceInput();
+    chats = [];
+    activeChatId = null;
+    pendingImportChats = null;
+    pendingImportMemory = null;
+    saveChats();
+    renderAll();
+    renderSettings();
+    showToast('Вся история диалогов удалена', 'success');
+  }
+
+  function handleSettingsConfirmation(action, callback) {
+    if (settingsConfirmAction !== action) {
+      settingsConfirmAction = action;
+      renderSettings();
+      showToast('Нажмите кнопку ещё раз для подтверждения', 'warning');
+      return;
+    }
+    settingsConfirmAction = null;
+    callback();
+  }
+
+  async function importSettingsFile(file) {
+    if (!file) return;
+    if (isGenerating) {
+      showToast('Сначала остановите генерацию', 'warning');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      showToast('Файл слишком большой. Максимум 25 МБ.', 'warning');
+      return;
+    }
+    try {
+      const parsed = JSON.parse(await file.text());
+      const source = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.chats) ? parsed.chats : null;
+      if (!source) throw new Error('INVALID_BACKUP');
+      pendingImportChats = normalizeChats(source);
+      pendingImportMemory = parsed && Array.isArray(parsed.memory)
+        ? parsed.memory.filter((fact) => fact && typeof fact.category === 'string' && typeof fact.value === 'string').map((fact) => ({
+          id: createId(), category: fact.category.slice(0, 40), value: fact.value.slice(0, 500), createdAt: Number(fact.createdAt) || Date.now()
+        }))
+        : null;
+      settingsTab = 'data';
+      renderSettings();
+      showToast(currentLanguage === 'en'
+        ? `Found chats: ${pendingImportChats.length}. Confirm import.`
+        : `Найдено диалогов: ${pendingImportChats.length}. Подтвердите импорт.`, 'info');
+    } catch (error) {
+      pendingImportChats = null;
+      pendingImportMemory = null;
+      renderSettings();
+      showToast('Не удалось прочитать резервную копию JSON', 'warning');
+    }
+  }
+
+  function confirmChatImport() {
+    if (!pendingImportChats || isGenerating) return;
+    const existingIds = new Set(chats.map((chat) => chat.id));
+    const imported = pendingImportChats.map((chat) => {
+      const idsTaken = new Set(existingIds);
+      const clone = {
+        ...chat,
+        id: idsTaken.has(chat.id) ? createId() : chat.id,
+        messages: chat.messages.map((message) => ({ ...message, id: idsTaken.has(message.id) ? createId() : message.id }))
+      };
+      existingIds.add(clone.id);
+      clone.messages.forEach((message) => existingIds.add(message.id));
+      return clone;
+    });
+    chats = imported.concat(chats);
+    if (pendingImportMemory) {
+      const existingFacts = new Set(userMemory.map((fact) => `${fact.category}\u0000${fact.value}`.toLowerCase()));
+      pendingImportMemory.forEach((fact) => {
+        const key = `${fact.category}\u0000${fact.value}`.toLowerCase();
+        if (!existingFacts.has(key)) userMemory.push(fact);
+      });
+      writeStorage(STORAGE.memory, userMemory);
+    }
+    if (imported[0]) activeChatId = imported[0].id;
+    pendingImportChats = null;
+    pendingImportMemory = null;
+    saveChats();
+    renderAll();
+    renderSettings();
+    showToast('Диалоги импортированы', 'success');
+  }
+
+  function bindSettingsEvents() {
+    if (refs.profileMenuButton) {
+      refs.profileMenuButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        toggleProfileMenu();
+      });
+    }
+    if (refs.profileCard) {
+      refs.profileCard.addEventListener('click', (event) => {
+        if (event.target.closest('button, a, input, select, textarea')) return;
+        toggleProfileMenu();
+      });
+    }
+    if (refs.profileQuickMenu) {
+      refs.profileQuickMenu.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-profile-action]');
+        if (button) openProfileAction(button.dataset.profileAction);
+      });
+    }
+    document.addEventListener('click', (event) => {
+      if (!refs.profileQuickMenu || refs.profileQuickMenu.hidden) return;
+      if (!event.target.closest('.profile-menu-wrap') && !event.target.closest('#profile-card')) closeProfileMenu();
+    });
+    document.querySelectorAll('[data-settings-tab]').forEach((button) => {
+      button.addEventListener('click', () => {
+        settingsTab = button.dataset.settingsTab;
+        settingsConfirmAction = null;
+        renderSettings();
+      });
+    });
+    if (refs.settingsImportInput) {
+      refs.settingsImportInput.addEventListener('change', async () => {
+        const file = refs.settingsImportInput.files && refs.settingsImportInput.files[0];
+        refs.settingsImportInput.value = '';
+        await importSettingsFile(file);
+      });
+    }
+    if (refs.slashCommands) {
+      refs.slashCommands.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-slash-prompt]');
+        if (!button) return;
+        refs.messageInput.value = button.dataset.slashPrompt;
+        refs.slashCommands.hidden = true;
+        autoResizeInput();
+        refs.messageInput.focus();
+      });
+    }
+    if (window.matchMedia) {
+      const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+      const syncSystemTheme = () => {
+        if (settings.theme === 'auto') applyThemeSetting();
+      };
+      if (themeMedia.addEventListener) themeMedia.addEventListener('change', syncSystemTheme);
+      else if (themeMedia.addListener) themeMedia.addListener(syncSystemTheme);
+    }
+    document.addEventListener('pointerdown', (event) => {
+      if (!settings.haptics || !navigator.vibrate) return;
+      if (!window.matchMedia || !window.matchMedia('(pointer: coarse)').matches) return;
+      if (event.target.closest('button, [role="button"], .chat-list-item, .prompt-card')) navigator.vibrate(8);
+    }, { passive: true });
+  }
+
   function init() {
     refs.brandName.textContent = APP_NAME;
     if (refs.dynamicIslandLogo) refs.dynamicIslandLogo.innerHTML = QUASAR_LOGO_SVG;
@@ -4549,6 +5677,8 @@ ${SITE_READER_RULE_EN}`;
     initVoiceInput();
     resetUsageIfNeeded();
     bindEvents();
+    bindSettingsEvents();
+    applySettings();
     autoResizeInput();
     refs.messageInput.setAttribute('enterkeyhint', window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'enter' : 'send');
     syncViewportHeight();
