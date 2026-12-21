@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
@@ -131,6 +131,12 @@
                 <small id="plan-expiry" data-i18n="Тариф: Free (Бесплатный доступ)">Тариф: Free (Бесплатный доступ)</small>
               </div>
             </div>
+            <div class="activity-stats">
+              <div><strong id="activity-chats">0</strong><span data-i18n="Диалоги">Диалоги</span></div>
+              <div><strong id="activity-messages">0</strong><span data-i18n="Сообщения">Сообщения</span></div>
+            </div>
+            <div class="usage-reset" id="usage-reset">Обновление через 00:00</div>
+            <button class="share-button" id="share-button" type="button"><i data-lucide="share-2"></i><span data-i18n="Поделиться ссылкой">Поделиться ссылкой</span></button>
             <div class="usage-block">
               <div class="usage-label">
                 <span id="quick-usage-label">Обычные (v1.0 + Flash): 30 / 30</span>
@@ -301,11 +307,24 @@
       </section>
 
       <div class="composer-area">
+        <div class="prompt-studio" id="prompt-studio">
+          <span class="prompt-studio-title" data-i18n="Prompt Studio">Prompt Studio</span>
+          <div class="prompt-studio-chips">
+            <button type="button" data-prompt-role="tutor"><span data-i18n="🎓 Репетитор и учёба">🎓 Репетитор и учёба</span></button>
+            <button type="button" data-prompt-role="business"><span data-i18n="💼 Бизнес и идеи">💼 Бизнес и идеи</span></button>
+            <button type="button" data-prompt-role="editor"><span data-i18n="✍️ Редактор текста">✍️ Редактор текста</span></button>
+            <button type="button" data-prompt-role="brief"><span data-i18n="⚡ Кратко и по делу">⚡ Кратко и по делу</span></button>
+          </div>
+        </div>
         <button class="scroll-down-button" id="scroll-down-button" type="button" aria-label="Прокрутить к концу диалога" data-i18n-aria-label="Прокрутить к концу диалога" data-i18n-title="Прокрутить к концу диалога" title="Прокрутить к концу диалога" hidden>
           <i data-lucide="arrow-down"></i>
         </button>
         <form class="composer" id="chat-form">
           <div class="composer-box">
+            <div class="active-role-badge" id="active-role-badge" hidden>
+              <span id="active-role-label"></span>
+              <button type="button" id="clear-prompt-role" aria-label="Сбросить роль" data-i18n-aria-label="Сбросить роль"><i data-lucide="x"></i></button>
+            </div>
             <div class="attachment-preview" id="attachment-preview" hidden></div>
             <div class="composer-input-row">
               <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" enterkeyhint="send" spellcheck="true"></textarea>
@@ -343,6 +362,24 @@
   </div>
 
   <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
+
+  <div class="modal preview-modal" id="quasar-preview-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="quasar-preview-modal"></div>
+    <section class="preview-card" id="preview-card" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+      <div class="preview-head">
+        <div class="preview-title-copy"><span class="modal-eyebrow">Quasar Preview</span><h2 id="preview-title" data-i18n="Живой предпросмотр">Живой предпросмотр</h2></div>
+        <div class="preview-actions">
+          <div class="preview-device-switch" role="group" aria-label="Размер экрана" data-i18n-aria-label="Размер экрана">
+            <button type="button" data-preview-device="phone"><span aria-hidden="true">📱</span><span data-i18n="Телефон">Телефон</span></button>
+            <button type="button" data-preview-device="desktop" class="active"><span aria-hidden="true">💻</span><span data-i18n="Компьютер">Компьютер</span></button>
+          </div>
+          <button class="preview-download" id="preview-download" type="button"><i data-lucide="download"></i><span data-i18n="Скачать .html">Скачать .html</span></button>
+          <button class="icon-button" type="button" data-close-modal="quasar-preview-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+        </div>
+      </div>
+      <div class="preview-stage"><iframe id="quasar-preview-frame" sandbox="allow-scripts" title="Quasar Preview"></iframe></div>
+    </section>
+  </div>
 
   <div class="modal" id="memory-modal" hidden>
     <div class="modal-backdrop" data-close-modal="memory-modal"></div>
@@ -459,6 +496,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=26"></script>
+  <script defer src="app.js?v=27"></script>
 </body>
 </html>
