@@ -124,8 +124,75 @@ ${SITE_READER_RULE_EN}`;
     language: 'quasar_language_v1',
     siteReader: 'quasar_site_reader_v1',
     memory: 'quasar_user_memory',
-    promptRole: 'quasar_prompt_role'
+    promptRole: 'quasar_prompt_role',
+    settings: 'quasar_settings_v1'
   };
+  const DEFAULT_SETTINGS = {
+    customPromptEnabled: false,
+    customPrompt: '',
+    personality: 'standard',
+    autoMemory: true,
+    followUpChips: true,
+    autoReadLinks: true,
+    autoOpenThoughts: false,
+    autoRetry: true,
+    answerLength: 'balanced',
+    creativity: 'balanced',
+    autoStructure: true,
+    themeMode: 'auto',
+    accentColor: 'indigo',
+    fontSize: 'normal',
+    columnWidth: 'standard',
+    aurora: true,
+    liveIsland: true,
+    compactCode: true,
+    showTime: true,
+    showCounters: false,
+    glassBlur: 'standard',
+    language: 'ru',
+    enterSend: true,
+    showMic: false,
+    smartScroll: true,
+    slashCommands: true,
+    autofocus: true,
+    haptics: true,
+    imageCompression: 'high',
+    voiceSpeed: '1.0',
+    voicePitch: '0.90',
+    completionSound: false,
+    autoStopSpeech: true,
+    autoSendVoice: false
+  };
+  const AI_SETTING_KEYS = [
+    'customPromptEnabled', 'customPrompt', 'personality', 'autoMemory', 'followUpChips',
+    'autoReadLinks', 'autoOpenThoughts', 'autoRetry', 'answerLength', 'creativity', 'autoStructure'
+  ];
+  const PERSONALITY_PRESETS = {
+    standard: { label: { ru: 'Стандартный', en: 'Standard' }, instruction: null },
+    strict: { label: { ru: 'Строгий эксперт', en: 'Strict expert' }, instruction: { ru: 'Отвечай как строгий эксперт: точно, по существу, без воды.', en: 'Answer like a strict expert: precise, to the point, no fluff.' } },
+    friendly: { label: { ru: 'Дружелюбный наставник', en: 'Friendly mentor' }, instruction: { ru: 'Будь дружелюбным наставником: тепло, терпеливо, с поддержкой.', en: 'Be a friendly mentor: warm, patient, supportive.' } },
+    brief: { label: { ru: 'Кратко без воды', en: 'Brief, no fluff' }, instruction: { ru: 'Отвечай предельно кратко, только суть.', en: 'Answer extremely briefly, only the essence.' } },
+    humor: { label: { ru: 'С юмором', en: 'With humor' }, instruction: { ru: 'Добавляй лёгкий юмор в ответ, сохраняя точность.', en: 'Add light humor to the answer while keeping accuracy.' } },
+    teacher: { label: { ru: 'Учитель для учёбы', en: 'Study teacher' }, instruction: { ru: 'Объясняй как учитель: пошагово, с проверкой понимания.', en: 'Explain like a teacher: step by step, with understanding checks.' } },
+    business: { label: { ru: 'Бизнес-стратег', en: 'Business strategist' }, instruction: { ru: 'Мысли как бизнес-стратег: метрики, риски, результат.', en: 'Think like a business strategist: metrics, risks, results.' } }
+  };
+  const SETTINGS_TABS = [
+    { id: 'ai', label: '🧠 ИИ и свой промпт' },
+    { id: 'appearance', label: '🎨 Внешний вид и дизайн' },
+    { id: 'input', label: '⌨️ Ввод и управление' },
+    { id: 'voice', label: '🔊 Голос и звуки' },
+    { id: 'data', label: '📦 Данные, память и статистика' }
+  ];
+  const FONT_SIZE_VALUES = { small: '14px', normal: '15.5px', large: '17.5px', xlarge: '19px' };
+  const COLUMN_WIDTH_VALUES = { narrow: '740px', standard: '840px', wide: '1040px' };
+  const SLASH_COMMANDS = [
+    { cmd: '/кратко', label: '✂️ /кратко — отвечай коротко', insert: 'Отвечай предельно кратко, только главную суть. ' },
+    { cmd: '/объясни', label: '💡 /объясни — объясни просто', insert: 'Объясни простыми словами, шаг за шагом. ' },
+    { cmd: '/код', label: '💻 /код — напиши код', insert: 'Напиши чистый код с подробным разбором. ' },
+    { cmd: '/план', label: '📋 /план — составь план', insert: 'Составь пошаговый план действий. ' },
+    { cmd: '/перевод', label: '🌐 /перевод — переведи', insert: 'Переведи следующий текст на английский: ' },
+    { cmd: '/идеи', label: '💡 /идеи — предложи идеи', insert: 'Предложи несколько творческих идей по теме. ' }
+  ];
   const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
   const FIRST_BYTE_TIMEOUT_MS = 15000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
@@ -634,7 +701,12 @@ ${SITE_READER_RULE_EN}`;
     activityChats: $('activity-chats'),
     activityMessages: $('activity-messages'),
     usageReset: $('usage-reset'),
-    shareButton: $('share-button')
+    shareButton: $('share-button'),
+    profileMoreButton: $('profile-more-button'),
+    profileMenu: $('profile-menu'),
+    profileMenuMemoryLabel: $('profile-menu-memory-label'),
+    settingsTabs: $('settings-tabs'),
+    settingsBody: $('settings-body')
   };
 
   function readStorage(key, fallback) {
@@ -650,6 +722,87 @@ ${SITE_READER_RULE_EN}`;
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch (error) {}
+  }
+
+  function loadSettings() {
+    const stored = readStorage(STORAGE.settings, null);
+    const settings = { ...DEFAULT_SETTINGS };
+    if (stored && typeof stored === 'object') {
+      Object.keys(DEFAULT_SETTINGS).forEach((key) => {
+        if (stored[key] !== undefined && typeof stored[key] === typeof DEFAULT_SETTINGS[key]) settings[key] = stored[key];
+      });
+    }
+    try {
+      const storedTheme = localStorage.getItem(STORAGE.theme);
+      if (storedTheme === 'light' || storedTheme === 'dark') settings.themeMode = storedTheme;
+    } catch (error) {}
+    settings.language = currentLanguage;
+    if (!PERSONALITY_PRESETS[settings.personality]) settings.personality = 'standard';
+    return settings;
+  }
+
+  function saveSettings() {
+    writeStorage(STORAGE.settings, appSettings);
+  }
+
+  function updateSetting(key, value) {
+    appSettings[key] = value;
+    saveSettings();
+    applySettings();
+  }
+
+  function applySettings() {
+    const root = document.documentElement;
+    let theme = appSettings.themeMode === 'dark' || appSettings.themeMode === 'light' ? appSettings.themeMode : 'auto';
+    if (theme === 'auto') {
+      theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      try {
+        localStorage.removeItem(STORAGE.theme);
+      } catch (error) {}
+    } else {
+      try {
+        localStorage.setItem(STORAGE.theme, theme);
+      } catch (error) {}
+    }
+    root.dataset.theme = theme;
+    syncThemeColor(theme);
+    root.dataset.accent = appSettings.accentColor;
+    root.dataset.glass = appSettings.glassBlur;
+    root.style.setProperty('--chat-font-size', FONT_SIZE_VALUES[appSettings.fontSize] || FONT_SIZE_VALUES.normal);
+    root.style.setProperty('--message-column-width', COLUMN_WIDTH_VALUES[appSettings.columnWidth] || COLUMN_WIDTH_VALUES.standard);
+    if (refs.appShell) refs.appShell.classList.toggle('aurora-off', !appSettings.aurora);
+    root.classList.toggle('compact-code', appSettings.compactCode);
+    root.classList.toggle('hide-message-time', !appSettings.showTime);
+    renderThemeControls();
+    if (appSettings.language !== currentLanguage) setLanguage(appSettings.language);
+    updateVoiceButton();
+    renderDynamicIsland();
+    messageElementCache = new WeakMap();
+    renderMessages();
+  }
+
+  function getCustomSettingsInstruction(language) {
+    const ru = language !== 'en';
+    const parts = [];
+    if (appSettings.customPromptEnabled && appSettings.customPrompt.trim()) {
+      parts.push(appSettings.customPrompt.trim());
+    }
+    const preset = PERSONALITY_PRESETS[appSettings.personality];
+    if (preset && preset.instruction) parts.push(ru ? preset.instruction.ru : preset.instruction.en);
+    const lengthInstruction = {
+      compact: { ru: 'Отвечай компактно: только главное, без лишних пояснений.', en: 'Answer concisely: only the key points, no extra explanations.' },
+      detailed: { ru: 'Отвечай максимально подробно, с примерами и пояснениями.', en: 'Answer in maximum detail, with examples and explanations.' }
+    }[appSettings.answerLength];
+    if (lengthInstruction) parts.push(ru ? lengthInstruction.ru : lengthInstruction.en);
+    const creativityInstruction = {
+      precise: { ru: 'Отвечай строго на фактах, не додумывай.', en: 'Answer strictly based on facts, do not speculate.' },
+      creative: { ru: 'Подходи к ответу творчески, предлагай нестандартные идеи.', en: 'Approach the answer creatively, suggest non-standard ideas.' }
+    }[appSettings.creativity];
+    if (creativityInstruction) parts.push(ru ? creativityInstruction.ru : creativityInstruction.en);
+    if (appSettings.autoStructure) {
+      parts.push(ru ? 'Структурируй длинные ответы заголовками и списками.' : 'Structure long answers with headings and lists.');
+    }
+    return parts.length ? `\n\n${parts.join('\n')}` : '';
   }
 
   function createId() {
@@ -792,6 +945,13 @@ ${SITE_READER_RULE_EN}`;
   let voiceRestartTimer = null;
   let voiceSupported = false;
   const codeBlockStates = new Map();
+  let appSettings = { ...DEFAULT_SETTINGS };
+  let activeSettingsTab = 'ai';
+  let dangerArmedKey = null;
+  let dangerArmedTimer = null;
+  let slashPopupElement = null;
+  let autoRetryUsed = false;
+  const webPageCache = new Map();
 
   function saveChats() {
     writeStorage(STORAGE.chats, chats);
@@ -937,6 +1097,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function getUserMemoryContext() {
+    if (appSettings && !appSettings.autoMemory) return '';
     if (!userMemory.length) return '';
     const facts = userMemory.map((fact) => `* ${formatMemoryFact(fact)}`).join('\n');
     const header = currentLanguage === 'en'
@@ -1015,7 +1176,7 @@ ${SITE_READER_RULE_EN}`;
     const button = refs.voiceInputButton;
     if (!button) return;
     const label = voiceShouldListen ? 'Остановить диктовку' : 'Диктовать вопрос';
-    button.hidden = !voiceSupported;
+    button.hidden = !voiceSupported || (appSettings && !appSettings.showMic);
     button.disabled = !voiceSupported || isGenerating;
     button.classList.toggle('listening', voiceShouldListen);
     button.setAttribute('aria-pressed', String(voiceShouldListen));
@@ -1134,6 +1295,9 @@ ${SITE_READER_RULE_EN}`;
       } else {
         voiceShouldListen = false;
         updateVoiceButton();
+        if (appSettings.autoSendVoice && hasResult && refs.messageInput.value.trim() && !isGenerating) {
+          refs.chatForm.requestSubmit();
+        }
       }
     };
     try {
@@ -1203,6 +1367,10 @@ ${SITE_READER_RULE_EN}`;
     stopVoiceInput();
     currentLanguage = language === 'en' ? 'en' : 'ru';
     writeStorage(STORAGE.language, currentLanguage);
+    if (appSettings) {
+      appSettings.language = currentLanguage;
+      saveSettings();
+    }
     messageElementCache = new WeakMap();
     applyLanguage();
     renderAll();
@@ -1458,8 +1626,8 @@ ${SITE_READER_RULE_EN}`;
     const voice = selectSpeechVoice();
     if (voice) utterance.voice = voice;
     utterance.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
-    utterance.pitch = voice ? 1 : 0.88;
-    utterance.rate = 1.02;
+    utterance.pitch = Number(appSettings.voicePitch) || 0.9;
+    utterance.rate = Number(appSettings.voiceSpeed) || 1;
     activeSpeechButton = button;
     button.classList.add('speaking');
     button.dataset.icon = 'square';
@@ -1647,42 +1815,48 @@ ${SITE_READER_RULE_EN}`;
     }
     const actions = document.createElement('div');
     actions.className = 'chat-actions';
-    const makeAction = (action, icon, label, extraClass = '') => {
+    const moreButton = document.createElement('button');
+    moreButton.className = 'chat-more-button';
+    moreButton.type = 'button';
+    moreButton.dataset.action = 'toggle-chat-menu';
+    moreButton.title = t('Действия с чатом');
+    moreButton.setAttribute('aria-label', t('Действия с чатом'));
+    moreButton.setAttribute('aria-haspopup', 'menu');
+    moreButton.textContent = '•••';
+    const menu = document.createElement('div');
+    menu.className = 'chat-context-menu';
+    menu.setAttribute('role', 'menu');
+    menu.hidden = true;
+    const makeMenuAction = (action, emoji, label, extraClass = '') => {
       const button = document.createElement('button');
       button.className = `chat-action ${extraClass}`.trim();
       button.type = 'button';
       button.dataset.action = action;
-      button.title = t(label);
+      button.setAttribute('role', 'menuitem');
       button.setAttribute('aria-label', t(label));
-      button.innerHTML = `<i data-lucide="${icon}"></i>`;
-      return button;
-    };
-    const menu = document.createElement('div');
-    menu.className = 'chat-context-menu';
-    menu.hidden = true;
-    const makeMenuAction = (action, icon, label, extraClass = '') => {
-      const button = makeAction(action, icon, label, extraClass);
+      const emojiEl = document.createElement('span');
+      emojiEl.setAttribute('aria-hidden', 'true');
+      emojiEl.textContent = emoji;
       const copy = document.createElement('span');
       copy.textContent = t(label);
-      button.append(copy);
+      button.append(emojiEl, copy);
       return button;
     };
     if (confirmingDelete) {
       menu.append(
-        makeMenuAction('delete-confirm', 'trash-2', 'Точно удалить?', 'confirm-delete-button'),
-        makeMenuAction('cancel-delete', 'x', 'Отмена')
+        makeMenuAction('delete-confirm', '🗑️', 'Точно удалить?', 'confirm-delete-button'),
+        makeMenuAction('cancel-delete', '✖️', 'Отмена')
       );
     } else {
-      const menuActions = [
-        makeMenuAction(chat.pinned ? 'unpin' : 'pin', chat.pinned ? 'pin-off' : 'pin', chat.pinned ? 'Открепить чат' : 'Закрепить чат'),
-        makeMenuAction('rename', 'pencil', 'Переименовать чат'),
-        makeMenuAction('export', 'download', 'Экспортировать чат')
-      ];
-      if (chat.id === activeChatId) menuActions.push(makeMenuAction('clear-chat', 'eraser', 'Очистить текущий чат'));
-      menuActions.push(makeMenuAction('delete', 'trash-2', 'Удалить чат', 'danger'));
-      menu.append(...menuActions);
+      menu.append(
+        makeMenuAction('rename', '✏️', 'Переименовать'),
+        makeMenuAction(chat.pinned ? 'unpin' : 'pin', '📌', chat.pinned ? 'Открепить' : 'Закрепить'),
+        makeMenuAction('duplicate', '📋', 'Дублировать чат'),
+        makeMenuAction('export-md', '📥', 'Скачать чат (.md)'),
+        makeMenuAction('delete', '🗑️', 'Удалить чат', 'danger')
+      );
     }
-    actions.append(makeAction('toggle-chat-menu', 'more-horizontal', 'Действия с чатом'), menu);
+    actions.append(moreButton, menu);
     item.append(open, actions);
     return item;
   }
@@ -1762,6 +1936,9 @@ ${SITE_READER_RULE_EN}`;
     renderUsage('think', refs.thinkUsageLabel, refs.thinkUsageValue, refs.thinkUsageBar, 'DeepThink', plan.thinkLimit);
     renderUsage('uploads', refs.uploadUsageLabel, refs.uploadUsageValue, refs.uploadUsageBar, 'Загрузки', plan.uploadLimit);
     updateUsageResetLabel();
+    if (refs.profileMenuMemoryLabel) {
+      refs.profileMenuMemoryLabel.textContent = `🧠 ${t('Память о пользователе')} (${userMemory.length})`;
+    }
   }
 
   function renderModelSelector() {
@@ -1839,6 +2016,7 @@ ${SITE_READER_RULE_EN}`;
     });
     if (isGenerating) closeAttachmentMenu();
     updateVoiceButton();
+    updateSlashPopup();
     refreshIcons();
   }
 
@@ -2163,6 +2341,11 @@ ${SITE_READER_RULE_EN}`;
   function renderDynamicIsland() {
     const island = refs.dynamicIsland;
     if (!island) return;
+    if (appSettings && !appSettings.liveIsland) {
+      island.classList.remove('visible');
+      island.hidden = true;
+      return;
+    }
     const active = Boolean(isGenerating && activeGeneration);
     if (active) {
       if (dynamicIslandHideTimer) {
@@ -2571,10 +2754,20 @@ ${SITE_READER_RULE_EN}`;
         continueButton.querySelector('span').textContent = t('Продолжить');
         content.append(continueButton);
       }
-      if (!streaming && displayContent.trim()) {
+      if (!streaming && displayContent.trim() && appSettings.followUpChips) {
         content.append(createFollowUpChips(message));
       }
       body.append(content);
+    }
+    if (message.role === 'assistant' && appSettings.showCounters) {
+      const fullText = getDisplayMessageContent(message) || '';
+      if (fullText.length > 500) {
+        const counters = document.createElement('div');
+        counters.className = 'message-counters';
+        const words = fullText.trim() ? fullText.trim().split(/\s+/).length : 0;
+        counters.textContent = t('{words} слов · {chars} символов', { words, chars: fullText.length });
+        body.append(counters);
+      }
     }
     article.append(avatar, body);
     return article;
@@ -2789,7 +2982,10 @@ ${SITE_READER_RULE_EN}`;
     const width = image.naturalWidth || image.width;
     const height = image.naturalHeight || image.height;
     if (!width || !height) throw new Error('Изображение имеет нулевой размер.');
-    const scale = Math.min(1, 1280 / Math.max(width, height));
+    const eco = appSettings && appSettings.imageCompression === 'eco';
+    const maxSide = eco ? 1280 : 1920;
+    const quality = eco ? 0.6 : 0.92;
+    const scale = Math.min(1, maxSide / Math.max(width, height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
@@ -2798,7 +2994,7 @@ ${SITE_READER_RULE_EN}`;
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.85);
+    return canvas.toDataURL('image/jpeg', quality);
   }
 
   function showUploadLimitExceeded() {
@@ -2951,10 +3147,14 @@ ${SITE_READER_RULE_EN}`;
   async function readSites(urls, controller) {
     const perSiteCharacters = Math.floor(SITE_TOTAL_CHARACTERS / Math.max(1, urls.length));
     const settled = await Promise.allSettled(urls.map(async (url) => {
+      const cached = webPageCache.get(url);
+      if (cached) return cached;
       const { html, url: resolvedUrl } = await fetchSiteThroughGateway(url, controller);
       const text = cleanSiteHtml(html, perSiteCharacters);
       if (!text) throw new Error('EMPTY_SITE');
-      return { url: resolvedUrl, domain: getSiteDomain(resolvedUrl), text };
+      const source = { url: resolvedUrl, domain: getSiteDomain(resolvedUrl), text };
+      webPageCache.set(url, source);
+      return source;
     }));
     return settled
       .filter((result) => result.status === 'fulfilled')
@@ -3551,7 +3751,7 @@ ${SITE_READER_RULE_EN}`;
     const role = activePromptRole && PROMPT_ROLES[activePromptRole];
     const roleInstruction = role ? `\n\n${language === 'en' ? role.instruction.en : role.instruction.ru}` : '';
     const thinkInstruction = mode === 'think' ? `\n\n${language === 'en' ? DEEPTHINK_TOKEN_RULE_EN : DEEPTHINK_TOKEN_RULE}` : '';
-    return `${basePrompt}\n${LANGUAGE_RULES[language]}${roleInstruction}${thinkInstruction}`;
+    return `${basePrompt}\n${LANGUAGE_RULES[language]}${roleInstruction}${thinkInstruction}${getCustomSettingsInstruction(language)}`;
   }
 
   function buildRequestMessages(chat, assistantId, systemPrompt) {
@@ -3628,13 +3828,16 @@ ${SITE_READER_RULE_EN}`;
       language: currentLanguage,
       model: currentMode === 'quick' ? FLASH_MODEL : MODE_CONFIG[currentMode].model,
       continuationInThink: false,
-      thinkingOpen: false,
+      thinkingOpen: appSettings.autoOpenThoughts === true,
       siteStatus: 'idle',
       siteSources: []
     };
     if (!isContinuation) chat.messages.push(assistantMessage);
     chat.updatedAt = Date.now();
     const state = createStreamState(chat, assistantMessage, isContinuation);
+    if (appSettings.smartScroll && !isContinuation) {
+      setTimeout(() => scrollToAnswer(assistantMessage.id), 80);
+    }
     const initialContent = state.content;
     const initialReasoning = state.reasoning;
     const initialFinishReason = assistantMessage.finishReason;
@@ -3714,6 +3917,7 @@ ${SITE_READER_RULE_EN}`;
       }, controller);
       if (!response.ok) throw await createHttpError(response, controller);
       await consumeResponse(response, state, controller);
+      playCompletionSound();
       if (state.content === initialContent && state.reasoning === initialReasoning) {
         const error = new Error('EMPTY_RESPONSE');
         throw error;
@@ -3743,10 +3947,16 @@ ${SITE_READER_RULE_EN}`;
         const message = error.code === 'FIRST_BYTE_TIMEOUT'
           ? 'Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.'
           : 'Соединение прервалось во время ответа. Повторите запрос.';
-        requestErrorToast = showToast(message, 'error', {
-          label: 'Повторить',
-          onClick: () => retryAssistantRequest(chat, retryMessageId)
-        });
+        if (appSettings.autoRetry && !autoRetryUsed) {
+          autoRetryUsed = true;
+          showToast('Нет ответа от сервера. Повторяю автоматически...', 'info');
+          setTimeout(() => retryAssistantRequest(chat, retryMessageId), 1500);
+        } else {
+          requestErrorToast = showToast(message, 'error', {
+            label: 'Повторить',
+            onClick: () => retryAssistantRequest(chat, retryMessageId)
+          });
+        }
       } else if (error.name === 'AbortError' || controller.signal.aborted) {
         showToast('Генерация остановлена. Можно повторить запрос когда будет удобно.', 'info');
       } else {
@@ -3808,6 +4018,14 @@ ${SITE_READER_RULE_EN}`;
 
   async function sendMessage(textOverride, options = {}) {
     stopVoiceInput();
+    autoRetryUsed = false;
+    if (appSettings.autoStopSpeech && 'speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+      window.speechSynthesis.cancel();
+      if (activeSpeechButton) {
+        resetSpeechAction(activeSpeechButton);
+        activeSpeechButton = null;
+      }
+    }
     if (isGenerating) {
       stopGeneration();
       return;
@@ -3852,7 +4070,7 @@ ${SITE_READER_RULE_EN}`;
     };
     if (options.siteContext) setSiteContext(userMessage, options.siteContext);
     chat.messages.push(userMessage);
-    saveUserMemoryFacts(extractUserMemoryFacts(text));
+    if (appSettings.autoMemory) saveUserMemoryFacts(extractUserMemoryFacts(text));
     if (firstUserMessage) chat.title = makeTitle(text, attachment);
     chat.updatedAt = Date.now();
     if (!hasOverride) {
@@ -3993,6 +4211,45 @@ ${SITE_READER_RULE_EN}`;
     openModal('limits-modal');
   }
 
+  function duplicateChat(chatId) {
+    const chat = chats.find((item) => item.id === chatId);
+    if (!chat) return;
+    const now = Date.now();
+    const copy = {
+      id: createId(),
+      title: `${chat.title} (копия)`.slice(0, 80),
+      createdAt: now,
+      updatedAt: now,
+      pinned: false,
+      feedbackSignal: null,
+      messages: chat.messages.map((message) => ({ ...message, id: createId(), thinkingOpen: false }))
+    };
+    const index = chats.findIndex((item) => item.id === chatId);
+    chats.splice(index + 1, 0, copy);
+    saveChats();
+    renderChatList();
+    showToast('Чат дублирован.', 'success');
+  }
+
+  function exportChatMd(chatId) {
+    const chat = chats.find((item) => item.id === chatId);
+    if (!chat) return;
+    const safeName = chat.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || 'dialog';
+    const parts = [`# ${chat.title}`, '', t('Экспортирован: {date}', { date: new Date().toLocaleString(currentLanguage === 'ru' ? 'ru-RU' : 'en-GB') }), ''];
+    chat.messages.forEach((message) => {
+      parts.push(`## ${message.role === 'user' ? t('Вы') : APP_NAME}`, '');
+      if (message.reasoning) {
+        parts.push(`### ${t('Процесс размышления')}`, '', message.reasoning, '');
+      }
+      if (message.attachment) {
+        parts.push(`${t('Приложение')}: ${message.attachment.name}`, message.attachment.type === 'file' ? message.attachment.text : t('[Изображение]'), '');
+      }
+      parts.push(message.content || '—', '');
+    });
+    downloadFile(`${safeName}.md`, parts.join('\n'), 'text/markdown;charset=utf-8');
+    showToast('Диалог подготовлен к скачиванию.', 'success');
+  }
+
   function switchChat(chatId) {
     stopVoiceInput();
     if (isGenerating) {
@@ -4021,7 +4278,7 @@ ${SITE_READER_RULE_EN}`;
     autoResizeInput();
     renderAll();
     closeMobileSidebar();
-    refs.messageInput.focus();
+    if (appSettings.autofocus) refs.messageInput.focus();
   }
 
   function clearCurrentChat(chatId) {
@@ -4149,6 +4406,10 @@ ${SITE_READER_RULE_EN}`;
     try {
       localStorage.setItem(STORAGE.theme, next);
     } catch (error) {}
+    if (appSettings) {
+      appSettings.themeMode = next;
+      saveSettings();
+    }
     syncThemeColor(next);
     renderThemeControls();
   }
@@ -4333,6 +4594,8 @@ ${SITE_READER_RULE_EN}`;
       }
       if (action === 'rename') openRename(chatId);
       if (action === 'export') openExport(chatId);
+      if (action === 'export-md') exportChatMd(chatId);
+      if (action === 'duplicate') duplicateChat(chatId);
       if (action === 'clear-chat') clearCurrentChat(chatId);
       if (action === 'delete') requestDeleteChat(chatId);
       if (action === 'delete-confirm') deleteChat(chatId);
@@ -4361,7 +4624,7 @@ ${SITE_READER_RULE_EN}`;
     });
     refs.messageInput.addEventListener('keydown', (event) => {
       const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !coarsePointer) {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !coarsePointer && appSettings.enterSend) {
         event.preventDefault();
         refs.chatForm.requestSubmit();
       }
@@ -4374,7 +4637,14 @@ ${SITE_READER_RULE_EN}`;
       const file = imageItem
         ? imageItem.getAsFile()
         : Array.from(clipboard.files || []).find((item) => item.type.startsWith('image/'));
-      if (!file) return;
+      if (!file) {
+        const pastedText = clipboard.getData('text') || '';
+        if (appSettings.autoReadLinks && /https?:\/\//i.test(pastedText) && !siteReaderEnabled) {
+          setSiteReader(true);
+          showToast('Режим чтения сайтов включён автоматически для вставленной ссылки', 'info');
+        }
+        return;
+      }
       event.preventDefault();
       handleFileSelection(file, true);
     });
@@ -4491,6 +4761,50 @@ ${SITE_READER_RULE_EN}`;
       addManualMemoryFact();
     });
     refs.limitsButton.addEventListener('click', openFreeLimits);
+    if (refs.profileMoreButton) refs.profileMoreButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggleProfileMenu();
+    });
+    if (refs.profileCard) refs.profileCard.addEventListener('click', (event) => {
+      if (event.target.closest('button, a, input, textarea, select')) return;
+      toggleProfileMenu(true);
+    });
+    if (refs.profileMenu) refs.profileMenu.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-profile-action]');
+      if (button) handleProfileAction(button.dataset.profileAction);
+    });
+    document.addEventListener('click', (event) => {
+      if (!event.target.closest('#profile-card')) toggleProfileMenu(false);
+    });
+    document.addEventListener('click', (event) => {
+      if (appSettings.haptics && navigator.vibrate && event.target.closest('button')) {
+        try {
+          navigator.vibrate(8);
+        } catch (error) {}
+      }
+    });
+    if (refs.settingsTabs) refs.settingsTabs.addEventListener('click', (event) => {
+      const tab = event.target.closest('[data-settings-tab]');
+      if (!tab) return;
+      activeSettingsTab = tab.dataset.settingsTab;
+      renderSettings();
+    });
+    if (refs.settingsBody) {
+      refs.settingsBody.addEventListener('change', (event) => {
+        const toggle = event.target.closest('[data-setting-toggle]');
+        if (toggle) updateSetting(toggle.dataset.settingToggle, toggle.checked);
+      });
+      refs.settingsBody.addEventListener('click', (event) => {
+        const choice = event.target.closest('[data-setting-choice]');
+        if (choice) {
+          updateSetting(choice.dataset.settingChoice, choice.dataset.value);
+          renderSettings();
+          return;
+        }
+        const action = event.target.closest('[data-setting-action]');
+        if (action) handleSettingsAction(action.dataset.settingAction, action);
+      });
+    }
     refs.editMessageForm.addEventListener('submit', saveEditedMessage);
     refs.renameForm.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -4518,6 +4832,7 @@ ${SITE_READER_RULE_EN}`;
         closeMobileSidebar();
         closeModelDropdown();
         closeAttachmentMenu();
+        toggleProfileMenu(false);
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === 'k') {
         event.preventDefault();
@@ -4538,7 +4853,567 @@ ${SITE_READER_RULE_EN}`;
     if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewportHeight);
   }
 
+  function toggleProfileMenu(force) {
+    if (!refs.profileMenu || !refs.profileMoreButton) return;
+    const open = typeof force === 'boolean' ? force : refs.profileMenu.hidden;
+    refs.profileMenu.hidden = !open;
+    refs.profileMoreButton.setAttribute('aria-expanded', String(open));
+  }
+
+  function handleProfileAction(action) {
+    toggleProfileMenu(false);
+    if (action === 'new-chat') newChat();
+    if (action === 'limits') openFreeLimits();
+    if (action === 'memory') {
+      renderMemory();
+      openModal('memory-modal');
+    }
+    if (action === 'custom-prompt') openSettings('ai');
+    if (action === 'appearance') openSettings('appearance');
+    if (action === 'voice') openSettings('voice');
+    if (action === 'stats') openSettings('data');
+    if (action === 'all-settings') openSettings(activeSettingsTab);
+  }
+
+  function openSettings(tabId) {
+    if (tabId && SETTINGS_TABS.some((tab) => tab.id === tabId)) activeSettingsTab = tabId;
+    renderSettings();
+    openModal('settings-modal');
+  }
+
+  function settingRow(title, hint, control) {
+    const row = document.createElement('div');
+    row.className = 'setting-row';
+    const copy = document.createElement('div');
+    copy.className = 'setting-row-copy';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'setting-row-title';
+    titleEl.textContent = title;
+    copy.append(titleEl);
+    if (hint) {
+      const hintEl = document.createElement('div');
+      hintEl.className = 'setting-row-hint';
+      hintEl.textContent = hint;
+      copy.append(hintEl);
+    }
+    row.append(copy);
+    if (control) {
+      const controlWrap = document.createElement('div');
+      controlWrap.className = 'setting-control';
+      controlWrap.append(control);
+      row.append(controlWrap);
+    }
+    return row;
+  }
+
+  function settingToggle(key, title, hint) {
+    const label = document.createElement('label');
+    label.className = 'setting-switch';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = Boolean(appSettings[key]);
+    input.dataset.settingToggle = key;
+    input.setAttribute('aria-label', title);
+    const track = document.createElement('span');
+    track.className = 'setting-switch-track';
+    label.append(input, track);
+    return settingRow(title, hint, label);
+  }
+
+  function settingChoice(key, title, hint, options) {
+    const group = document.createElement('div');
+    group.className = 'setting-segmented';
+    options.forEach((option) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.settingChoice = key;
+      button.dataset.value = option.value;
+      button.className = appSettings[key] === option.value ? 'active' : '';
+      button.textContent = option.label;
+      group.append(button);
+    });
+    return settingRow(title, hint, group);
+  }
+
+  function settingButton(title, hint, actionLabel, action, extraClass = '') {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `setting-btn ${extraClass}`.trim();
+    button.dataset.settingAction = action;
+    button.textContent = actionLabel;
+    return settingRow(title, hint, button);
+  }
+
+  function buildCustomPromptBox() {
+    const box = document.createElement('div');
+    box.className = 'setting-prompt-box';
+    const title = document.createElement('div');
+    title.className = 'setting-row-title';
+    title.textContent = '📝 Свой системный промпт (до 5 000 символов)';
+    const textarea = document.createElement('textarea');
+    textarea.id = 'custom-prompt-input';
+    textarea.maxLength = 5000;
+    textarea.placeholder = 'Введите свой системный промпт для всех чатов...';
+    textarea.value = appSettings.customPrompt;
+    const meta = document.createElement('div');
+    meta.className = 'setting-prompt-meta';
+    const counter = document.createElement('span');
+    counter.className = 'setting-prompt-counter';
+    const updateCounter = () => {
+      const length = textarea.value.length;
+      counter.textContent = `${length} / 5 000`;
+      counter.classList.toggle('warn', length > 4500 && length <= 4900);
+      counter.classList.toggle('over', length > 4900);
+    };
+    textarea.addEventListener('input', updateCounter);
+    updateCounter();
+    const enableLabel = document.createElement('label');
+    enableLabel.className = 'setting-switch';
+    const enableInput = document.createElement('input');
+    enableInput.type = 'checkbox';
+    enableInput.checked = Boolean(appSettings.customPromptEnabled);
+    enableInput.dataset.settingToggle = 'customPromptEnabled';
+    enableInput.setAttribute('aria-label', 'Включить свой промпт');
+    const enableTrack = document.createElement('span');
+    enableTrack.className = 'setting-switch-track';
+    enableLabel.append(enableInput, enableTrack);
+    meta.append(counter, enableLabel);
+    const btnRow = document.createElement('div');
+    btnRow.className = 'setting-btn-row';
+    const saveButton = document.createElement('button');
+    saveButton.type = 'button';
+    saveButton.className = 'setting-btn primary';
+    saveButton.dataset.settingAction = 'prompt-save';
+    saveButton.textContent = 'Сохранить';
+    const copyButton = document.createElement('button');
+    copyButton.type = 'button';
+    copyButton.className = 'setting-btn';
+    copyButton.dataset.settingAction = 'prompt-copy';
+    copyButton.textContent = 'Скопировать';
+    const clearButton = document.createElement('button');
+    clearButton.type = 'button';
+    clearButton.className = 'setting-btn';
+    clearButton.dataset.settingAction = 'prompt-clear';
+    clearButton.textContent = 'Очистить';
+    btnRow.append(saveButton, copyButton, clearButton);
+    box.append(title, textarea, meta, btnRow);
+    return box;
+  }
+
+  function buildPersonalityChips() {
+    const wrap = document.createElement('div');
+    wrap.className = 'setting-chips';
+    Object.entries(PERSONALITY_PRESETS).forEach(([key, preset]) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `setting-chip${appSettings.personality === key ? ' active' : ''}`;
+      chip.dataset.settingChoice = 'personality';
+      chip.dataset.value = key;
+      chip.textContent = currentLanguage === 'en' ? preset.label.en : preset.label.ru;
+      wrap.append(chip);
+    });
+    return settingRow('🎭 Пресеты характера ИИ', 'Характер ответов в один клик', wrap);
+  }
+
+  function buildStatsCards() {
+    const messagesCount = chats.reduce((total, chat) => total + chat.messages.length, 0);
+    const charsCount = chats.reduce((total, chat) => total + chat.messages.reduce((sum, message) => sum + String(message.content || '').length + String(message.reasoning || '').length, 0), 0);
+    const wrap = document.createElement('div');
+    wrap.className = 'settings-stats';
+    [
+      { value: chats.length, label: t('Диалоги') },
+      { value: messagesCount, label: t('Сообщения') },
+      { value: charsCount.toLocaleString('ru-RU'), label: t('Символов') },
+      { value: userMemory.length, label: t('Фактов в памяти') }
+    ].forEach((stat) => {
+      const card = document.createElement('div');
+      card.className = 'settings-stat-card';
+      const strong = document.createElement('strong');
+      strong.textContent = String(stat.value);
+      const span = document.createElement('span');
+      span.textContent = stat.label;
+      card.append(strong, span);
+      wrap.append(card);
+    });
+    return settingRow('📊 Детальная статистика', 'Счётчики диалогов, сообщений и памяти', wrap);
+  }
+
+  function buildImportRow() {
+    const wrap = document.createElement('div');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'setting-btn';
+    button.dataset.settingAction = 'import-json';
+    button.textContent = '📥 Выбрать файл .json';
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.hidden = true;
+    input.id = 'settings-import-input';
+    input.addEventListener('change', () => {
+      const file = input.files && input.files[0];
+      if (file) importChatsFromFile(file);
+      input.value = '';
+    });
+    wrap.append(button, input);
+    return settingRow('📥 Импорт резервной копии (.json)', 'Восстановить чаты из файла', wrap);
+  }
+
+  function buildAiTab() {
+    return [
+      buildCustomPromptBox(),
+      buildPersonalityChips(),
+      settingToggle('autoMemory', '🧠 Авто-память между диалогами', 'Автоматически запоминать имя, город, возраст и факты о пользователе'),
+      settingToggle('followUpChips', '💡 Умные кнопки-продолжения после ответа', 'Показывать 2–3 чипа продолжения под ответами'),
+      settingToggle('autoReadLinks', '🌐 Авто-чтение ссылок при вставке URL', 'Автоматически включать чтение сайтов при вставке ссылки'),
+      settingToggle('autoOpenThoughts', '🧩 Авто-раскрытие блока мыслей (DeepThink)', 'Автоматически раскрывать блок рассуждений'),
+      settingToggle('autoRetry', '🔄 Авто-повтор при сбое сети', 'Одна автоматическая повторная попытка при обрыве ответа'),
+      settingChoice('answerLength', '📏 Формат длины ответов', 'Желаемый объём ответов', [
+        { value: 'compact', label: 'Компактно' },
+        { value: 'balanced', label: 'Сбалансированно' },
+        { value: 'detailed', label: 'Максимально подробно' }
+      ]),
+      settingChoice('creativity', '🎯 Уровень креативности ответов', 'Степень свободы в формулировках', [
+        { value: 'precise', label: 'Точный (строгие факты)' },
+        { value: 'balanced', label: 'Сбалансированный' },
+        { value: 'creative', label: 'Творческий' }
+      ]),
+      settingToggle('autoStructure', '📚 Авто-структурирование длинных ответов', 'Заголовки и списки в длинных ответах'),
+      settingButton('🔁 Сбросить настройки ИИ к стандартным', 'Возврат параметров раздела «ИИ и свой промпт» к стандартным', 'Сбросить', 'reset-ai')
+    ];
+  }
+
+  function buildAppearanceTab() {
+    return [
+      settingChoice('themeMode', '🌓 Тема оформления', 'Тёмная, светлая или как в системе', [
+        { value: 'dark', label: 'Тёмная (Обсидиан)' },
+        { value: 'light', label: 'Светлая (Apple Frost)' },
+        { value: 'auto', label: 'Авто (системная)' }
+      ]),
+      settingChoice('accentColor', '🎨 Акцентный цвет подсветки', 'Цвет акцентов интерфейса', [
+        { value: 'ice', label: 'Ледяной голубой' },
+        { value: 'indigo', label: 'Сапфировый индиго' },
+        { value: 'emerald', label: 'Изумрудный' },
+        { value: 'amber', label: 'Золотой янтарь' },
+        { value: 'coral', label: 'Коралловый' },
+        { value: 'silver', label: 'Серебристо-белый' }
+      ]),
+      settingChoice('fontSize', '🔤 Размер шрифта в чате', 'Кегль сообщений', [
+        { value: 'small', label: 'Мелкий (14px)' },
+        { value: 'normal', label: 'Обычный (15.5px)' },
+        { value: 'large', label: 'Крупный (17.5px)' },
+        { value: 'xlarge', label: 'Очень крупный (19px)' }
+      ]),
+      settingChoice('columnWidth', '📐 Ширина колонки сообщений на ПК', 'Максимальная ширина ленты', [
+        { value: 'narrow', label: 'Узкая (740px)' },
+        { value: 'standard', label: 'Стандартная (840px)' },
+        { value: 'wide', label: 'Широкая (1040px)' }
+      ]),
+      settingToggle('aurora', '✨ Живое свечение фона (Aurora) и анимации', 'Фоновые орбы и сетка'),
+      settingToggle('liveIsland', '🏝️ Плавающий «Живой остров» статуса вверху экрана', 'Индикатор хода генерации'),
+      settingToggle('compactCode', '💻 Компактные окна кода с внутренней прокруткой (300px)', 'Ограничение высоты блоков кода'),
+      settingToggle('showTime', '🕒 Показывать время отправки под сообщениями', 'Время в шапке сообщения'),
+      settingToggle('showCounters', '👁 Счётчик слов/символов под длинными ответами', 'Под ответами длиннее 500 символов'),
+      settingChoice('glassBlur', '🪞 Интенсивность размытия стекла (Glass Blur)', 'Прозрачность панелей и окон', [
+        { value: 'standard', label: 'Стандартная' },
+        { value: 'max', label: 'Максимальная' },
+        { value: 'eco', label: 'Экономная' }
+      ])
+    ];
+  }
+
+  function buildInputTab() {
+    return [
+      settingChoice('language', '🌐 Язык интерфейса и ответов', 'RU или EN', [
+        { value: 'ru', label: 'Русский (RU)' },
+        { value: 'en', label: 'English (EN)' }
+      ]),
+      settingToggle('enterSend', '⏎ Поведение клавиши Enter', 'Вкл: Enter отправляет, Shift+Enter — перенос. Выкл: Enter переносит строку'),
+      settingToggle('showMic', '🎤 Кнопка голосового ввода (микрофон)', 'Показать или скрыть микрофон в капсуле ввода'),
+      settingToggle('smartScroll', '📜 Умный автоскролл к началу ответа', 'Прокрутка к началу нового ответа'),
+      settingToggle('slashCommands', '⚡ Быстрые слэш-команды (/) в поле ввода', '/кратко, /объясни, /код, /план, /перевод, /идеи'),
+      settingToggle('autofocus', '🎯 Автофокус на поле ввода при создании нового чата', 'Курсор сразу в поле ввода'),
+      settingToggle('haptics', '📳 Тактильный виброотклик при нажатии кнопок на телефоне', 'Короткая вибрация на кнопках'),
+      settingChoice('imageCompression', '🖼 Авто-сжатие загружаемых фото перед отправкой', 'Качество сжатия изображений', [
+        { value: 'high', label: 'Высокое качество' },
+        { value: 'eco', label: 'Экономия трафика' }
+      ]),
+      settingButton('⌨️ Шпаргалка горячих клавиш', 'Ctrl+K, Enter, Shift+Enter, Esc', 'Показать', 'hotkeys')
+    ];
+  }
+
+  function buildVoiceTab() {
+    return [
+      settingChoice('voiceSpeed', '🗣 Скорость мужского голоса озвучки', 'Скорость чтения ответов', [
+        { value: '0.85', label: '0.85x' },
+        { value: '1.0', label: '1.0x' },
+        { value: '1.15', label: '1.15x' },
+        { value: '1.3', label: '1.3x' }
+      ]),
+      settingChoice('voicePitch', '🎚 Тембр голоса (pitch)', 'Низкий или естественный тембр', [
+        { value: '0.82', label: 'Глубокий баритон (0.82)' },
+        { value: '0.90', label: 'Естественный мужской (0.90)' },
+        { value: '1.0', label: 'Стандартный (1.0)' }
+      ]),
+      settingButton('▶️ Проверить мужской голос сейчас', 'Тестовая фраза без озвучивания символов разметки', 'Проверить', 'test-voice'),
+      settingToggle('completionSound', '🔔 Звуковой сигнал завершения ответа', 'Мягкий звук через Web Audio API'),
+      settingToggle('autoStopSpeech', '🔇 Авто-остановка озвучки при отправке нового вопроса', 'Останавливать чтение при новом сообщении'),
+      settingToggle('autoSendVoice', '🎙 Авто-отправка после завершения голосовой диктовки', 'Отправлять текст сразу после диктовки')
+    ];
+  }
+
+  function buildDataTab() {
+    const info = document.createElement('div');
+    info.className = 'settings-info';
+    info.textContent = 'ℹ️ Quasar AI · Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на выделенных серверах в России · Работает без VPN';
+    return [
+      buildStatsCards(),
+      settingButton('🧠 Редактор постоянной памяти пользователя', 'Список фактов: добавить или удалить запись', 'Открыть память', 'open-memory'),
+      settingButton('📦 Экспорт всех диалогов', 'Резервная копия .json со всеми чатами', 'Скачать .json', 'export-json'),
+      settingButton('📄 Экспорт всех диалогов в текстовый документ', 'Единый файл .txt со всеми чатами', 'Скачать .txt', 'export-txt'),
+      buildImportRow(),
+      settingButton('🧹 Очистить кэш прочитанных веб-страниц', 'Сброс кэша ссылок', 'Очистить кэш', 'clear-cache'),
+      settingButton('🔄 Сбросить все настройки к заводским', 'Подтверждение в 2 клика', 'Сбросить всё', 'factory-reset', 'danger'),
+      settingButton('🗑️ Удалить всю историю диалогов', 'Подтверждение в 2 клика', 'Удалить историю', 'delete-history', 'danger'),
+      info
+    ];
+  }
+
+  function renderSettings() {
+    if (!refs.settingsTabs || !refs.settingsBody) return;
+    refs.settingsTabs.replaceChildren();
+    SETTINGS_TABS.forEach((tab) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `settings-tab${tab.id === activeSettingsTab ? ' active' : ''}`;
+      button.dataset.settingsTab = tab.id;
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-selected', String(tab.id === activeSettingsTab));
+      button.textContent = tab.label;
+      refs.settingsTabs.append(button);
+    });
+    const builders = {
+      ai: buildAiTab,
+      appearance: buildAppearanceTab,
+      input: buildInputTab,
+      voice: buildVoiceTab,
+      data: buildDataTab
+    };
+    const build = builders[activeSettingsTab] || buildAiTab;
+    refs.settingsBody.replaceChildren(...build());
+  }
+
+  function armDangerAction(key, button, onConfirm) {
+    if (dangerArmedKey === key) {
+      if (dangerArmedTimer) clearTimeout(dangerArmedTimer);
+      dangerArmedKey = null;
+      dangerArmedTimer = null;
+      onConfirm();
+      return;
+    }
+    dangerArmedKey = key;
+    button.classList.add('armed');
+    if (!button.dataset.originalLabel) button.dataset.originalLabel = button.textContent;
+    button.textContent = t('Точно продолжить? Нажмите ещё раз');
+    dangerArmedTimer = setTimeout(() => {
+      dangerArmedKey = null;
+      dangerArmedTimer = null;
+      button.classList.remove('armed');
+      if (button.dataset.originalLabel) button.textContent = button.dataset.originalLabel;
+    }, 4000);
+  }
+
+  function resetAiSettings() {
+    AI_SETTING_KEYS.forEach((key) => {
+      appSettings[key] = DEFAULT_SETTINGS[key];
+    });
+    saveSettings();
+    applySettings();
+    renderSettings();
+    showToast('Настройки ИИ сброшены к стандартным.', 'success');
+  }
+
+  function playCompletionSound() {
+    if (!appSettings.completionSound) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+      oscillator.frequency.value = 660;
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.4);
+      oscillator.start();
+      oscillator.stop(ctx.currentTime + 0.4);
+      oscillator.onended = () => ctx.close();
+    } catch (error) {}
+  }
+
+  function testVoiceNow() {
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+      showToast('Озвучивание не поддерживается браузером', 'warning');
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const text = currentLanguage === 'en'
+      ? 'Hello! This is a test of the Quasar voice.'
+      : 'Привет! Это тест голоса Quasar.';
+    const utterance = new window.SpeechSynthesisUtterance(text);
+    const voice = selectSpeechVoice();
+    if (voice) utterance.voice = voice;
+    utterance.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
+    utterance.pitch = Number(appSettings.voicePitch) || 0.9;
+    utterance.rate = Number(appSettings.voiceSpeed) || 1;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function exportAllChatsJson() {
+    const payload = { app: APP_NAME, version: 1, exportedAt: new Date().toISOString(), chats };
+    downloadFile(`quasar-backup-${getDayKey()}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+    showToast('Резервная копия подготовлена.', 'success');
+  }
+
+  function exportAllChatsTxt() {
+    const parts = [];
+    chats.forEach((chat) => {
+      parts.push(chat.title, t('Экспортирован: {date}', { date: new Date(chat.updatedAt || chat.createdAt).toLocaleString(currentLanguage === 'ru' ? 'ru-RU' : 'en-GB') }), '');
+      chat.messages.forEach((message) => {
+        parts.push(`${message.role === 'user' ? t('Вы') : APP_NAME}:`, message.content || '—', '');
+      });
+      parts.push('---', '');
+    });
+    downloadFile(`quasar-dialogs-${getDayKey()}.txt`, parts.join('\n'), 'text/plain;charset=utf-8');
+    showToast('Текстовый документ подготовлен.', 'success');
+  }
+
+  function importChatsFromFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result || ''));
+        const source = Array.isArray(data) ? data : data && Array.isArray(data.chats) ? data.chats : null;
+        if (!source) throw new Error('FORMAT');
+        chats = normalizeChats(source);
+        activeChatId = null;
+        saveChats();
+        renderAll();
+        showToast('Чаты восстановлены из копии.', 'success');
+      } catch (error) {
+        showToast('Не удалось прочитать резервную копию. Проверьте файл .json.', 'error');
+      }
+    };
+    reader.onerror = () => showToast('Не удалось прочитать файл.', 'error');
+    reader.readAsText(file);
+  }
+
+  function handleSettingsAction(action, button) {
+    if (action === 'reset-ai') resetAiSettings();
+    if (action === 'prompt-save') {
+      const textarea = $('custom-prompt-input');
+      appSettings.customPrompt = textarea ? textarea.value.slice(0, 5000) : appSettings.customPrompt;
+      saveSettings();
+      showToast('Свой промпт сохранён.', 'success');
+    }
+    if (action === 'prompt-copy') {
+      const textarea = $('custom-prompt-input');
+      if (textarea) copyText(textarea.value, 'Промпт скопирован');
+    }
+    if (action === 'prompt-clear') {
+      const textarea = $('custom-prompt-input');
+      if (textarea) {
+        textarea.value = '';
+        textarea.dispatchEvent(new Event('input'));
+      }
+      appSettings.customPrompt = '';
+      saveSettings();
+    }
+    if (action === 'test-voice') testVoiceNow();
+    if (action === 'hotkeys') openModal('hotkeys-modal');
+    if (action === 'open-memory') {
+      renderMemory();
+      openModal('memory-modal');
+    }
+    if (action === 'export-json') exportAllChatsJson();
+    if (action === 'export-txt') exportAllChatsTxt();
+    if (action === 'import-json') {
+      const input = $('settings-import-input');
+      if (input) input.click();
+    }
+    if (action === 'clear-cache') {
+      webPageCache.clear();
+      showToast('Кэш прочитанных страниц очищен.', 'success');
+    }
+    if (action === 'factory-reset') {
+      armDangerAction('factory-reset', button, () => {
+        try {
+          Object.keys(localStorage)
+            .filter((key) => key.startsWith('quasar_'))
+            .forEach((key) => localStorage.removeItem(key));
+        } catch (error) {}
+        location.reload();
+      });
+    }
+    if (action === 'delete-history') {
+      armDangerAction('delete-history', button, () => {
+        chats = [];
+        activeChatId = null;
+        saveChats();
+        renderAll();
+        renderSettings();
+        showToast('История диалогов удалена.', 'success');
+      });
+    }
+  }
+
+  function updateSlashPopup() {
+    if (!refs.messageInput) return;
+    const value = refs.messageInput.value;
+    const active = appSettings.slashCommands && value.startsWith('/') && !value.includes('\n');
+    if (!active) {
+      if (slashPopupElement) {
+        slashPopupElement.remove();
+        slashPopupElement = null;
+      }
+      return;
+    }
+    const query = value.slice(1).toLocaleLowerCase();
+    const filtered = SLASH_COMMANDS.filter((command) => command.cmd.slice(1).startsWith(query));
+    if (!filtered.length) {
+      if (slashPopupElement) {
+        slashPopupElement.remove();
+        slashPopupElement = null;
+      }
+      return;
+    }
+    if (!slashPopupElement) {
+      slashPopupElement = document.createElement('div');
+      slashPopupElement.className = 'slash-popup';
+      const box = refs.messageInput.closest('.composer-box');
+      if (box) box.append(slashPopupElement);
+    }
+    slashPopupElement.replaceChildren();
+    filtered.forEach((command) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      const label = document.createElement('span');
+      label.textContent = command.label;
+      button.append(label);
+      button.addEventListener('click', () => {
+        refs.messageInput.value = command.insert;
+        autoResizeInput();
+        renderComposerState();
+        updateSlashPopup();
+        refs.messageInput.focus();
+      });
+      slashPopupElement.append(button);
+    });
+  }
+
   function init() {
+    appSettings = loadSettings();
     refs.brandName.textContent = APP_NAME;
     if (refs.dynamicIslandLogo) refs.dynamicIslandLogo.innerHTML = QUASAR_LOGO_SVG;
     updateConnectionStatus();
@@ -4553,6 +5428,7 @@ ${SITE_READER_RULE_EN}`;
     refs.messageInput.setAttribute('enterkeyhint', window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'enter' : 'send');
     syncViewportHeight();
     renderAll();
+    applySettings();
     activityTimer = setInterval(() => {
       resetUsageIfNeeded();
       renderProfile();
