@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=28">
+  <link rel="stylesheet" href="style.css?v=29">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
@@ -111,6 +111,30 @@
             <i data-lucide="search"></i>
             <input id="chat-search" type="search" placeholder="Поиск по диалогам" data-i18n-placeholder="Поиск по диалогам" autocomplete="off" aria-label="Поиск по истории диалогов" data-i18n-aria-label="Поиск по диалогам">
           </label>
+        </div>
+
+        <div class="projects-section" id="projects-section">
+          <div class="projects-head">
+            <button class="projects-toggle" id="projects-toggle" type="button" aria-expanded="true" aria-controls="projects-list">
+              <span aria-hidden="true">📁</span>
+              <span data-i18n="Проекты">Проекты</span>
+              <span class="count-badge" id="projects-count">0</span>
+              <i class="projects-chevron" data-lucide="chevron-down"></i>
+            </button>
+            <button class="projects-add" id="projects-add" type="button">
+              <i data-lucide="plus"></i>
+              <span data-i18n="Новый проект">Новый проект</span>
+            </button>
+          </div>
+          <div class="projects-list" id="projects-list"></div>
+        </div>
+
+        <div class="project-chats-bar" id="project-chats-bar" hidden>
+          <span class="project-chats-bar-label" id="project-chats-bar-label"></span>
+          <button class="project-new-chat-button" id="new-chat-in-project" type="button">
+            <i data-lucide="plus"></i>
+            <span data-i18n="Новый чат в проекте">Новый чат в проекте</span>
+          </button>
         </div>
 
         <div class="chat-list-head">
@@ -332,6 +356,11 @@
         </button>
         <form class="composer" id="chat-form">
           <div class="composer-box">
+            <div class="quote-bar" id="quote-bar" hidden>
+              <span class="quote-bar-icon" aria-hidden="true">💬</span>
+              <blockquote class="quote-bar-text" id="quote-bar-text"></blockquote>
+              <button class="quote-bar-close" id="quote-bar-close" type="button" aria-label="Сбросить цитату" data-i18n-aria-label="Сбросить цитату"><i data-lucide="x"></i></button>
+            </div>
             <div class="active-role-badge" id="active-role-badge" hidden>
               <span id="active-role-label"></span>
               <button type="button" id="clear-prompt-role" aria-label="Сбросить роль" data-i18n-aria-label="Сбросить роль"><i data-lucide="x"></i></button>
@@ -536,11 +565,48 @@
     </section>
   </div>
 
+  <button class="ask-selection-pill" id="ask-selection-pill" type="button" hidden>💬 <span data-i18n="Спросить об этом">Спросить об этом</span></button>
+
+  <div class="modal" id="project-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="project-modal"></div>
+    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="project-title">
+      <div class="modal-head">
+        <h2 id="project-title" data-i18n="Проект">Проект</h2>
+        <button class="icon-button" type="button" data-close-modal="project-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <form id="project-form">
+        <label class="field-label" for="project-name-input" data-i18n="Название проекта">Название проекта</label>
+        <input class="text-input" id="project-name-input" type="text" maxlength="80" required autocomplete="off" placeholder="Учёба и ЕГЭ" data-i18n-placeholder="Учёба и ЕГЭ">
+        <label class="field-label" data-i18n="Иконка и цвет папки">Иконка и цвет папки</label>
+        <div class="project-icon-choices" id="project-icon-choices" role="group" aria-label="Иконка проекта"></div>
+        <div class="project-color-choices" id="project-color-choices" role="group" aria-label="Цвет проекта"></div>
+        <label class="field-label" for="project-instruction-input" data-i18n="Инструкция проекта">Инструкция проекта</label>
+        <textarea class="text-input project-instruction-input" id="project-instruction-input" rows="4" maxlength="2000" placeholder="Объясняй темы простым языком для подготовки к экзамену" data-i18n-placeholder="Объясняй темы простым языком для подготовки к экзамену"></textarea>
+        <div class="modal-actions">
+          <button class="secondary-button danger-button" id="project-delete-button" type="button" hidden data-i18n="Удалить проект">Удалить проект</button>
+          <button class="secondary-button" type="button" data-close-modal="project-modal" data-i18n="Отмена">Отмена</button>
+          <button class="primary-button" type="submit" data-i18n="Сохранить">Сохранить</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div class="modal" id="move-chat-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="move-chat-modal"></div>
+    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="move-chat-title">
+      <div class="modal-head">
+        <h2 id="move-chat-title" data-i18n="Переместить в проект">Переместить в проект</h2>
+        <button class="icon-button" type="button" data-close-modal="move-chat-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div class="move-chat-list" id="move-chat-list"></div>
+    </section>
+  </div>
+
   <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/common.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=30"></script>
+  <script defer src="app.js?v=31"></script>
 </body>
 </html>

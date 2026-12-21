@@ -125,8 +125,18 @@ ${SITE_READER_RULE_EN}`;
     siteReader: 'quasar_site_reader_v1',
     memory: 'quasar_user_memory',
     promptRole: 'quasar_prompt_role',
-    settings: 'quasar_settings_v1'
+    settings: 'quasar_settings_v1',
+    projects: 'quasar_projects_v1'
   };
+  const PROJECT_ICONS = ['📁', '📚', '💼', '💻', '🎓', '💡'];
+  const PROJECT_COLORS = [
+    { value: 'indigo', label: 'Индиго' },
+    { value: 'cyan', label: 'Голубой' },
+    { value: 'emerald', label: 'Изумруд' },
+    { value: 'amber', label: 'Янтарь' },
+    { value: 'coral', label: 'Коралл' },
+    { value: 'violet', label: 'Фиолет' }
+  ];
   const DEFAULT_SETTINGS = {
     customPromptEnabled: false,
     customPrompt: '',
@@ -706,7 +716,27 @@ ${SITE_READER_RULE_EN}`;
     profileMenu: $('profile-menu'),
     profileMenuMemoryLabel: $('profile-menu-memory-label'),
     settingsTabs: $('settings-tabs'),
-    settingsBody: $('settings-body')
+    settingsBody: $('settings-body'),
+    projectsToggle: $('projects-toggle'),
+    projectsList: $('projects-list'),
+    projectsCount: $('projects-count'),
+    projectsAdd: $('projects-add'),
+    projectChatsBar: $('project-chats-bar'),
+    projectChatsBarLabel: $('project-chats-bar-label'),
+    newChatInProject: $('new-chat-in-project'),
+    projectModal: $('project-modal'),
+    projectForm: $('project-form'),
+    projectNameInput: $('project-name-input'),
+    projectIconChoices: $('project-icon-choices'),
+    projectColorChoices: $('project-color-choices'),
+    projectInstructionInput: $('project-instruction-input'),
+    projectDeleteButton: $('project-delete-button'),
+    moveChatModal: $('move-chat-modal'),
+    moveChatList: $('move-chat-list'),
+    quoteBar: $('quote-bar'),
+    quoteBarText: $('quote-bar-text'),
+    quoteBarClose: $('quote-bar-close'),
+    askSelectionPill: $('ask-selection-pill')
   };
 
   function readStorage(key, fallback) {
@@ -838,6 +868,33 @@ ${SITE_READER_RULE_EN}`;
     return { type, name, size, mime, text: String(value.text || '').slice(0, MAX_TEXT_FILE_SIZE) };
   }
 
+  function normalizeMessageVariants(value) {
+    if (!Array.isArray(value)) return [];
+    return value
+      .filter((variant) => variant && typeof variant === 'object')
+      .slice(0, 10)
+      .map((variant) => ({
+        content: String(variant.content || ''),
+        reasoning: String(variant.reasoning || ''),
+        reasoningDuration: Number(variant.reasoningDuration) || 0,
+        createdAt: Number(variant.createdAt) || Date.now()
+      }));
+  }
+
+  function syncActiveVariant(message) {
+    if (message.variants.length) {
+      const index = Math.min(Math.max(0, Number(message.activeVariantIndex) || 0), message.variants.length - 1);
+      message.activeVariantIndex = index;
+      const variant = message.variants[index];
+      message.content = variant.content;
+      message.reasoning = variant.reasoning;
+      message.reasoningDuration = variant.reasoningDuration;
+    } else {
+      message.activeVariantIndex = 0;
+    }
+    return message;
+  }
+
   function normalizeChats(value) {
     if (!Array.isArray(value)) return [];
     return value
@@ -848,6 +905,7 @@ ${SITE_READER_RULE_EN}`;
         createdAt: Number(chat.createdAt) || Date.now(),
         updatedAt: Number(chat.updatedAt) || Date.now(),
         pinned: chat.pinned === true,
+        projectId: typeof chat.projectId === 'string' && chat.projectId ? chat.projectId : null,
         feedbackSignal: chat.feedbackSignal && typeof chat.feedbackSignal === 'object' ? chat.feedbackSignal : null,
         messages: chat.messages
           .filter((message) => message && (message.role === 'user' || message.role === 'assistant'))
@@ -868,8 +926,10 @@ ${SITE_READER_RULE_EN}`;
             model: String(message.model || ''),
             continuationInThink: message.continuationInThink === true,
             thinkingOpen: false,
+            variants: normalizeMessageVariants(message.variants),
+            activeVariantIndex: Number(message.activeVariantIndex) || 0,
             attachment: normalizeAttachment(message.attachment)
-          }))
+          })).map(syncActiveVariant)
       }));
   }
 
@@ -952,6 +1012,13 @@ ${SITE_READER_RULE_EN}`;
   let slashPopupElement = null;
   let autoRetryUsed = false;
   const webPageCache = new Map();
+  let projects = [];
+  let activeProjectId = null;
+  let editingProjectId = null;
+  let moveChatId = null;
+  let pendingQuote = '';
+  let selectionPillTimer = null;
+  let projectsCollapsed = readStorage('quasar_projects_collapsed_v1', false) === true;
 
   function saveChats() {
     writeStorage(STORAGE.chats, chats);
@@ -1124,7 +1191,7 @@ ${SITE_READER_RULE_EN}`;
     return chats.find((chat) => chat.id === activeChatId) || null;
   }
 
-  function createChat() {
+  function createChat(projectId = null) {
     const now = Date.now();
     return {
       id: createId(),
@@ -1132,6 +1199,7 @@ ${SITE_READER_RULE_EN}`;
       createdAt: now,
       updatedAt: now,
       pinned: false,
+      projectId: typeof projectId === 'string' && projectId ? projectId : null,
       feedbackSignal: null,
       messages: []
     };
@@ -1852,6 +1920,7 @@ ${SITE_READER_RULE_EN}`;
         makeMenuAction('rename', '✏️', 'Переименовать'),
         makeMenuAction(chat.pinned ? 'unpin' : 'pin', '📌', chat.pinned ? 'Открепить' : 'Закрепить'),
         makeMenuAction('duplicate', '📋', 'Дублировать чат'),
+        makeMenuAction('move-to-project', '📁', 'Переместить в проект'),
         makeMenuAction('export-md', '📥', 'Скачать чат (.md)'),
         makeMenuAction('delete', '🗑️', 'Удалить чат', 'danger')
       );
@@ -1865,6 +1934,7 @@ ${SITE_READER_RULE_EN}`;
     const query = refs.chatSearch.value.trim().toLocaleLowerCase(currentLanguage === 'en' ? 'en' : 'ru');
     const filtered = chats
       .filter((chat) => {
+        if (activeProjectId && chat.projectId !== activeProjectId) return false;
         if (!query) return true;
         const inTitle = chat.title.toLocaleLowerCase().includes(query);
         const inMessages = chat.messages.some((message) => String(message.content).toLocaleLowerCase().includes(query));
@@ -2734,6 +2804,31 @@ ${SITE_READER_RULE_EN}`;
         button.querySelector('span').textContent = t(label);
         actions.append(button);
       };
+      if (message.role === 'assistant' && Array.isArray(message.variants) && message.variants.length > 1 && !streaming) {
+        const switcher = document.createElement('div');
+        switcher.className = 'variant-switcher';
+        const makeVariantButton = (delta, icon, label, disabled) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'variant-switch-button';
+          button.dataset.action = delta < 0 ? 'variant-prev' : 'variant-next';
+          button.dataset.messageId = message.id;
+          button.disabled = disabled;
+          button.setAttribute('aria-label', label);
+          button.innerHTML = `<i data-lucide="${icon}"></i>`;
+          return button;
+        };
+        const activeIndex = Number(message.activeVariantIndex) || 0;
+        const counter = document.createElement('span');
+        counter.className = 'variant-switch-counter';
+        counter.textContent = `${activeIndex + 1} / ${message.variants.length}`;
+        switcher.append(
+          makeVariantButton(-1, 'chevron-left', t('Предыдущий вариант'), activeIndex === 0),
+          counter,
+          makeVariantButton(1, 'chevron-right', t('Следующий вариант'), activeIndex >= message.variants.length - 1)
+        );
+        actions.append(switcher);
+      }
       addAction('like', 'thumbs-up', 'Нравится ответ');
       addAction('dislike', 'thumbs-down', 'Не нравится ответ');
       addAction('copy-message', 'copy', 'Копировать ответ');
@@ -2894,6 +2989,7 @@ ${SITE_READER_RULE_EN}`;
 
   function renderAll() {
     renderChatList();
+    renderProjects();
     renderProfile();
     renderMemory();
     renderModelSelector();
@@ -3755,7 +3851,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function buildRequestMessages(chat, assistantId, systemPrompt) {
-    const systemMessage = { role: 'system', content: `${systemPrompt}${getFeedbackContext(chat)}${getUserMemoryContext()}` };
+    const systemMessage = { role: 'system', content: `${systemPrompt}${getProjectContext(chat)}${getFeedbackContext(chat)}${getUserMemoryContext()}` };
     const eligibleMessages = chat.messages.filter((message) => message.id !== assistantId);
     const messages = eligibleMessages.map((message, index) => toApiMessage(message, index === eligibleMessages.length - 1));
     const newQuestion = messages.pop();
@@ -3775,7 +3871,7 @@ ${SITE_READER_RULE_EN}`;
     const language = assistantMessage.language === 'en' ? 'en' : 'ru';
     const systemMessage = {
       role: 'system',
-      content: `${systemPrompt}${getUserMemoryContext()}\n\n${CONTINUATION_INSTRUCTION[language]}`
+      content: `${systemPrompt}${getProjectContext(chat)}${getUserMemoryContext()}\n\n${CONTINUATION_INSTRUCTION[language]}`
     };
     const messages = chat.messages.slice(0, messageIndex + 1).map((message, index) => {
       if (message.id === assistantMessage.id) {
@@ -3798,13 +3894,22 @@ ${SITE_READER_RULE_EN}`;
     return mode === 'think' ? 0.55 : 0.65;
   }
 
-  async function requestAssistant(chat, { consumeLimits = true, siteContext = null, continuationMessage = null } = {}) {
+  async function requestAssistant(chat, { consumeLimits = true, siteContext = null, continuationMessage = null, regenerationMessage = null } = {}) {
     const isContinuation = Boolean(continuationMessage);
+    const isRegeneration = Boolean(regenerationMessage);
     const requestMode = isContinuation
       ? continuationMessage.mode || (continuationMessage.finishReason === 'length' ? 'think' : 'quick')
-      : currentMode;
-    const requestSelectedModel = isContinuation ? continuationMessage.selectedModel || 'v1' : selectedModel;
-    const requestLanguage = isContinuation ? continuationMessage.language || currentLanguage : currentLanguage;
+      : isRegeneration
+        ? regenerationMessage.mode || 'quick'
+        : currentMode;
+    const requestSelectedModel = isContinuation
+      ? continuationMessage.selectedModel || 'v1'
+      : isRegeneration
+        ? regenerationMessage.selectedModel || 'v1'
+        : selectedModel;
+    const requestLanguage = isContinuation || isRegeneration
+      ? (continuationMessage || regenerationMessage).language || currentLanguage
+      : currentLanguage;
     const requiredLimits = getRequiredDailyLimits(requestMode, requestSelectedModel);
     if (requestErrorToast) {
       requestErrorToast();
@@ -3812,27 +3917,44 @@ ${SITE_READER_RULE_EN}`;
     }
     const lastMessage = chat.messages[chat.messages.length - 1];
     const retryMessageId = lastMessage ? lastMessage.id : null;
-    const userMessage = !isContinuation && lastMessage && lastMessage.role === 'user' ? lastMessage : null;
+    let userMessage = null;
+    if (isRegeneration) {
+      const messageIndex = chat.messages.indexOf(regenerationMessage);
+      for (let index = messageIndex - 1; index >= 0; index -= 1) {
+        if (chat.messages[index].role === 'user') {
+          userMessage = chat.messages[index];
+          break;
+        }
+      }
+    } else {
+      userMessage = !isContinuation && lastMessage && lastMessage.role === 'user' ? lastMessage : null;
+    }
     if (siteContext && !isContinuation) setSiteContext(userMessage, siteContext);
-    const assistantMessage = isContinuation ? continuationMessage : {
-      id: createId(),
-      role: 'assistant',
-      content: '',
-      reasoning: '',
-      createdAt: Date.now(),
-      reasoningDuration: 0,
-      feedback: null,
-      finishReason: null,
-      mode: currentMode,
-      selectedModel,
-      language: currentLanguage,
-      model: currentMode === 'quick' ? FLASH_MODEL : MODE_CONFIG[currentMode].model,
-      continuationInThink: false,
-      thinkingOpen: appSettings.autoOpenThoughts === true,
-      siteStatus: 'idle',
-      siteSources: []
-    };
-    if (!isContinuation) chat.messages.push(assistantMessage);
+    const assistantMessage = isContinuation
+      ? continuationMessage
+      : isRegeneration
+        ? regenerationMessage
+        : {
+            id: createId(),
+            role: 'assistant',
+            content: '',
+            reasoning: '',
+            createdAt: Date.now(),
+            reasoningDuration: 0,
+            feedback: null,
+            finishReason: null,
+            mode: currentMode,
+            selectedModel,
+            language: currentLanguage,
+            model: currentMode === 'quick' ? FLASH_MODEL : MODE_CONFIG[currentMode].model,
+            continuationInThink: false,
+            thinkingOpen: appSettings.autoOpenThoughts === true,
+            siteStatus: 'idle',
+            siteSources: [],
+            variants: [],
+            activeVariantIndex: 0
+          };
+    if (!isContinuation && !isRegeneration) chat.messages.push(assistantMessage);
     chat.updatedAt = Date.now();
     const state = createStreamState(chat, assistantMessage, isContinuation);
     if (appSettings.smartScroll && !isContinuation) {
@@ -3843,7 +3965,7 @@ ${SITE_READER_RULE_EN}`;
     const initialFinishReason = assistantMessage.finishReason;
     const controller = new AbortController();
     const mode = MODE_CONFIG[requestMode] || MODE_CONFIG.think;
-    const requestModel = isContinuation && assistantMessage.model
+    const requestModel = (isContinuation || isRegeneration) && assistantMessage.model
       ? assistantMessage.model
       : requestMode === 'quick' ? FLASH_MODEL : mode.model;
     const systemPrompt = getSystemPrompt({ model: requestSelectedModel, language: requestLanguage, mode: requestMode });
@@ -3918,6 +4040,15 @@ ${SITE_READER_RULE_EN}`;
       if (!response.ok) throw await createHttpError(response, controller);
       await consumeResponse(response, state, controller);
       playCompletionSound();
+      if (isRegeneration) {
+        regenerationMessage.variants.push({
+          content: state.content,
+          reasoning: state.reasoning,
+          reasoningDuration: regenerationMessage.reasoningDuration || 0,
+          createdAt: Date.now()
+        });
+        regenerationMessage.activeVariantIndex = regenerationMessage.variants.length - 1;
+      }
       if (state.content === initialContent && state.reasoning === initialReasoning) {
         const error = new Error('EMPTY_RESPONSE');
         throw error;
@@ -3930,12 +4061,20 @@ ${SITE_READER_RULE_EN}`;
       const hasNewResponse = state.content !== initialContent || state.reasoning !== initialReasoning;
       if (!hasNewResponse) {
         if (isContinuation) assistantMessage.finishReason = initialFinishReason;
-        else chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
+        else if (isRegeneration) {
+          const activeVariant = regenerationMessage.variants[regenerationMessage.activeVariantIndex];
+          if (activeVariant) {
+            regenerationMessage.content = activeVariant.content;
+            regenerationMessage.reasoning = activeVariant.reasoning;
+            regenerationMessage.reasoningDuration = activeVariant.reasoningDuration || 0;
+          }
+          regenerationMessage.finishReason = initialFinishReason;
+        } else chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
         if (consumeLimits) refundDailyLimits(requiredLimits);
       }
       if (error.code === 'MESSAGE_TOO_LARGE') {
         showToast('Сообщение и системный промпт превышают 32 000 токенов. Сократите текст сообщения.', 'error');
-      } else if (!isContinuation && (error.code === 'SITE_READ_FAILED' || error.code === 'SITE_FETCH_TIMEOUT')) {
+      } else if (!isContinuation && !isRegeneration && (error.code === 'SITE_READ_FAILED' || error.code === 'SITE_FETCH_TIMEOUT')) {
         const message = error.code === 'SITE_FETCH_TIMEOUT'
           ? 'Сервер слишком долго читает сайт. Попробуйте ещё раз.'
           : 'Не удалось прочитать сайт по ссылке. Проверьте, что страница публична и доступна.';
@@ -3943,7 +4082,7 @@ ${SITE_READER_RULE_EN}`;
           label: 'Повторить',
           onClick: () => retryAssistantRequest(chat, retryMessageId)
         });
-      } else if (!isContinuation && (error.code === 'FIRST_BYTE_TIMEOUT' || error.code === 'STREAM_TIMEOUT')) {
+      } else if (!isContinuation && !isRegeneration && (error.code === 'FIRST_BYTE_TIMEOUT' || error.code === 'STREAM_TIMEOUT')) {
         const message = error.code === 'FIRST_BYTE_TIMEOUT'
           ? 'Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.'
           : 'Соединение прервалось во время ответа. Повторите запрос.';
@@ -4032,6 +4171,7 @@ ${SITE_READER_RULE_EN}`;
     }
     const hasOverride = typeof textOverride === 'string';
     const text = (hasOverride ? textOverride : refs.messageInput.value).trim();
+    const quote = !hasOverride ? pendingQuote : '';
     const attachment = normalizeAttachment(options.attachment !== undefined ? options.attachment : pendingAttachment);
     const isRegeneration = Boolean(options.regeneration);
     if (!text && !attachment) {
@@ -4056,7 +4196,7 @@ ${SITE_READER_RULE_EN}`;
     }
     let chat = previousChat;
     if (!chat) {
-      chat = createChat();
+      chat = createChat(activeProjectId);
       chats.unshift(chat);
       activeChatId = chat.id;
     }
@@ -4064,10 +4204,11 @@ ${SITE_READER_RULE_EN}`;
     const userMessage = {
       id: createId(),
       role: 'user',
-      content: text,
+      content: quote ? `> ${quote}\n\n${text}` : text,
       createdAt: Date.now(),
       attachment
     };
+    if (quote) clearQuoteBar();
     if (options.siteContext) setSiteContext(userMessage, options.siteContext);
     chat.messages.push(userMessage);
     if (appSettings.autoMemory) saveUserMemoryFacts(extractUserMemoryFacts(text));
@@ -4093,19 +4234,46 @@ ${SITE_READER_RULE_EN}`;
     const chat = getActiveChat();
     if (!chat || !chat.messages.length) return;
     const assistantIndex = chat.messages.length - 1;
-    if (chat.messages[assistantIndex].role !== 'assistant') return;
+    const message = chat.messages[assistantIndex];
+    if (message.role !== 'assistant') return;
     let userIndex = assistantIndex - 1;
     while (userIndex >= 0 && chat.messages[userIndex].role !== 'user') userIndex -= 1;
     if (userIndex < 0) return;
-    const userMessage = chat.messages[userIndex];
-    const text = userMessage.content;
-    const attachment = userMessage.attachment || null;
-    const siteContext = userMessage.siteContext || null;
-    chat.messages.splice(userIndex, assistantIndex - userIndex + 1);
+    if (!checkDailyLimits(message.mode || 'quick', message.selectedModel || 'v1') || !checkRequestRateLimits()) return;
+    recordRequestTimestamp();
+    if (!Array.isArray(message.variants)) message.variants = [];
+    if (!message.variants.length) {
+      message.variants = [{
+        content: message.content,
+        reasoning: message.reasoning,
+        reasoningDuration: message.reasoningDuration || 0,
+        createdAt: message.createdAt
+      }];
+      message.activeVariantIndex = 0;
+    }
+    message.content = '';
+    message.reasoning = '';
+    message.finishReason = null;
+    message.compressed = false;
+    messageElementCache = new WeakMap();
     chat.updatedAt = Date.now();
     saveChats();
     renderAll();
-    await sendMessage(text, { attachment, regeneration: true, siteContext });
+    await requestAssistant(chat, { regenerationMessage: message });
+  }
+
+  function switchVariant(message, delta) {
+    if (!message || !Array.isArray(message.variants) || message.variants.length < 2) return;
+    const index = message.activeVariantIndex + delta;
+    if (index < 0 || index >= message.variants.length) return;
+    message.activeVariantIndex = index;
+    const variant = message.variants[index];
+    message.content = variant.content;
+    message.reasoning = variant.reasoning;
+    message.reasoningDuration = variant.reasoningDuration || 0;
+    messageElementCache = new WeakMap();
+    saveChats();
+    renderMessages();
   }
 
   function openEditMessage(messageId) {
@@ -4221,6 +4389,7 @@ ${SITE_READER_RULE_EN}`;
       createdAt: now,
       updatedAt: now,
       pinned: false,
+      projectId: chat.projectId || null,
       feedbackSignal: null,
       messages: chat.messages.map((message) => ({ ...message, id: createId(), thinkingOpen: false }))
     };
@@ -4596,6 +4765,7 @@ ${SITE_READER_RULE_EN}`;
       if (action === 'export') openExport(chatId);
       if (action === 'export-md') exportChatMd(chatId);
       if (action === 'duplicate') duplicateChat(chatId);
+      if (action === 'move-to-project') openMoveChatModal(chatId);
       if (action === 'clear-chat') clearCurrentChat(chatId);
       if (action === 'delete') requestDeleteChat(chatId);
       if (action === 'delete-confirm') deleteChat(chatId);
@@ -4738,6 +4908,10 @@ ${SITE_READER_RULE_EN}`;
         await continueAssistantMessage(message);
         return;
       }
+      if (action === 'variant-prev' || action === 'variant-next') {
+        switchVariant(message, action === 'variant-prev' ? -1 : 1);
+        return;
+      }
       if (action === 'regenerate') {
         regenerateLast();
         return;
@@ -4761,6 +4935,39 @@ ${SITE_READER_RULE_EN}`;
       addManualMemoryFact();
     });
     refs.limitsButton.addEventListener('click', openFreeLimits);
+    if (refs.projectsToggle) refs.projectsToggle.addEventListener('click', () => {
+      projectsCollapsed = !projectsCollapsed;
+      writeStorage('quasar_projects_collapsed_v1', projectsCollapsed);
+      renderProjects();
+    });
+    if (refs.projectsAdd) refs.projectsAdd.addEventListener('click', () => openProjectModal());
+    if (refs.projectForm) refs.projectForm.addEventListener('submit', saveProject);
+    if (refs.projectDeleteButton) refs.projectDeleteButton.addEventListener('click', deleteProject);
+    if (refs.projectIconChoices) refs.projectIconChoices.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-project-icon]');
+      if (!button) return;
+      refs.projectIconChoices.querySelectorAll('.project-icon-choice').forEach((item) => {
+        item.classList.toggle('active', item === button);
+      });
+    });
+    if (refs.projectColorChoices) refs.projectColorChoices.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-project-color]');
+      if (!button) return;
+      refs.projectColorChoices.querySelectorAll('.project-color-choice').forEach((item) => {
+        item.classList.toggle('active', item === button);
+      });
+    });
+    if (refs.newChatInProject) refs.newChatInProject.addEventListener('click', () => {
+      newChat();
+      if (refs.messageInput) refs.messageInput.focus();
+    });
+    document.addEventListener('selectionchange', handleSelectionChange);
+    refs.conversation.addEventListener('scroll', hideSelectionPill, { passive: true });
+    if (refs.askSelectionPill) refs.askSelectionPill.addEventListener('click', () => {
+      const text = refs.askSelectionPill.dataset.quote || getSelectionAskText();
+      if (text) showQuoteBar(text);
+    });
+    if (refs.quoteBarClose) refs.quoteBarClose.addEventListener('click', clearQuoteBar);
     if (refs.profileMoreButton) refs.profileMoreButton.addEventListener('click', (event) => {
       event.stopPropagation();
       toggleProfileMenu();
@@ -4851,6 +5058,296 @@ ${SITE_READER_RULE_EN}`;
     });
     window.addEventListener('beforeunload', saveChats);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewportHeight);
+  }
+
+  function loadProjects() {
+    const stored = readStorage(STORAGE.projects, []);
+    if (!Array.isArray(stored)) return [];
+    return stored
+      .filter((project) => project && typeof project === 'object' && typeof project.name === 'string')
+      .map((project) => ({
+        id: String(project.id || createId()),
+        name: project.name.slice(0, 80),
+        icon: PROJECT_ICONS.includes(project.icon) ? project.icon : PROJECT_ICONS[0],
+        color: PROJECT_COLORS.some((color) => color.value === project.color) ? project.color : PROJECT_COLORS[0].value,
+        instruction: String(project.instruction || '').slice(0, 2000),
+        createdAt: Number(project.createdAt) || Date.now()
+      }));
+  }
+
+  function saveProjects() {
+    writeStorage(STORAGE.projects, projects);
+  }
+
+  function getProject(projectId) {
+    return projects.find((project) => project.id === projectId) || null;
+  }
+
+  function getProjectContext(chat) {
+    if (!chat || !chat.projectId) return '';
+    const project = getProject(chat.projectId);
+    if (!project || !project.instruction.trim()) return '';
+    return `\n\n[ИНСТРУКЦИЯ ПРОЕКТА «${project.name}»]: ${project.instruction.trim()}`;
+  }
+
+  function renderProjects() {
+    if (!refs.projectsList) return;
+    refs.projectsCount.textContent = String(projects.length);
+    refs.projectsList.replaceChildren();
+    const allRow = document.createElement('button');
+    allRow.type = 'button';
+    allRow.className = `project-row project-row-all${activeProjectId === null ? ' active' : ''}`;
+    const allIcon = document.createElement('span');
+    allIcon.setAttribute('aria-hidden', 'true');
+    allIcon.textContent = '📄';
+    const allName = document.createElement('span');
+    allName.className = 'project-row-name';
+    allName.textContent = t('Все чаты');
+    allRow.append(allIcon, allName);
+    allRow.addEventListener('click', () => setActiveProject(null));
+    refs.projectsList.append(allRow);
+    projects.forEach((project) => {
+      const row = document.createElement('div');
+      row.className = `project-row project-color-${project.color}${activeProjectId === project.id ? ' active' : ''}`;
+      const openButton = document.createElement('button');
+      openButton.type = 'button';
+      openButton.className = 'project-row-open';
+      const icon = document.createElement('span');
+      icon.className = 'project-row-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = project.icon;
+      const name = document.createElement('span');
+      name.className = 'project-row-name';
+      name.textContent = project.name;
+      const count = document.createElement('span');
+      count.className = 'project-row-count';
+      count.textContent = String(chats.filter((chat) => chat.projectId === project.id).length);
+      openButton.append(icon, name, count);
+      openButton.addEventListener('click', () => setActiveProject(activeProjectId === project.id ? null : project.id));
+      const editButton = document.createElement('button');
+      editButton.type = 'button';
+      editButton.className = 'project-row-edit';
+      editButton.setAttribute('aria-label', t('Редактировать проект'));
+      editButton.innerHTML = '<i data-lucide="pencil"></i>';
+      editButton.addEventListener('click', () => openProjectModal(project.id));
+      row.append(openButton, editButton);
+      refs.projectsList.append(row);
+    });
+    refs.projectsList.hidden = projectsCollapsed;
+    if (refs.projectsToggle) {
+      refs.projectsToggle.setAttribute('aria-expanded', String(!projectsCollapsed));
+      refs.projectsToggle.classList.toggle('collapsed', projectsCollapsed);
+    }
+    refreshIcons();
+    renderProjectChatsBar();
+  }
+
+  function setActiveProject(projectId) {
+    activeProjectId = projectId && getProject(projectId) ? projectId : null;
+    renderProjects();
+    renderChatList();
+  }
+
+  function renderProjectChatsBar() {
+    if (!refs.projectChatsBar) return;
+    const project = activeProjectId ? getProject(activeProjectId) : null;
+    refs.projectChatsBar.hidden = !project;
+    if (project && refs.projectChatsBarLabel) {
+      refs.projectChatsBarLabel.textContent = `${project.icon} ${project.name}`;
+    }
+  }
+
+  function renderProjectChoiceGroups(project) {
+    const selectedIcon = project ? project.icon : PROJECT_ICONS[0];
+    const selectedColor = project ? project.color : PROJECT_COLORS[0].value;
+    refs.projectIconChoices.replaceChildren();
+    PROJECT_ICONS.forEach((icon) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `project-icon-choice${icon === selectedIcon ? ' active' : ''}`;
+      button.dataset.projectIcon = icon;
+      button.textContent = icon;
+      refs.projectIconChoices.append(button);
+    });
+    refs.projectColorChoices.replaceChildren();
+    PROJECT_COLORS.forEach((color) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `project-color-choice project-color-${color.value}${color.value === selectedColor ? ' active' : ''}`;
+      button.dataset.projectColor = color.value;
+      button.title = color.label;
+      button.setAttribute('aria-label', color.label);
+      refs.projectColorChoices.append(button);
+    });
+  }
+
+  function openProjectModal(projectId = null) {
+    editingProjectId = projectId && getProject(projectId) ? projectId : null;
+    const project = editingProjectId ? getProject(editingProjectId) : null;
+    refs.projectNameInput.value = project ? project.name : '';
+    refs.projectInstructionInput.value = project ? project.instruction : '';
+    renderProjectChoiceGroups(project);
+    refs.projectDeleteButton.hidden = !project;
+    openModal('project-modal');
+    setTimeout(() => refs.projectNameInput.focus(), 60);
+  }
+
+  function getProjectFormChoices() {
+    const iconButton = refs.projectIconChoices.querySelector('.project-icon-choice.active');
+    const colorButton = refs.projectColorChoices.querySelector('.project-color-choice.active');
+    return {
+      icon: iconButton ? iconButton.dataset.projectIcon : PROJECT_ICONS[0],
+      color: colorButton ? colorButton.dataset.projectColor : PROJECT_COLORS[0].value
+    };
+  }
+
+  function saveProject(event) {
+    event.preventDefault();
+    const name = refs.projectNameInput.value.trim().slice(0, 80);
+    if (!name) return;
+    const instruction = refs.projectInstructionInput.value.trim().slice(0, 2000);
+    const { icon, color } = getProjectFormChoices();
+    if (editingProjectId) {
+      const project = getProject(editingProjectId);
+      if (project) {
+        project.name = name;
+        project.instruction = instruction;
+        project.icon = icon;
+        project.color = color;
+      }
+      showToast('Проект обновлён.', 'success');
+    } else {
+      projects.push({ id: createId(), name, icon, color, instruction, createdAt: Date.now() });
+      showToast('Проект создан.', 'success');
+    }
+    editingProjectId = null;
+    saveProjects();
+    closeModal('project-modal');
+    renderProjects();
+    renderChatList();
+  }
+
+  function deleteProject() {
+    if (!editingProjectId) return;
+    const project = getProject(editingProjectId);
+    if (!project) return;
+    projects = projects.filter((item) => item.id !== project.id);
+    chats.forEach((chat) => {
+      if (chat.projectId === project.id) chat.projectId = null;
+    });
+    if (activeProjectId === project.id) activeProjectId = null;
+    editingProjectId = null;
+    saveProjects();
+    saveChats();
+    closeModal('project-modal');
+    renderAll();
+    showToast('Проект удалён.', 'success');
+  }
+
+  function openMoveChatModal(chatId) {
+    const chat = chats.find((item) => item.id === chatId);
+    if (!chat) return;
+    moveChatId = chatId;
+    refs.moveChatList.replaceChildren();
+    const currentProjectId = chat.projectId || null;
+    const options = [{ id: null, name: t('Без проекта'), icon: '📄' }]
+      .concat(projects.map((project) => ({ id: project.id, name: project.name, icon: project.icon })));
+    options.forEach((option) => {
+      const isActive = currentProjectId === option.id;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `move-chat-option${isActive ? ' active' : ''}`;
+      const icon = document.createElement('span');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = option.icon;
+      const name = document.createElement('span');
+      name.textContent = option.name;
+      button.append(icon, name);
+      if (isActive) {
+        const check = document.createElement('i');
+        check.setAttribute('data-lucide', 'check');
+        button.append(check);
+      }
+      button.addEventListener('click', () => moveChatToProject(option.id));
+      refs.moveChatList.append(button);
+    });
+    refreshIcons();
+    openModal('move-chat-modal');
+  }
+
+  function moveChatToProject(projectId) {
+    const chat = chats.find((item) => item.id === moveChatId);
+    if (!chat) return;
+    chat.projectId = projectId && getProject(projectId) ? projectId : null;
+    chat.updatedAt = Date.now();
+    moveChatId = null;
+    saveChats();
+    closeModal('move-chat-modal');
+    renderAll();
+    showToast(projectId ? 'Чат перемещён в проект.' : 'Чат возвращён в общий список.', 'success');
+  }
+
+  function hideSelectionPill() {
+    if (selectionPillTimer) {
+      clearTimeout(selectionPillTimer);
+      selectionPillTimer = null;
+    }
+    if (refs.askSelectionPill) refs.askSelectionPill.hidden = true;
+  }
+
+  function getSelectionAskText() {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return '';
+    const text = String(selection.toString() || '').trim();
+    if (text.length < 3 || text.length > 500) return '';
+    const anchor = selection.anchorNode;
+    const element = anchor && (anchor.nodeType === 1 ? anchor : anchor.parentElement);
+    if (!element || !element.closest('.assistant-message')) return '';
+    return text;
+  }
+
+  function handleSelectionChange() {
+    if (selectionPillTimer) clearTimeout(selectionPillTimer);
+    selectionPillTimer = setTimeout(() => {
+      selectionPillTimer = null;
+      const pill = refs.askSelectionPill;
+      if (!pill) return;
+      const text = getSelectionAskText();
+      if (!text || isGenerating) {
+        pill.hidden = true;
+        return;
+      }
+      const selection = window.getSelection();
+      const rect = selection.getRangeAt(0).getBoundingClientRect();
+      if (!rect.width && !rect.height) {
+        pill.hidden = true;
+        return;
+      }
+      const pillWidth = 220;
+      const left = Math.min(Math.max(rect.left + rect.width / 2, pillWidth / 2 + 8), window.innerWidth - pillWidth / 2 - 8);
+      const top = Math.max(rect.top - 44, 8);
+      pill.style.left = `${left}px`;
+      pill.style.top = `${top}px`;
+      pill.dataset.quote = text;
+      pill.hidden = false;
+    }, 30);
+  }
+
+  function showQuoteBar(text) {
+    pendingQuote = text;
+    if (refs.quoteBar && refs.quoteBarText) {
+      refs.quoteBarText.textContent = text;
+      refs.quoteBar.hidden = false;
+    }
+    hideSelectionPill();
+    if (window.getSelection) window.getSelection().removeAllRanges();
+    if (refs.messageInput) refs.messageInput.focus();
+  }
+
+  function clearQuoteBar() {
+    pendingQuote = '';
+    if (refs.quoteBar) refs.quoteBar.hidden = true;
+    if (refs.quoteBarText) refs.quoteBarText.textContent = '';
   }
 
   function toggleProfileMenu(force) {
@@ -5414,6 +5911,7 @@ ${SITE_READER_RULE_EN}`;
 
   function init() {
     appSettings = loadSettings();
+    projects = loadProjects();
     refs.brandName.textContent = APP_NAME;
     if (refs.dynamicIslandLogo) refs.dynamicIslandLogo.innerHTML = QUASAR_LOGO_SVG;
     updateConnectionStatus();
