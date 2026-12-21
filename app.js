@@ -1567,10 +1567,14 @@ ${SITE_READER_RULE_EN}`;
     refreshIcons();
   }
 
-  function enhanceCodeBlocks(container) {
+  function enhanceCodeBlocks(container, cleanFences = false) {
     container.querySelectorAll('pre').forEach((pre) => {
       if (pre.parentElement && pre.parentElement.classList.contains('code-block')) return;
       const code = pre.querySelector('code');
+      if (cleanFences && code) {
+        const cleaned = code.textContent.split('\n').filter((line) => !/^\s*```/.test(line)).join('\n');
+        if (cleaned !== code.textContent) code.textContent = cleaned;
+      }
       const languageClass = code ? Array.from(code.classList).find((name) => name.startsWith('language-')) : null;
       const language = languageClass ? languageClass.replace('language-', '') : 'code';
       const codeText = code ? code.textContent : pre.textContent;
@@ -1614,29 +1618,51 @@ ${SITE_READER_RULE_EN}`;
   function normalizeStreamingMarkdown(markdown) {
     let text = String(markdown || '').replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     const trailingBackticks = text.match(/`+$/);
-    if (trailingBackticks && trailingBackticks[0].length < 3) text = text.slice(0, -trailingBackticks[0].length);
-    text = text.replace(/(^|[^\n])```/g, (match, prefix) => prefix ? prefix + '\n```' : '```');
-    if ((text.match(/```/g) || []).length % 2 === 1) text += '\n```';
+    if (trailingBackticks && trailingBackticks[0].length < 3) {
+      const beforeTrailing = text.replace(/```/g, '').slice(0, -trailingBackticks[0].length);
+      if (!beforeTrailing.includes('`')) text = text.slice(0, -trailingBackticks[0].length);
+    }
     const parts = text.split(/(```)/);
+    const normalizeOutside = (part) => part.split('\n').map((line) => {
+      let next = line.replace(/^(\s{0,3})(#{1,6})(?!#)(?=\S)/, '$1$2 ');
+      next = next.replace(/^(\s{0,3})(#{1,6})\s*$/, '$1$2 ');
+      next = next.replace(/^(\s*)([-+])(?=\S)/, '$1$2 ');
+      next = next.replace(/^(\s*)([-+])\s*$/, '$1$2 ');
+      next = next.replace(/^(\s*)(\d{1,9})\.(?=\S)/, '$1$2. ');
+      next = next.replace(/^(\s*)(\d{1,9})\.\s*$/, '$1$2. ');
+      next = next.replace(/^(\s*)(>)(?=\S)/, '$1> ');
+      next = next.replace(/^(\s*)>\s*$/, '$1> ');
+      return next;
+    }).join('\n');
+    let output = '';
     let inFence = false;
-    return parts.map((part) => {
+    const ensureLineStart = () => {
+      if (output && !output.endsWith('\n')) output += '\n';
+    };
+    parts.forEach((part, index) => {
       if (part === '```') {
-        inFence = !inFence;
-        return part;
+        ensureLineStart();
+        if (inFence) {
+          output += '```\n';
+          inFence = false;
+        } else {
+          output += '```';
+          inFence = true;
+        }
+        return;
       }
-      if (inFence) return part;
-      return part.split('\n').map((line) => {
-        let next = line.replace(/^(\s{0,3})(#{1,6})(?!#)(?=\S)/, '$1$2 ');
-        next = next.replace(/^(\s{0,3})(#{1,6})\s*$/, '$1$2 ');
-        next = next.replace(/^(\s*)([-+])(?=\S)/, '$1$2 ');
-        next = next.replace(/^(\s*)([-+])\s*$/, '$1$2 ');
-        next = next.replace(/^(\s*)(\d{1,9})\.(?=\S)/, '$1$2. ');
-        next = next.replace(/^(\s*)(\d{1,9})\.\s*$/, '$1$2. ');
-        next = next.replace(/^(\s*)(>)(?=\S)/, '$1> ');
-        next = next.replace(/^(\s*)>\s*$/, '$1> ');
-        return next;
-      }).join('\n');
-    }).join('');
+      if (inFence) {
+        output += part;
+        if (parts[index + 1] === '```' && !output.endsWith('\n')) output += '\n';
+        return;
+      }
+      output += normalizeOutside(part);
+    });
+    if (inFence) {
+      ensureLineStart();
+      output += '```';
+    }
+    return output;
   }
 
   function sanitizeStreamingMarkdownHtml(root) {
@@ -1661,11 +1687,11 @@ ${SITE_READER_RULE_EN}`;
       element.innerHTML = markdownToHtml(normalizeStreamingMarkdown(markdown));
       sanitizeStreamingMarkdownHtml(element);
       enhanceTables(element);
-      enhanceCodeBlocks(element);
+      enhanceCodeBlocks(element, true);
     } else {
-      element.innerHTML = markdownToHtml(markdown);
+      element.innerHTML = markdownToHtml(normalizeStreamingMarkdown(markdown));
       enhanceTables(element);
-      enhanceCodeBlocks(element);
+      enhanceCodeBlocks(element, true);
       if (typeof window.renderMathInElement === 'function') {
         try {
           window.renderMathInElement(element, {
