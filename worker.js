@@ -13,12 +13,12 @@ function forwardAbortSignal(signal, controller) {
 
 const MODEL_ALIASES = {
   'qwen4-unlim-noreason': { model: FLASH_MODEL, maxTokens: 2048 },
-  'qwen4-unlim': { model: 'qwen4-35b-a3b', maxTokens: 8000 }
+  'qwen4-unlim': { model: 'qwen4-35b-a3b', maxTokens: 6000 }
 };
 
 const MODEL_TOKEN_LIMITS = {
   [FLASH_MODEL]: 2048,
-  'qwen4-35b-a3b': 8000
+  'qwen4-35b-a3b': 6000
 };
 
 const SITE_READER_TIMEOUT_MS = 12000;
@@ -254,6 +254,7 @@ export default {
     }
 
     payload.stream = true;
+    payload.repetition_penalty = 1.08;
     if (isFlashRequest) {
       payload.model = FLASH_MODEL;
       for (const field of ['reasoning', 'reasoning_content', 'include_reasoning', 'think', 'reasoning_effort']) {
