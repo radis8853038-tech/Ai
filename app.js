@@ -62,8 +62,8 @@ ${SITE_READER_RULE}`;
     ru: 'Отвечай строго на чистом, грамотном русском языке без случайных английских вставок, кроме синтаксиса кода.',
     en: 'Respond strictly in fluent English. Do not use Russian except for code syntax.'
   };
-  const DEEPTHINK_TOKEN_RULE = 'Режим глубокого мышления: лимит 8000 токенов на весь ответ вместе с размышлениями. На пустые приветствия («привет», «как дела») рассуждай коротко (50–100 токенов). На любой содержательный вопрос, даже простой, рассуждай максимально глубоко, подробно и обстоятельно — от 1500 до 4000 токенов в блоке размышлений: разбирай вопрос с разных сторон, проверяй определения, принцип работы, примеры, возможные нюансы, сравнивай варианты. Блок размышлений пиши на любом удобном языке, но итоговый ответ пользователю дай строго на языке интерфейса, идеально структурированный, только после глубокого анализа';
-  const DEEPTHINK_TOKEN_RULE_EN = 'Deep thinking mode: you have an 8000-token limit for the entire answer including reasoning. For empty greetings ("hi", "how are you") reason briefly (50–100 tokens). For any substantive question, even a simple one, reason as deeply, thoroughly and comprehensively as possible — 1500 to 4000 tokens in the reasoning block: examine the question from different angles, verify definitions, working principles, examples, possible nuances, compare alternatives. You may write the reasoning block in any convenient language, but the final answer to the user must be strictly in the interface language, ideally structured, only after deep analysis';
+  const DEEPTHINK_TOKEN_RULE = 'Режим глубокого мышления: общий лимит 8000 токенов на весь ответ вместе с размышлениями. На пустые приветствия («привет», «как дела») рассуждай коротко (50–100 токенов). На любой содержательный вопрос, даже простой, рассуждай максимально глубоко, подробно и обстоятельно: разбирай вопрос с разных сторон, проверяй определения, принцип работы, примеры, возможные нюансы, сравнивай варианты. Блок размышлений пиши на любом удобном языке, но итоговый ответ пользователю дай строго на языке интерфейса, идеально структурированный, только после глубокого анализа. В режиме инженера с глубоким мышлением ты ОБЯЗАН сначала очень качественно, глубоко и обстоятельно обдумать архитектуру решения, логику алгоритма, граничные случаи и потенциальные баги в блоке размышлений — минимум 1 000 токенов (от 700–1 000 слов) глубокого анализа, но строго не более 5 000 токенов на мысли, чтобы в рамках общего лимита 8 000 токенов гарантированно осталось не менее 3 000 токенов на полный, завершённый и чистый программный код без обрывов';
+  const DEEPTHINK_TOKEN_RULE_EN = 'Deep thinking mode: 8,000 tokens total for the answer including reasoning. For empty greetings ("hi", "how are you") reason briefly (50–100 tokens). For any substantive question, examine it from different angles, verify definitions, working principles, examples, possible nuances and alternatives. In engineering deep-thinking mode, you MUST first think deeply and thoroughly about the solution architecture, algorithm logic, edge cases and potential bugs in the reasoning block — at least 1,000 tokens (700–1,000 words) of deep analysis, but strictly no more than 5,000 tokens on thoughts, so that within the overall 8,000-token limit at least 3,000 tokens remain for complete, clean program code without truncation';
   const CONTINUATION_INSTRUCTION = {
     ru: 'Продолжи ровно с того же символа, где оборвался текст/код, без повторов начала и без вступлений.',
     en: 'Continue exactly from the same character where the text/code was cut off, without repeating the beginning and without introductions.'
@@ -205,6 +205,7 @@ ${SITE_READER_RULE_EN}`;
   ];
   const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
   const FIRST_BYTE_TIMEOUT_MS = 15000;
+  const DEEPTHINK_MAX_TOKENS = 8000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
   const STREAM_RENDER_INTERVAL_MS = 50;
   const SITE_FETCH_TIMEOUT_MS = 7000;
@@ -222,7 +223,7 @@ ${SITE_READER_RULE_EN}`;
     think: {
       label: '🧠 Quasar DeepThink',
       model: 'qwen4-35b-a3b',
-      maxTokens: 8000
+      maxTokens: DEEPTHINK_MAX_TOKENS
     }
   };
   const MODEL_CONFIG = {
@@ -586,6 +587,7 @@ ${SITE_READER_RULE_EN}`;
     'Скриншот прикреплён': 'Screenshot attached',
     'Спросите Quasar о чём угодно...': 'Ask Quasar anything...',
     'Изучаю ссылки...': 'Reading links...',
+    'Ожидаю свободный поток...': 'Waiting for a free stream...',
     'Глубоко размышляю...': 'Thinking deeply...',
     'Пишу ответ...': 'Writing answer...',
     'Пишу код...': 'Writing code...',
@@ -2361,6 +2363,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function renderMarkdownInto(element, markdown, streaming = false, messageId = '') {
+    markdown = cleanStreamText(markdown);
     captureCodeBlockStates(element, messageId);
     element.classList.toggle('streaming', streaming);
     element.replaceChildren();
@@ -2400,6 +2403,7 @@ ${SITE_READER_RULE_EN}`;
   function getDynamicIslandStage() {
     if (!activeGeneration) return '';
     const state = activeGeneration.state;
+    if (activeGeneration.retryStatus) return t(activeGeneration.retryStatus);
     if (state.message.siteStatus === 'loading') return t('Изучаю ссылки...');
     if (state.reasoningStartedAt && !state.reasoningFinishedAt) {
       return currentLanguage === 'en'
@@ -2555,7 +2559,7 @@ ${SITE_READER_RULE_EN}`;
     const content = document.createElement('div');
     content.className = 'thinking-content';
     content.hidden = message.thinkingOpen !== true;
-    content.textContent = message.reasoning || t('Анализирую контекст и формирую ответ…');
+    content.textContent = cleanStreamText(message.reasoning) || t('Анализирую контекст и формирую ответ…');
     block.append(toggle, content);
     updateThinkingTimers();
     return block;
@@ -2572,7 +2576,8 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function getDisplayMessageContent(message) {
-    return message.compressed && message.compressedContent ? message.compressedContent : message.content || '';
+    const content = message.compressed && message.compressedContent ? message.compressedContent : message.content || '';
+    return cleanStreamText(content);
   }
 
   function summarizeAnswer(text) {
@@ -2937,7 +2942,7 @@ ${SITE_READER_RULE_EN}`;
         const content = block.querySelector('.thinking-content');
         const toggle = block.querySelector('[data-thinking-toggle]');
         if (content) {
-          content.textContent = message.reasoning;
+          content.textContent = cleanStreamText(message.reasoning);
           content.hidden = message.thinkingOpen !== true;
         }
         if (toggle) toggle.setAttribute('aria-expanded', String(message.thinkingOpen === true));
@@ -3585,6 +3590,14 @@ ${SITE_READER_RULE_EN}`;
     writeStorage(STORAGE.rate, requestTimestamps);
   }
 
+  function cleanStreamText(text) {
+    return String(text || '').replace(/[ \t]*[\u4e00-\u9fff\u3400-\u4dbf]+[ \t]*/g, (match) => {
+      const leadingSpace = /^[ \t]/.test(match);
+      const trailingSpace = /[ \t]$/.test(match);
+      return leadingSpace && trailingSpace ? ' ' : '';
+    });
+  }
+
   function partialTagSuffix(text, tag) {
     const maximum = Math.min(tag.length - 1, text.length);
     for (let length = maximum; length > 0; length -= 1) {
@@ -3603,10 +3616,11 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function appendReasoning(state, text) {
-    if (!text) return;
+    const cleaned = cleanStreamText(text);
+    if (!cleaned) return;
     if (!state.reasoningStartedAt) state.reasoningStartedAt = Date.now();
     state.reasoningFinishedAt = null;
-    state.reasoning += text;
+    state.reasoning += cleaned;
     state.message.reasoning = state.reasoning;
     state.message.reasoningDuration = Date.now() - state.reasoningStartedAt;
     state.message.thinkingOpen = true;
@@ -3616,9 +3630,10 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function appendContent(state, text) {
-    if (!text) return;
+    const cleaned = cleanStreamText(text);
+    if (!cleaned) return;
     if (state.reasoningStartedAt && !state.reasoningFinishedAt) finishReasoning(state);
-    state.content += text;
+    state.content += cleaned;
     state.message.content = state.content;
     renderDynamicIsland();
     scheduleStreamRender();
@@ -3735,8 +3750,8 @@ ${SITE_READER_RULE_EN}`;
     return {
       chat,
       message,
-      content: continuation ? String(message.content || '') : '',
-      reasoning: continuation ? String(message.reasoning || '') : '',
+      content: continuation ? cleanStreamText(message.content) : '',
+      reasoning: continuation ? cleanStreamText(message.reasoning) : '',
       pending: '',
       inThink: continuation && message.continuationInThink === true,
       reasoningStartedAt: null,
@@ -3961,7 +3976,7 @@ ${SITE_READER_RULE_EN}`;
         fetchWithRetry(url, { ...options, signal }, signal),
         timeout
       ]);
-      if (!response.body) return response;
+      if (response.status === 429 || !response.body) return response;
       const reader = response.body.getReader();
       const firstChunk = await Promise.race([reader.read(), timeout]);
       if (firstChunk.done) {
@@ -3975,6 +3990,17 @@ ${SITE_READER_RULE_EN}`;
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
     }
+  }
+
+  async function fetchWithBusyRetry(url, options, controller, onRetry) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const response = await fetchWithFirstByteTimeout(url, options, controller);
+      if (response.status !== 429 || attempt === 2) return response;
+      if (response.body) await response.body.cancel().catch(() => {});
+      if (onRetry) onRetry(attempt + 1);
+      await delayWithAbort(2500, controller.signal);
+    }
+    throw new Error('HTTP_429');
   }
 
   function estimateTextTokens(text) {
@@ -4177,7 +4203,7 @@ ${SITE_READER_RULE_EN}`;
     if (consumeLimits) consumeDailyLimits(requiredLimits);
     isGenerating = true;
     activeController = controller;
-    activeGeneration = { chatId: chat.id, messageId: assistantMessage.id, controller, state, startedAt: Date.now(), continuation: isContinuation };
+    activeGeneration = { chatId: chat.id, messageId: assistantMessage.id, controller, state, startedAt: Date.now(), continuation: isContinuation, retryStatus: null };
     saveChats();
     renderAll();
     requestAnimationFrame(() => scrollToAnswer(assistantMessage.id));
@@ -4219,21 +4245,31 @@ ${SITE_READER_RULE_EN}`;
         saveChats();
         renderAll();
       }
-      const response = await fetchWithFirstByteTimeout(PROXY_URL, {
+      const response = await fetchWithBusyRetry(PROXY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: requestModel,
           messages: requestMessages,
           stream: true,
-          max_tokens: mode.maxTokens,
+          max_tokens: requestMode === 'think' ? DEEPTHINK_MAX_TOKENS : mode.maxTokens,
           temperature: getRequestTemperature(requestMode, requestSelectedModel)
         }),
         signal: controller.signal,
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
         cache: 'no-store'
-      }, controller);
+      }, controller, () => {
+        if (activeGeneration && activeGeneration.controller === controller) {
+          activeGeneration.retryStatus = 'Ожидаю свободный поток...';
+          renderDynamicIsland();
+        }
+        showToast('Ожидаю свободный поток...', 'info');
+      });
+      if (activeGeneration && activeGeneration.controller === controller) {
+        activeGeneration.retryStatus = null;
+        renderDynamicIsland();
+      }
       if (!response.ok) throw await createHttpError(response, controller);
       await consumeResponse(response, state, controller);
       playCompletionSound();
@@ -4305,6 +4341,7 @@ ${SITE_READER_RULE_EN}`;
     } finally {
       if (activeGeneration && activeGeneration.controller === controller) {
         cancelScheduledStreamRender();
+        activeGeneration.retryStatus = null;
         isGenerating = false;
         activeController = null;
         activeGeneration = null;
