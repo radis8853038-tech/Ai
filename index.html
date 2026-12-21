@@ -29,7 +29,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
@@ -211,7 +211,7 @@
         </div>
       </header>
 
-      <section class="conversation" id="conversation" aria-label="Диалог с ассистентом" data-i18n-aria-label="Диалог с ассистентом" aria-busy="false">
+      <section class="conversation" id="conversation" tabindex="0" aria-label="Диалог с ассистентом" data-i18n-aria-label="Диалог с ассистентом" aria-busy="false">
         <div class="welcome" id="welcome-screen">
           <div class="welcome-glow" aria-hidden="true"></div>
           <div class="welcome-content">
@@ -270,6 +270,9 @@
       </section>
 
       <div class="composer-area">
+        <button class="scroll-down-button scroll-up-button" id="scroll-up-button" type="button" aria-label="Прокрутить к началу диалога" data-i18n-aria-label="Прокрутить к началу диалога" data-i18n-title="Прокрутить к началу диалога" title="Прокрутить к началу диалога" hidden>
+          <i data-lucide="arrow-up"></i>
+        </button>
         <button class="scroll-down-button" id="scroll-down-button" type="button" aria-label="Прокрутить к концу диалога" data-i18n-aria-label="Прокрутить к концу диалога" data-i18n-title="Прокрутить к концу диалога" title="Прокрутить к концу диалога" hidden>
           <i data-lucide="arrow-down"></i>
         </button>
@@ -382,6 +385,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=17"></script>
+  <script defer src="app.js?v=18"></script>
 </body>
 </html>
