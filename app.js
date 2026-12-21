@@ -71,6 +71,7 @@ Work rules:
   const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
   const FIRST_BYTE_TIMEOUT_MS = 15000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
+  const STREAM_RENDER_INTERVAL_MS = 50;
   const SITE_FETCH_TIMEOUT_MS = 15000;
   const SITE_MAX_LINKS = 30;
   const SITE_TOTAL_CHARACTERS = 18000;
@@ -566,6 +567,7 @@ Work rules:
   let activeGeneration = null;
   let renderFrame = null;
   let renderFallback = null;
+  let lastStreamRenderAt = 0;
   let isProgrammaticScroll = false;
   let userScrolledUp = false;
   let programmaticScrollTimer = null;
@@ -1341,13 +1343,57 @@ Work rules:
     });
   }
 
+  function normalizeStreamingMarkdown(markdown) {
+    let text = String(markdown || '').replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    const trailingBackticks = text.match(/`+$/);
+    if (trailingBackticks && trailingBackticks[0].length < 3) text = text.slice(0, -trailingBackticks[0].length);
+    text = text.replace(/(^|[^\n])```/g, (match, prefix) => prefix ? prefix + '\n```' : '```');
+    if ((text.match(/```/g) || []).length % 2 === 1) text += '\n```';
+    const parts = text.split(/(```)/);
+    let inFence = false;
+    return parts.map((part) => {
+      if (part === '```') {
+        inFence = !inFence;
+        return part;
+      }
+      if (inFence) return part;
+      return part.split('\n').map((line) => {
+        let next = line.replace(/^(\s{0,3})(#{1,6})(?!#)(?=\S)/, '$1$2 ');
+        next = next.replace(/^(\s{0,3})(#{1,6})\s*$/, '$1$2 ');
+        next = next.replace(/^(\s*)([-+])(?=\S)/, '$1$2 ');
+        next = next.replace(/^(\s*)([-+])\s*$/, '$1$2 ');
+        next = next.replace(/^(\s*)(\d{1,9})\.(?=\S)/, '$1$2. ');
+        next = next.replace(/^(\s*)(\d{1,9})\.\s*$/, '$1$2. ');
+        next = next.replace(/^(\s*)(>)(?=\S)/, '$1> ');
+        next = next.replace(/^(\s*)>\s*$/, '$1> ');
+        return next;
+      }).join('\n');
+    }).join('');
+  }
+
+  function sanitizeStreamingMarkdownHtml(root) {
+    const walker = document.createTreeWalker(root, 4);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach((node) => {
+      const parent = node.parentElement;
+      if (parent && parent.closest('pre, code')) return;
+      let value = node.nodeValue || '';
+      value = value.replace(/\*/g, '').replace(/__/g, '').replace(/`/g, '');
+      value = value.replace(/(^|\s)#{1,6}(?=\s|$)/g, '$1');
+      node.nodeValue = value;
+    });
+  }
+
   function renderMarkdownInto(element, markdown, streaming = false) {
     element.classList.toggle('streaming', streaming);
     element.replaceChildren();
     if (!markdown) return;
     if (streaming) {
-      const text = String(markdown).replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-      element.innerHTML = escapeHtml(text).replaceAll('\n', '<br>');
+      element.innerHTML = markdownToHtml(normalizeStreamingMarkdown(markdown));
+      sanitizeStreamingMarkdownHtml(element);
+      enhanceTables(element);
+      enhanceCodeBlocks(element);
     } else {
       element.innerHTML = markdownToHtml(markdown);
       enhanceTables(element);
@@ -2305,10 +2351,14 @@ Work rules:
     const render = () => {
       cancelScheduledStreamRender();
       if (!activeGeneration) return;
+      lastStreamRenderAt = Date.now();
       renderActiveStreamMessage();
     };
-    renderFrame = requestAnimationFrame(render);
-    renderFallback = setTimeout(render, 50);
+    const delay = Math.max(0, STREAM_RENDER_INTERVAL_MS - (Date.now() - lastStreamRenderAt));
+    renderFallback = setTimeout(() => {
+      renderFallback = null;
+      renderFrame = requestAnimationFrame(render);
+    }, delay);
   }
 
   async function consumeResponse(response, state, controller) {
