@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
@@ -222,7 +222,7 @@
             </div>
           </div>
           <div class="current-chat-copy">
-            <h1 id="current-chat-title" data-i18n="Новый диалог">Новый диалог</h1>
+            <h1 id="current-chat-title" data-i18n="Новый диалог" role="button" tabindex="0" title="Переименовать чат" data-i18n-title="Переименовать чат">Новый диалог</h1>
             <p><span class="status-dot"></span><span id="brand-status" aria-live="polite">Quasar · онлайн</span></p>
           </div>
         </div>
@@ -302,7 +302,7 @@
           <div class="composer-box">
             <div class="attachment-preview" id="attachment-preview" hidden></div>
             <div class="composer-input-row">
-              <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите что-нибудь у Quasar..." data-i18n-placeholder="Спросите что-нибудь у Quasar..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" enterkeyhint="send" spellcheck="true"></textarea>
+              <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" enterkeyhint="send" spellcheck="true"></textarea>
             </div>
             <input id="file-input" type="file" accept="image/*" hidden>
             <input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
@@ -347,6 +347,10 @@
       </div>
       <p class="modal-subtitle" data-i18n="Факты хранятся только в этом браузере и передаются модели только для контекста диалога.">Факты хранятся только в этом браузере и передаются модели только для контекста диалога.</p>
       <div class="memory-list" id="memory-list"></div>
+      <form class="memory-add-form" id="memory-add-form">
+        <input class="text-input" id="memory-add-input" type="text" maxlength="200" autocomplete="off" placeholder="Добавить факт о пользователе..." data-i18n-placeholder="Добавить факт о пользователе..." aria-label="Новый факт" data-i18n-aria-label="Новый факт">
+        <button class="primary-button" type="submit" data-i18n="Добавить">Добавить</button>
+      </form>
       <div class="modal-actions">
         <button class="secondary-button" id="memory-clear-button" type="button" data-i18n="Очистить память">Очистить память</button>
         <button class="primary-button" type="button" data-close-modal="memory-modal" data-i18n="Понятно">Понятно</button>
@@ -382,6 +386,32 @@
       <div class="modal-actions">
         <button class="primary-button" type="button" data-close-modal="limits-modal" data-i18n="Понятно">Понятно</button>
       </div>
+    </section>
+  </div>
+
+  <div class="modal" id="edit-message-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="edit-message-modal"></div>
+    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="edit-message-title">
+      <div class="modal-head">
+        <h2 id="edit-message-title" data-i18n="Редактировать вопрос">Редактировать вопрос</h2>
+        <button class="icon-button" type="button" data-close-modal="edit-message-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <form id="edit-message-form">
+        <label class="field-label" for="edit-message-input" data-i18n="Текст вопроса">Текст вопроса</label>
+        <textarea class="text-input edit-message-input" id="edit-message-input" rows="5" maxlength="16000"></textarea>
+        <div class="modal-actions">
+          <button class="secondary-button" type="button" data-close-modal="edit-message-modal" data-i18n="Отмена">Отмена</button>
+          <button class="primary-button" type="submit" data-i18n="Сохранить и ответить">Сохранить и ответить</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div class="modal lightbox-modal" id="image-lightbox" hidden>
+    <div class="modal-backdrop" data-close-modal="image-lightbox"></div>
+    <section class="lightbox-card" role="dialog" aria-modal="true" aria-label="Просмотр изображения">
+      <button class="icon-button lightbox-close" type="button" data-close-modal="image-lightbox" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      <img id="lightbox-image" alt="">
     </section>
   </div>
 
@@ -423,6 +453,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=23"></script>
+  <script defer src="app.js?v=24"></script>
 </body>
 </html>
