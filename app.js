@@ -419,10 +419,30 @@ ${SITE_READER_RULE_EN}`;
     'Удалить факт': 'Delete fact',
     'Очистить память': 'Clear memory',
     'Очистить всю память о пользователе?': 'Clear all user memory?',
+    'Точно очистить?': 'Confirm clear?',
     'Факт удалён': 'Fact deleted',
     'Память очищена': 'Memory cleared',
     '🧠 Запомнил: {fact}': '🧠 Remembered: {fact}',
-    'Quasar — главная': 'Quasar — home'
+    'Quasar — главная': 'Quasar — home',
+    'Разбор изображения': 'Image analysis',
+    'Сегодня': 'Today',
+    'Вчера': 'Yesterday',
+    'За последние 7 дней': 'Last 7 days',
+    'Ранее': 'Earlier',
+    'Закреплённые': 'Pinned',
+    'Точно удалить?': 'Confirm delete?',
+    'Действия с чатом': 'Chat actions',
+    'Редактировать вопрос': 'Edit question',
+    'Просмотр изображения': 'View image',
+    'Сохранить и ответить': 'Save and regenerate',
+    'Текст вопроса': 'Question text',
+    'Добавить факт о пользователе...': 'Add a fact about the user...',
+    'Новый факт': 'New fact',
+    'Добавить': 'Add',
+    'Факт добавлен': 'Fact added',
+    'Факт уже сохранён': 'Fact already saved',
+    'Скриншот прикреплён': 'Screenshot attached',
+    'Спросите Quasar о чём угодно...': 'Ask Quasar anything...'
   };
 
   function t(text, vars = {}) {
@@ -502,7 +522,14 @@ ${SITE_READER_RULE_EN}`;
     renameForm: $('rename-form'),
     renameInput: $('rename-input'),
     exportModal: $('export-modal'),
-    exportChatName: $('export-chat-name')
+    exportChatName: $('export-chat-name'),
+    memoryAddForm: $('memory-add-form'),
+    memoryAddInput: $('memory-add-input'),
+    editMessageModal: $('edit-message-modal'),
+    editMessageForm: $('edit-message-form'),
+    editMessageInput: $('edit-message-input'),
+    lightboxModal: $('image-lightbox'),
+    lightboxImage: $('lightbox-image')
   };
 
   function readStorage(key, fallback) {
@@ -626,6 +653,13 @@ ${SITE_READER_RULE_EN}`;
   let welcomeExitPending = false;
   let renameChatId = null;
   let exportChatId = null;
+  let editingMessageId = null;
+  let deleteConfirmChatId = null;
+  let deleteConfirmTimer = null;
+  let clearMemoryConfirm = false;
+  let clearMemoryTimer = null;
+  let sidebarTouchStart = null;
+  let scrollbarTimer = null;
   let pendingAttachment = null;
   let lastFocusedElement = null;
   let requestErrorToast = null;
@@ -740,13 +774,38 @@ ${SITE_READER_RULE_EN}`;
     showToast('Факт удалён', 'success');
   }
 
+  function resetClearMemoryConfirmation() {
+    clearMemoryConfirm = false;
+    if (clearMemoryTimer) clearTimeout(clearMemoryTimer);
+    clearMemoryTimer = null;
+    if (refs.memoryClearButton) refs.memoryClearButton.textContent = t('Очистить память');
+  }
+
   function clearUserMemory() {
     if (!userMemory.length) return;
-    if (!window.confirm(t('Очистить всю память о пользователе?'))) return;
+    if (!clearMemoryConfirm) {
+      clearMemoryConfirm = true;
+      refs.memoryClearButton.textContent = t('Точно очистить?');
+      clearMemoryTimer = setTimeout(resetClearMemoryConfirmation, 4000);
+      return;
+    }
+    resetClearMemoryConfirmation();
     userMemory = [];
     writeStorage(STORAGE.memory, userMemory);
     renderMemory();
     showToast('Память очищена', 'success');
+  }
+
+  function addManualMemoryFact() {
+    const value = refs.memoryAddInput.value.replace(/\s+/g, ' ').trim();
+    if (!value) return;
+    const exists = userMemory.some((fact) => fact.category === 'note' && fact.value.toLocaleLowerCase() === value.toLocaleLowerCase());
+    if (exists) {
+      showToast('Факт уже сохранён', 'warning');
+      return;
+    }
+    saveUserMemoryFacts([{ category: 'note', value }]);
+    refs.memoryAddInput.value = '';
   }
 
   function getUserMemoryContext() {
@@ -823,6 +882,10 @@ ${SITE_READER_RULE_EN}`;
   function applyLanguage() {
     document.documentElement.lang = currentLanguage;
     document.querySelectorAll('[data-i18n]').forEach((element) => {
+      if (element.typewriterTimer) {
+        clearInterval(element.typewriterTimer);
+        element.typewriterTimer = null;
+      }
       element.textContent = t(element.dataset.i18n);
     });
     document.querySelectorAll('[data-i18n-placeholder]').forEach((element) => {
@@ -879,9 +942,63 @@ ${SITE_READER_RULE_EN}`;
     });
   }
 
-  function makeTitle(text) {
-    const normalized = text.replace(/\s+/g, ' ').trim();
-    return normalized.length > 44 ? `${normalized.slice(0, 44)}…` : normalized || t('Новый диалог');
+  function makeTitle(text, attachment = null) {
+    const source = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!source) {
+      if (attachment && attachment.type === 'image') return t('Разбор изображения');
+      return attachment && attachment.name ? attachment.name : t('Новый диалог');
+    }
+    const locale = currentLanguage === 'en' ? 'en' : 'ru';
+    const lower = source.toLocaleLowerCase(locale);
+    if (locale === 'ru' && /бизнес[- ]план/.test(lower) && /(анализ|проанализ|состав)/.test(lower)) return 'Анализ бизнес-плана';
+    if (locale === 'ru' && /python/.test(lower) && /(код|программ)/.test(lower)) return 'Код на Python';
+    const stopWords = new Set(locale === 'en'
+      ? ['hi', 'hello', 'hey', 'help', 'please', 'write', 'tell', 'say', 'make', 'create', 'can', 'you', 'what', 'how', 'about']
+      : ['привет', 'здравствуй', 'помоги', 'пожалуйста', 'напиши', 'скажи', 'расскажи', 'объясни', 'сделай', 'дай', 'создай', 'как', 'что', 'почему', 'дела', 'дело']);
+    const words = source.split(' ').filter((word) => {
+      const normalized = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+      return normalized && !stopWords.has(normalized.toLocaleLowerCase(locale));
+    });
+    const selected = (words.length ? words : source.split(' ')).slice(0, 4);
+    let title = selected.join(' ').replace(/[.!?;,]+$/g, '').trim();
+    if (title.length > 44) title = `${title.slice(0, 44).trim()}…`;
+    if (!title) return t('Новый диалог');
+    return title.charAt(0).toLocaleUpperCase(locale) + title.slice(1);
+  }
+
+  function typewriterText(element, text) {
+    if (!element) return;
+    if (element.typewriterTimer) clearInterval(element.typewriterTimer);
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      element.textContent = text;
+      return;
+    }
+    element.textContent = '';
+    let index = 0;
+    element.typewriterTimer = setInterval(() => {
+      if (!element.isConnected) {
+        clearInterval(element.typewriterTimer);
+        element.typewriterTimer = null;
+        return;
+      }
+      index += 1;
+      element.textContent = text.slice(0, index);
+      if (index >= text.length) {
+        clearInterval(element.typewriterTimer);
+        element.typewriterTimer = null;
+      }
+    }, 35);
+  }
+
+  function queueChatTitleAnimation(chatId) {
+    requestAnimationFrame(() => {
+      const chat = chats.find((item) => item.id === chatId);
+      if (!chat) return;
+      typewriterText(refs.currentChatTitle, chat.title);
+      const item = Array.from(refs.chatList.querySelectorAll('.chat-item')).find((element) => element.dataset.id === chatId);
+      const title = item && item.querySelector('.chat-open > span');
+      if (title) typewriterText(title, chat.title);
+    });
   }
 
   function showToast(message, type = 'info', action = null, vars = {}) {
@@ -1090,24 +1207,132 @@ ${SITE_READER_RULE_EN}`;
     const modal = $(id);
     if (!modal) return;
     modal.hidden = true;
+    if (id === 'memory-modal') resetClearMemoryConfirmation();
+    if (id === 'edit-message-modal') editingMessageId = null;
     if (lastFocusedElement && lastFocusedElement.isConnected) {
       lastFocusedElement.focus();
     }
   }
 
   function closeVisibleModals() {
-    document.querySelectorAll('.modal:not([hidden])').forEach((modal) => {
-      modal.hidden = true;
-    });
+    document.querySelectorAll('.modal:not([hidden])').forEach((modal) => closeModal(modal.id));
+  }
+
+  function appendHighlightedText(element, text, query) {
+    const value = String(text || '');
+    const needle = String(query || '').trim();
+    if (!needle) {
+      element.textContent = value;
+      return;
+    }
+    const haystack = value.toLocaleLowerCase();
+    const lowerNeedle = needle.toLocaleLowerCase();
+    let cursor = 0;
+    let index = haystack.indexOf(lowerNeedle);
+    while (index >= 0) {
+      if (index > cursor) element.append(document.createTextNode(value.slice(cursor, index)));
+      const mark = document.createElement('mark');
+      mark.className = 'chat-search-mark';
+      mark.textContent = value.slice(index, index + needle.length);
+      element.append(mark);
+      cursor = index + needle.length;
+      index = haystack.indexOf(lowerNeedle, cursor);
+    }
+    if (cursor < value.length) element.append(document.createTextNode(value.slice(cursor)));
+  }
+
+  function getChatSearchSnippet(chat, query) {
+    const needle = query.toLocaleLowerCase();
+    for (const message of chat.messages) {
+      const content = String(message.content || '');
+      const index = content.toLocaleLowerCase().indexOf(needle);
+      if (index < 0) continue;
+      const start = Math.max(0, index - 28);
+      const end = Math.min(content.length, index + needle.length + 60);
+      return `${start > 0 ? '…' : ''}${content.slice(start, end)}${end < content.length ? '…' : ''}`;
+    }
+    return '';
+  }
+
+  function getChatGroupKey(chat) {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const timestamp = Number(chat.updatedAt || chat.createdAt) || Date.now();
+    if (timestamp >= today) return 'today';
+    if (timestamp >= today - 86400000) return 'yesterday';
+    if (timestamp >= today - 7 * 86400000) return 'week';
+    return 'older';
+  }
+
+  function createChatListItem(chat, query) {
+    const item = document.createElement('div');
+    const confirmingDelete = deleteConfirmChatId === chat.id;
+    item.className = `chat-item${chat.id === activeChatId ? ' active' : ''}${chat.pinned ? ' pinned' : ''}${confirmingDelete ? ' confirm-delete' : ''}`;
+    item.dataset.id = chat.id;
+    const open = document.createElement('button');
+    open.className = 'chat-open';
+    open.type = 'button';
+    open.dataset.action = 'open';
+    open.innerHTML = '<i data-lucide="message-square"></i><span></span>';
+    const title = open.querySelector('span');
+    appendHighlightedText(title, chat.title, query);
+    open.title = chat.title;
+    if (query && !chat.title.toLocaleLowerCase().includes(query)) {
+      const snippet = getChatSearchSnippet(chat, query);
+      if (snippet) {
+        const preview = document.createElement('small');
+        preview.className = 'chat-search-snippet';
+        appendHighlightedText(preview, snippet, query);
+        open.append(preview);
+      }
+    }
+    const actions = document.createElement('div');
+    actions.className = 'chat-actions';
+    const makeAction = (action, icon, label, extraClass = '') => {
+      const button = document.createElement('button');
+      button.className = `chat-action ${extraClass}`.trim();
+      button.type = 'button';
+      button.dataset.action = action;
+      button.title = t(label);
+      button.setAttribute('aria-label', t(label));
+      button.innerHTML = `<i data-lucide="${icon}"></i>`;
+      return button;
+    };
+    const menu = document.createElement('div');
+    menu.className = 'chat-context-menu';
+    menu.hidden = true;
+    const makeMenuAction = (action, icon, label, extraClass = '') => {
+      const button = makeAction(action, icon, label, extraClass);
+      const copy = document.createElement('span');
+      copy.textContent = t(label);
+      button.append(copy);
+      return button;
+    };
+    if (confirmingDelete) {
+      menu.append(
+        makeMenuAction('delete-confirm', 'trash-2', 'Точно удалить?', 'confirm-delete-button'),
+        makeMenuAction('cancel-delete', 'x', 'Отмена')
+      );
+    } else {
+      menu.append(
+        makeMenuAction(chat.pinned ? 'unpin' : 'pin', chat.pinned ? 'pin-off' : 'pin', chat.pinned ? 'Открепить чат' : 'Закрепить чат'),
+        makeMenuAction('rename', 'pencil', 'Переименовать чат'),
+        makeMenuAction('export', 'download', 'Экспортировать чат'),
+        makeMenuAction('delete', 'trash-2', 'Удалить чат', 'danger')
+      );
+    }
+    actions.append(makeAction('toggle-chat-menu', 'more-horizontal', 'Действия с чатом'), menu);
+    item.append(open, actions);
+    return item;
   }
 
   function renderChatList() {
-    const query = refs.chatSearch.value.trim().toLocaleLowerCase('ru');
+    const query = refs.chatSearch.value.trim().toLocaleLowerCase(currentLanguage === 'en' ? 'en' : 'ru');
     const filtered = chats
       .filter((chat) => {
         if (!query) return true;
-        const inTitle = chat.title.toLocaleLowerCase('ru').includes(query);
-        const inMessages = chat.messages.some((message) => String(message.content).toLocaleLowerCase('ru').includes(query));
+        const inTitle = chat.title.toLocaleLowerCase().includes(query);
+        const inMessages = chat.messages.some((message) => String(message.content).toLocaleLowerCase().includes(query));
         return inTitle || inMessages;
       })
       .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
@@ -1122,37 +1347,25 @@ ${SITE_READER_RULE_EN}`;
       refreshIcons();
       return;
     }
-    filtered.forEach((chat) => {
-      const item = document.createElement('div');
-      item.className = `chat-item${chat.id === activeChatId ? ' active' : ''}${chat.pinned ? ' pinned' : ''}`;
-      item.dataset.id = chat.id;
-      const open = document.createElement('button');
-      open.className = 'chat-open';
-      open.type = 'button';
-      open.dataset.action = 'open';
-      open.innerHTML = '<i data-lucide="message-square"></i><span></span>';
-      open.querySelector('span').textContent = chat.title;
-      open.title = chat.title;
-      const actions = document.createElement('div');
-      actions.className = 'chat-actions';
-      const makeAction = (action, icon, label, extraClass = '') => {
-        const button = document.createElement('button');
-        button.className = `chat-action ${extraClass}`.trim();
-        button.type = 'button';
-        button.dataset.action = action;
-        button.title = t(label);
-        button.setAttribute('aria-label', t(label));
-        button.innerHTML = `<i data-lucide="${icon}"></i>`;
-        return button;
-      };
-      actions.append(
-        makeAction(chat.pinned ? 'unpin' : 'pin', chat.pinned ? 'pin-off' : 'pin', chat.pinned ? 'Открепить чат' : 'Закрепить чат'),
-        makeAction('rename', 'pencil', 'Переименовать чат'),
-        makeAction('export', 'download', 'Экспортировать чат'),
-        makeAction('delete', 'trash-2', 'Удалить чат', 'danger')
-      );
-      item.append(open, actions);
-      refs.chatList.append(item);
+    const groups = [
+      { key: 'pinned', label: t('Закреплённые'), items: filtered.filter((chat) => chat.pinned) },
+      { key: 'today', label: t('Сегодня'), items: filtered.filter((chat) => !chat.pinned && getChatGroupKey(chat) === 'today') },
+      { key: 'yesterday', label: t('Вчера'), items: filtered.filter((chat) => !chat.pinned && getChatGroupKey(chat) === 'yesterday') },
+      { key: 'week', label: t('За последние 7 дней'), items: filtered.filter((chat) => !chat.pinned && getChatGroupKey(chat) === 'week') },
+      { key: 'older', label: t('Ранее'), items: filtered.filter((chat) => !chat.pinned && getChatGroupKey(chat) === 'older') }
+    ];
+    groups.forEach((group) => {
+      if (!group.items.length) return;
+      const section = document.createElement('section');
+      section.className = `chat-group chat-group-${group.key}`;
+      const heading = document.createElement('div');
+      heading.className = 'chat-group-title';
+      heading.textContent = group.label;
+      const list = document.createElement('div');
+      list.className = 'chat-group-items';
+      group.items.forEach((chat) => list.append(createChatListItem(chat, query)));
+      section.append(heading, list);
+      refs.chatList.append(section);
     });
     refreshIcons();
   }
@@ -1272,6 +1485,12 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function handleConversationScroll() {
+    refs.conversation.classList.add('is-scrolling');
+    if (scrollbarTimer) clearTimeout(scrollbarTimer);
+    scrollbarTimer = setTimeout(() => {
+      refs.conversation.classList.remove('is-scrolling');
+      scrollbarTimer = null;
+    }, 550);
     if (isProgrammaticScroll) return;
     const distance = refs.conversation.scrollHeight - refs.conversation.scrollTop - refs.conversation.clientHeight;
     userScrolledUp = distance > 140;
@@ -1630,6 +1849,12 @@ ${SITE_READER_RULE_EN}`;
           image.className = 'message-attachment-image';
           image.src = message.attachment.dataUrl;
           image.alt = message.attachment.name;
+          image.dataset.action = 'view-image';
+          image.dataset.messageId = message.id;
+          image.dataset.imageSrc = image.src;
+          image.tabIndex = 0;
+          image.setAttribute('role', 'button');
+          image.setAttribute('aria-label', t('Просмотр изображения'));
           bubble.append(image);
         } else {
           const file = document.createElement('span');
@@ -1657,6 +1882,17 @@ ${SITE_READER_RULE_EN}`;
       copyButton.innerHTML = '<i data-lucide="copy"></i><span></span>';
       copyButton.querySelector('span').textContent = t('Копировать сообщение');
       bubble.append(copyButton);
+      const editButton = document.createElement('button');
+      editButton.className = 'user-copy-button user-edit-button';
+      editButton.type = 'button';
+      editButton.dataset.action = 'edit-user-message';
+      editButton.dataset.messageId = message.id;
+      editButton.dataset.label = 'Редактировать вопрос';
+      editButton.title = t('Редактировать вопрос');
+      editButton.setAttribute('aria-label', t('Редактировать вопрос'));
+      editButton.innerHTML = '<i data-lucide="pencil"></i><span></span>';
+      editButton.querySelector('span').textContent = t('Редактировать вопрос');
+      bubble.append(editButton);
       body.append(bubble);
     } else {
       const content = document.createElement('div');
@@ -1920,7 +2156,7 @@ ${SITE_READER_RULE_EN}`;
     });
   }
 
-  async function handleFileSelection(file) {
+  async function handleFileSelection(file, pasted = false) {
     if (!file) return;
     const extension = file.name.includes('.') ? file.name.split('.').pop().toLocaleLowerCase('ru') : '';
     const isImage = file.type.startsWith('image/') || IMAGE_FILE_EXTENSIONS.includes(extension);
@@ -1942,6 +2178,7 @@ ${SITE_READER_RULE_EN}`;
       pendingAttachment = { type: 'image', name: file.name, size: file.size, mime: 'image/jpeg', dataUrl };
       renderAttachmentPreview();
       renderComposerState();
+      if (pasted) showToast('Скриншот прикреплён', 'success');
     } catch (error) {
       showToast(error.message || 'Не удалось прикрепить файл. Попробуйте другой файл.', 'error');
     } finally {
@@ -2862,7 +3099,7 @@ ${SITE_READER_RULE_EN}`;
     if (options.siteContext) setSiteContext(userMessage, options.siteContext);
     chat.messages.push(userMessage);
     saveUserMemoryFacts(extractUserMemoryFacts(text));
-    if (firstUserMessage) chat.title = makeTitle(text || (attachment ? attachment.name : 'Новый диалог'));
+    if (firstUserMessage) chat.title = makeTitle(text, attachment);
     chat.updatedAt = Date.now();
     if (!hasOverride) {
       refs.messageInput.value = '';
@@ -2871,6 +3108,7 @@ ${SITE_READER_RULE_EN}`;
     }
     saveChats();
     renderAll();
+    if (firstUserMessage) queueChatTitleAnimation(chat.id);
     await requestAssistant(chat, { siteContext: options.siteContext || null });
   }
 
@@ -2894,6 +3132,48 @@ ${SITE_READER_RULE_EN}`;
     chat.messages.splice(userIndex, assistantIndex - userIndex + 1);
     chat.updatedAt = Date.now();
     saveChats();
+    renderAll();
+    await sendMessage(text, { attachment, regeneration: true, siteContext });
+  }
+
+  function openEditMessage(messageId) {
+    const chat = getActiveChat();
+    const message = chat && chat.messages.find((item) => item.id === messageId && item.role === 'user');
+    if (!message) return;
+    editingMessageId = message.id;
+    refs.editMessageInput.value = message.content || '';
+    openModal('edit-message-modal');
+    setTimeout(() => {
+      refs.editMessageInput.focus();
+      refs.editMessageInput.select();
+    }, 60);
+  }
+
+  function openImageLightbox(source, alt) {
+    if (!source || !refs.lightboxImage) return;
+    refs.lightboxImage.src = source;
+    refs.lightboxImage.alt = alt || '';
+    openModal('image-lightbox');
+  }
+
+  async function saveEditedMessage(event) {
+    event.preventDefault();
+    const chat = getActiveChat();
+    if (!chat || isGenerating || !editingMessageId) return;
+    const index = chat.messages.findIndex((item) => item.id === editingMessageId && item.role === 'user');
+    if (index < 0) return;
+    const message = chat.messages[index];
+    const text = refs.editMessageInput.value.trim();
+    if (!text && !message.attachment) {
+      showToast('Введите сообщение или прикрепите фото.', 'warning');
+      return;
+    }
+    const attachment = message.attachment;
+    const siteContext = message.siteContext || null;
+    chat.messages.splice(index);
+    editingMessageId = null;
+    saveChats();
+    closeModal('edit-message-modal');
     renderAll();
     await sendMessage(text, { attachment, regeneration: true, siteContext });
   }
@@ -2988,14 +3268,39 @@ ${SITE_READER_RULE_EN}`;
     refs.messageInput.focus();
   }
 
+  function requestDeleteChat(chatId) {
+    if (deleteConfirmChatId === chatId) {
+      deleteChat(chatId);
+      return;
+    }
+    if (deleteConfirmTimer) clearTimeout(deleteConfirmTimer);
+    deleteConfirmChatId = chatId;
+    renderChatList();
+    deleteConfirmTimer = setTimeout(() => {
+      deleteConfirmChatId = null;
+      deleteConfirmTimer = null;
+      renderChatList();
+    }, 4000);
+  }
+
+  function cancelDeleteChat() {
+    if (deleteConfirmTimer) clearTimeout(deleteConfirmTimer);
+    deleteConfirmTimer = null;
+    deleteConfirmChatId = null;
+    renderChatList();
+  }
+
   function deleteChat(chatId) {
     if (isGenerating && activeChatId === chatId) {
       showToast('Нельзя удалить диалог во время генерации.', 'warning');
+      cancelDeleteChat();
       return;
     }
     const chat = chats.find((item) => item.id === chatId);
     if (!chat) return;
-    if (!window.confirm(t('Удалить диалог «{title}»? Это действие нельзя отменить.', { title: chat.title }))) return;
+    if (deleteConfirmTimer) clearTimeout(deleteConfirmTimer);
+    deleteConfirmTimer = null;
+    deleteConfirmChatId = null;
     chats = chats.filter((item) => item.id !== chatId);
     if (activeChatId === chatId) activeChatId = null;
     saveChats();
@@ -3102,9 +3407,33 @@ ${SITE_READER_RULE_EN}`;
   function bindEvents() {
     refs.newChatButton.addEventListener('click', newChat);
     if (refs.topbarNewChat) refs.topbarNewChat.addEventListener('click', newChat);
+    const renameActiveChat = () => {
+      const chat = getActiveChat();
+      if (chat) openRename(chat.id);
+    };
+    refs.currentChatTitle.addEventListener('click', renameActiveChat);
+    refs.currentChatTitle.addEventListener('dblclick', renameActiveChat);
+    refs.currentChatTitle.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      renameActiveChat();
+    });
     refs.sidebarToggle.addEventListener('click', toggleSidebar);
     refs.sidebarClose.addEventListener('click', closeMobileSidebar);
     refs.sidebarOverlay.addEventListener('click', closeMobileSidebar);
+    refs.sidebar.addEventListener('touchstart', (event) => {
+      if (!window.matchMedia('(max-width: 900px)').matches || !refs.appShell.classList.contains('sidebar-open') || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      sidebarTouchStart = { x: touch.clientX, y: touch.clientY };
+    }, { passive: true });
+    refs.sidebar.addEventListener('touchend', (event) => {
+      if (!sidebarTouchStart) return;
+      const touch = event.changedTouches[0];
+      const deltaX = touch.clientX - sidebarTouchStart.x;
+      const deltaY = touch.clientY - sidebarTouchStart.y;
+      sidebarTouchStart = null;
+      if (deltaX < -60 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) closeMobileSidebar();
+    }, { passive: true });
     refs.modelSelectorButton.addEventListener('click', toggleModelDropdown);
     refs.modelSelectorButton.addEventListener('keydown', (event) => {
       if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -3145,6 +3474,9 @@ ${SITE_READER_RULE_EN}`;
     document.addEventListener('click', (event) => {
       if (!event.target.closest('#model-selector')) closeModelDropdown();
       if (!event.target.closest('.attachment-picker')) closeAttachmentMenu();
+      document.querySelectorAll('.chat-context-menu').forEach((menu) => {
+        if (!event.target.closest('.chat-actions')) menu.hidden = true;
+      });
     });
     refs.welcomeHeroScene.addEventListener('pointermove', handleHeroPointer);
     refs.welcomeHeroScene.addEventListener('pointerleave', resetHeroPointer);
@@ -3172,6 +3504,18 @@ ${SITE_READER_RULE_EN}`;
       const chatId = item.dataset.id;
       const actionButton = event.target.closest('[data-action]');
       const action = actionButton ? actionButton.dataset.action : 'open';
+      if (action === 'toggle-chat-menu') {
+        const menu = actionButton.closest('.chat-actions').querySelector('.chat-context-menu');
+        if (!menu) return;
+        const shouldOpen = menu.hidden;
+        document.querySelectorAll('.chat-context-menu').forEach((element) => {
+          element.hidden = true;
+        });
+        menu.hidden = !shouldOpen;
+        return;
+      }
+      const contextMenu = actionButton && actionButton.closest('.chat-context-menu');
+      if (contextMenu) contextMenu.hidden = true;
       if (action === 'open') switchChat(chatId);
       if (action === 'pin' || action === 'unpin') {
         const chat = chats.find((item) => item.id === chatId);
@@ -3184,7 +3528,9 @@ ${SITE_READER_RULE_EN}`;
       }
       if (action === 'rename') openRename(chatId);
       if (action === 'export') openExport(chatId);
-      if (action === 'delete') deleteChat(chatId);
+      if (action === 'delete') requestDeleteChat(chatId);
+      if (action === 'delete-confirm') deleteChat(chatId);
+      if (action === 'cancel-delete') cancelDeleteChat();
     });
     document.querySelectorAll('[data-prompt]').forEach((card) => {
       card.addEventListener('click', () => {
@@ -3203,7 +3549,8 @@ ${SITE_READER_RULE_EN}`;
       renderComposerState();
     });
     refs.messageInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !coarsePointer) {
         event.preventDefault();
         refs.chatForm.requestSubmit();
       }
@@ -3218,13 +3565,19 @@ ${SITE_READER_RULE_EN}`;
         : Array.from(clipboard.files || []).find((item) => item.type.startsWith('image/'));
       if (!file) return;
       event.preventDefault();
-      handleFileSelection(file);
+      handleFileSelection(file, true);
     });
     document.querySelectorAll('[data-mode]').forEach((button) => {
       button.addEventListener('click', () => {
         if (button.dataset.mode === 'think') setMode(currentMode === 'think' ? 'quick' : 'think');
         else setMode(button.dataset.mode);
       });
+    });
+    refs.messageList.addEventListener('keydown', (event) => {
+      const image = event.target.closest('[data-action="view-image"]');
+      if (!image || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      openImageLightbox(image.dataset.imageSrc, image.alt);
     });
     refs.messageList.addEventListener('click', async (event) => {
       const thinkingButton = event.target.closest('[data-thinking-toggle]');
@@ -3259,6 +3612,14 @@ ${SITE_READER_RULE_EN}`;
       const message = chat && chat.messages.find((item) => item.id === actionButton.dataset.messageId);
       if (!message) return;
       const action = actionButton.dataset.action;
+      if (action === 'view-image') {
+        openImageLightbox(actionButton.dataset.imageSrc, actionButton.alt);
+        return;
+      }
+      if (action === 'edit-user-message') {
+        openEditMessage(message.id);
+        return;
+      }
       if (action === 'like' || action === 'dislike') {
         const nextFeedback = message.feedback === action ? null : action;
         message.feedback = nextFeedback;
@@ -3301,7 +3662,12 @@ ${SITE_READER_RULE_EN}`;
       if (removeButton) deleteMemoryFact(removeButton.dataset.memoryId);
     });
     if (refs.memoryClearButton) refs.memoryClearButton.addEventListener('click', clearUserMemory);
+    if (refs.memoryAddForm) refs.memoryAddForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      addManualMemoryFact();
+    });
     refs.limitsButton.addEventListener('click', openFreeLimits);
+    refs.editMessageForm.addEventListener('submit', saveEditedMessage);
     refs.renameForm.addEventListener('submit', (event) => {
       event.preventDefault();
       const chat = chats.find((item) => item.id === renameChatId);
@@ -3358,6 +3724,7 @@ ${SITE_READER_RULE_EN}`;
     resetUsageIfNeeded();
     bindEvents();
     autoResizeInput();
+    refs.messageInput.setAttribute('enterkeyhint', window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'enter' : 'send');
     syncViewportHeight();
     renderAll();
     if (getActiveChat() && getActiveChat().messages.length) {
