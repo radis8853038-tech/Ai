@@ -1,6 +1,6 @@
 const PROXY_URL = "https://yellow-disk-0bcc.radis8853038.workers.dev";
 const APP_NAME = "Quasar";
-const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" class="qa-logo" aria-hidden="true"><path d="M6 84L78 12" stroke="url(#qa-beam)" stroke-width="7" stroke-linecap="round" opacity="0.28"/><path d="M6 84L78 12" stroke="url(#qa-beam)" stroke-width="2.4" stroke-linecap="round"/><path class="qa-beam-glint" d="M6 84L78 12" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-dasharray="14 88"/><path d="M59.7 65.7L74 80" stroke="url(#qa-ring)" stroke-width="7" stroke-linecap="round"/><circle cx="42" cy="48" r="25" stroke="url(#qa-ring)" stroke-width="7"/><circle class="qa-shimmer" cx="42" cy="48" r="25" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-dasharray="26 131.1" opacity="0.35"/><path d="M17 48A25 25 0 0 1 42 23" stroke="#ffffff" stroke-opacity="0.55" stroke-width="2.2" stroke-linecap="round"/><path d="M67 48A25 25 0 0 1 42 73" stroke="#0ea5e9" stroke-opacity="0.35" stroke-width="2.2" stroke-linecap="round"/><path class="qa-spark" d="M70 9Q71.7 18.3 81 20Q71.7 21.7 70 31Q68.3 21.7 59 20Q68.3 18.3 70 9Z" fill="url(#qa-spark)"/><path d="M14 70.5Q14.6 75.4 19.5 76Q14.6 76.6 14 81.5Q13.4 76.6 8.5 76Q13.4 75.4 14 70.5Z" fill="#bae6fd" opacity="0.85"/></svg>';
+const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" class="qa-logo" aria-hidden="true"><path d="M56 60L65 68L60 74L68 80L75 76L82 82L73 89L64 83L69 77L59 70L64 65Z" fill="url(#qa-glass)" stroke="url(#qa-ring)" stroke-width="1.4" stroke-linejoin="round"/> <circle cx="42" cy="45" r="25" stroke="url(#qa-glass)" stroke-width="11" opacity="0.34"/> <circle cx="42" cy="45" r="28" stroke="url(#qa-ring)" stroke-width="1.5"/> <circle cx="42" cy="45" r="22" stroke="url(#qa-ring)" stroke-width="1.2" opacity="0.9"/> <circle cx="42" cy="45" r="25" stroke="#e0f2fe" stroke-width="0.8" opacity="0.42"/> <circle class="qa-shimmer" cx="42" cy="45" r="25" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-dasharray="26 131.1" opacity="0.42"/> <path d="M17 45A25 25 0 0 1 42 20" stroke="#ffffff" stroke-opacity="0.72" stroke-width="1.8" stroke-linecap="round"/> <path d="M67 45A25 25 0 0 1 42 70" stroke="#0ea5e9" stroke-opacity="0.42" stroke-width="1.6" stroke-linecap="round"/> <path d="M25 73L44 49L48 43L52 47L56 43L85 5L60 40L56 46L52 50L48 54L44 58Z" fill="url(#qa-beam)" opacity="0.24"/> <path d="M25 73L44 49L48 43L52 47L56 43L85 5L60 40L56 46L52 50L48 54L44 58Z" fill="url(#qa-beam)"/> <path d="M44 49L48 43L52 47L48 53Z" fill="#ffffff" opacity="0.78"/> <path d="M25 73L48 50M52 47L85 5" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round" opacity="0.72"/> <path class="qa-beam-glint" d="M25 73L85 5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="14 88"/> <path class="qa-spark" d="M70 11Q71.5 20.5 81 22Q71.5 23.5 70 33Q68.5 23.5 59 22Q68.5 20.5 70 11Z" fill="url(#qa-spark)"/> <path d="M27 64Q27.5 69.5 33 70Q27.5 70.5 27 76Q26.5 70.5 21 70Q26.5 69.5 27 64Z" fill="#bae6fd" opacity="0.82"/></svg>';
 
 (() => {
   'use strict';
@@ -347,6 +347,20 @@ Work rules:
     'Процесс размышления': 'Reasoning process',
     '[Изображение]': '[Image]',
     'Экспортирован: {date}': 'Exported: {date}',
+    'Умные ответы, глубокие рассуждения и чтение сайтов': 'Smart answers, deep reasoning, and website reading',
+    'Копировать сообщение': 'Copy message',
+    'Озвучить текст': 'Read answer aloud',
+    'Остановить озвучивание': 'Stop reading aloud',
+    'Озвучивание не поддерживается браузером': 'Read aloud is not supported by this browser',
+    'Нет текста для озвучивания': 'There is no text to read aloud',
+    'Качество: быстро': 'Quality: fast',
+    'Качество: глубоко': 'Quality: deep',
+    'DeepThink включён': 'DeepThink enabled',
+    'Быстрый режим включён': 'Fast mode enabled',
+    'Закрепить чат': 'Pin chat',
+    'Открепить чат': 'Unpin chat',
+    'Чат закреплён': 'Chat pinned',
+    'Чат откреплён': 'Chat unpinned',
     'Quasar — главная': 'Quasar — home'
   };
 
@@ -370,6 +384,7 @@ Work rules:
     sidebarOverlay: $('sidebar-overlay'),
     sidebarToggle: $('sidebar-toggle'),
     newChatButton: $('new-chat-button'),
+    topbarNewChat: $('topbar-new-chat'),
     chatSearch: $('chat-search'),
     chatList: $('chat-list'),
     chatCount: $('chat-count'),
@@ -482,6 +497,7 @@ Work rules:
         title: String(chat.title || 'Новый диалог'),
         createdAt: Number(chat.createdAt) || Date.now(),
         updatedAt: Number(chat.updatedAt) || Date.now(),
+        pinned: chat.pinned === true,
         messages: chat.messages
           .filter((message) => message && (message.role === 'user' || message.role === 'assistant'))
           .map((message) => ({
@@ -556,6 +572,7 @@ Work rules:
       title: t('Новый диалог'),
       createdAt: now,
       updatedAt: now,
+      pinned: false,
       messages: []
     };
   }
@@ -748,6 +765,58 @@ Work rules:
     }, 2000);
   }
 
+  let activeSpeechButton = null;
+
+  function messagePlainText(message) {
+    const html = markdownToHtml(message.content || message.reasoning || '');
+    return new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
+  }
+
+  function resetSpeechAction(button) {
+    if (!button) return;
+    const label = button.dataset.label || 'Озвучить текст';
+    button.classList.remove('speaking');
+    button.dataset.icon = 'volume-2';
+    button.innerHTML = '<i data-lucide="volume-2"></i><span></span>';
+    const copy = button.querySelector('span');
+    if (copy) copy.textContent = t(label);
+    refreshIcons();
+  }
+
+  function toggleSpeech(message, button) {
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+      showToast('Озвучивание не поддерживается браузером', 'warning');
+      return;
+    }
+    const wasActive = activeSpeechButton === button;
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      window.speechSynthesis.cancel();
+      if (activeSpeechButton) resetSpeechAction(activeSpeechButton);
+      activeSpeechButton = null;
+      if (wasActive) return;
+    }
+    const text = messagePlainText(message).trim();
+    if (!text) {
+      showToast('Нет текста для озвучивания', 'warning');
+      return;
+    }
+    const utterance = new window.SpeechSynthesisUtterance(text);
+    utterance.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
+    activeSpeechButton = button;
+    button.classList.add('speaking');
+    button.dataset.icon = 'square';
+    button.innerHTML = '<i data-lucide="square"></i><span></span>';
+    const copy = button.querySelector('span');
+    if (copy) copy.textContent = t('Остановить озвучивание');
+    refreshIcons();
+    utterance.onend = () => {
+      resetSpeechAction(button);
+      if (activeSpeechButton === button) activeSpeechButton = null;
+    };
+    utterance.onerror = utterance.onend;
+    window.speechSynthesis.speak(utterance);
+  }
+
   function downloadFile(filename, content, type) {
     const blob = new Blob([content], { type });
     const url = URL.createObjectURL(blob);
@@ -793,7 +862,7 @@ Work rules:
         const inMessages = chat.messages.some((message) => String(message.content).toLocaleLowerCase('ru').includes(query));
         return inTitle || inMessages;
       })
-      .sort((a, b) => b.updatedAt - a.updatedAt);
+      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
     refs.chatCount.textContent = String(chats.length);
     refs.chatList.replaceChildren();
     if (!filtered.length) {
@@ -807,7 +876,7 @@ Work rules:
     }
     filtered.forEach((chat) => {
       const item = document.createElement('div');
-      item.className = `chat-item${chat.id === activeChatId ? ' active' : ''}`;
+      item.className = `chat-item${chat.id === activeChatId ? ' active' : ''}${chat.pinned ? ' pinned' : ''}`;
       item.dataset.id = chat.id;
       const open = document.createElement('button');
       open.className = 'chat-open';
@@ -829,6 +898,7 @@ Work rules:
         return button;
       };
       actions.append(
+        makeAction(chat.pinned ? 'unpin' : 'pin', chat.pinned ? 'pin-off' : 'pin', chat.pinned ? 'Открепить чат' : 'Закрепить чат'),
         makeAction('rename', 'pencil', 'Переименовать чат'),
         makeAction('export', 'download', 'Экспортировать чат'),
         makeAction('delete', 'trash-2', 'Удалить чат', 'danger')
@@ -862,7 +932,7 @@ Work rules:
     const config = MODEL_CONFIG[selectedModel] || MODEL_CONFIG.v1;
     const isCoder = selectedModel === 'coder';
     refs.modelSelectorLabel.textContent = config.label;
-    refs.modelQuasarIcon.hidden = isCoder;
+    refs.modelQuasarIcon.hidden = false;
     refs.modelCodeIcon.hidden = !isCoder;
     refs.modelSelectorButton.setAttribute('aria-label', `${t('Выбор модели')}: ${config.label}`);
     document.querySelectorAll('[data-model-option]').forEach((option) => {
@@ -1045,7 +1115,7 @@ Work rules:
       const languageClass = code ? Array.from(code.classList).find((name) => name.startsWith('language-')) : null;
       const language = languageClass ? languageClass.replace('language-', '') : 'code';
       const codeText = code ? code.textContent : pre.textContent;
-      const isLong = codeText.split('\n').length > 18 || codeText.length > 1200;
+      const isLong = codeText.split('\n').length > 25 || codeText.length > 1200;
       const wrapper = document.createElement('div');
       wrapper.className = `code-block${isLong ? ' code-collapsed' : ''}`;
       const header = document.createElement('div');
@@ -1083,6 +1153,7 @@ Work rules:
   }
 
   function renderMarkdownInto(element, markdown, streaming = false) {
+    element.classList.toggle('streaming', streaming);
     element.replaceChildren();
     if (!markdown) return;
     if (streaming) {
@@ -1290,6 +1361,18 @@ Work rules:
           bubble.append(file);
         }
       }
+      const copyButton = document.createElement('button');
+      copyButton.className = 'user-copy-button';
+      copyButton.type = 'button';
+      copyButton.dataset.action = 'copy-user-message';
+      copyButton.dataset.messageId = message.id;
+      copyButton.dataset.icon = 'copy';
+      copyButton.dataset.label = 'Копировать сообщение';
+      copyButton.title = t('Копировать сообщение');
+      copyButton.setAttribute('aria-label', t('Копировать сообщение'));
+      copyButton.innerHTML = '<i data-lucide="copy"></i><span></span>';
+      copyButton.querySelector('span').textContent = t('Копировать сообщение');
+      bubble.append(copyButton);
       body.append(bubble);
     } else {
       const content = document.createElement('div');
@@ -1317,6 +1400,7 @@ Work rules:
         button.dataset.messageId = message.id;
         button.dataset.icon = icon;
         button.dataset.label = label;
+        if (action === 'quality-toggle') button.setAttribute('aria-pressed', String(currentMode === 'think'));
         button.title = t(label);
         button.setAttribute('aria-label', t(label));
         button.innerHTML = `<i data-lucide="${icon}"></i><span></span>`;
@@ -1324,7 +1408,11 @@ Work rules:
         actions.append(button);
       };
       addAction('copy-message', 'copy', 'Копировать ответ');
-      if (isLast && !streaming) addAction('regenerate', 'rotate-cw', 'Повторить ответ');
+      if (!streaming) {
+        if (isLast) addAction('regenerate', 'rotate-cw', 'Повторить ответ');
+        addAction('tts-message', 'volume-2', 'Озвучить текст');
+        addAction('quality-toggle', currentMode === 'think' ? 'brain' : 'zap', currentMode === 'think' ? 'Качество: глубоко' : 'Качество: быстро');
+      }
       content.append(actions);
       body.append(content);
     }
@@ -1431,7 +1519,7 @@ Work rules:
           refs.welcomeScreen.classList.remove('welcome-leaving');
           welcomeExitPending = false;
           welcomeExitTimer = null;
-        }, 650);
+        }, 300);
       }
     } else {
       refs.welcomeScreen.hidden = true;
@@ -2658,7 +2746,7 @@ Work rules:
 
   function syncThemeColor(theme) {
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'light' ? '#f4f6fb' : '#05060a');
+    if (meta) meta.setAttribute('content', theme === 'light' ? '#f5f7fb' : '#05060a');
   }
 
   function renderThemeControls() {
@@ -2719,6 +2807,7 @@ Work rules:
 
   function bindEvents() {
     refs.newChatButton.addEventListener('click', newChat);
+    if (refs.topbarNewChat) refs.topbarNewChat.addEventListener('click', newChat);
     refs.sidebarToggle.addEventListener('click', toggleSidebar);
     refs.sidebarClose.addEventListener('click', closeMobileSidebar);
     refs.sidebarOverlay.addEventListener('click', closeMobileSidebar);
@@ -2790,6 +2879,15 @@ Work rules:
       const actionButton = event.target.closest('[data-action]');
       const action = actionButton ? actionButton.dataset.action : 'open';
       if (action === 'open') switchChat(chatId);
+      if (action === 'pin' || action === 'unpin') {
+        const chat = chats.find((item) => item.id === chatId);
+        if (chat) {
+          chat.pinned = !chat.pinned;
+          saveChats();
+          renderChatList();
+          showToast(chat.pinned ? 'Чат закреплён' : 'Чат откреплён', 'success');
+        }
+      }
       if (action === 'rename') openRename(chatId);
       if (action === 'export') openExport(chatId);
       if (action === 'delete') deleteChat(chatId);
@@ -2866,11 +2964,32 @@ Work rules:
       const chat = getActiveChat();
       const message = chat && chat.messages.find((item) => item.id === actionButton.dataset.messageId);
       if (!message) return;
-      if (actionButton.dataset.action === 'copy-message') {
+      const action = actionButton.dataset.action;
+      if (action === 'copy-user-message') {
+        const copied = await copyText(getMessageText(message));
+        if (copied) showCopiedAction(actionButton);
+        return;
+      }
+      if (action === 'copy-message') {
         const copied = await copyText(message.content || message.reasoning || '');
         if (copied) showCopiedAction(actionButton);
+        return;
       }
-      if (actionButton.dataset.action === 'regenerate') regenerateLast();
+      if (action === 'regenerate') {
+        regenerateLast();
+        return;
+      }
+      if (action === 'tts-message') {
+        toggleSpeech(message, actionButton);
+        return;
+      }
+      if (action === 'quality-toggle') {
+        if (isGenerating) return;
+        setMode(currentMode === 'think' ? 'quick' : 'think');
+        messageElementCache = new WeakMap();
+        renderMessages();
+        showToast(currentMode === 'think' ? 'DeepThink включён' : 'Быстрый режим включён', 'success');
+      }
     });
     refs.limitsButton.addEventListener('click', openFreeLimits);
     refs.renameForm.addEventListener('submit', (event) => {
