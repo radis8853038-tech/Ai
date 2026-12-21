@@ -21,6 +21,161 @@ const MODEL_TOKEN_LIMITS = {
   'qwen4-35b-a3b': 8000
 };
 
+const SITE_READER_TIMEOUT_MS = 12000;
+const SITE_READER_MAX_REDIRECTS = 5;
+const SITE_READER_MAX_HTML_BYTES = 1500000;
+const SITE_READER_MAX_URL_LENGTH = 2048;
+const SITE_READER_USER_AGENT = 'QuasarAI-SiteReader/1.0';
+
+function siteReaderError(message, status, code) {
+  const error = new Error(message);
+  error.status = status;
+  error.code = code;
+  return error;
+}
+
+function isPrivateSiteHostname(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host === 'metadata.google.internal') return true;
+  if (host.includes(':')) {
+    if (host.startsWith('2001:db8:')) return true;
+    const firstHextet = Number.parseInt(host.split(':')[0] || '0', 16);
+    return !(firstHextet >= 0x2000 && firstHextet <= 0x3fff);
+  }
+  const parts = host.split('.');
+  if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part))) return false;
+  const numbers = parts.map(Number);
+  if (numbers.some((part) => part > 255)) return true;
+  const [a, b, c] = numbers;
+  return a === 0 || a === 10 || a === 127 || a >= 224
+    || (a === 100 && b >= 64 && b <= 127)
+    || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168)
+    || (a === 192 && b === 0 && (c === 0 || c === 2))
+    || (a === 198 && (b === 18 || b === 19))
+    || (a === 198 && b === 51 && c === 100)
+    || (a === 203 && b === 0 && c === 113);
+}
+
+function parseSiteReaderUrl(value) {
+  if (typeof value !== 'string' || !value.trim() || value.length > SITE_READER_MAX_URL_LENGTH) {
+    throw siteReaderError('Некорректная ссылка', 400, 'INVALID_SITE_URL');
+  }
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch (error) {
+    throw siteReaderError('Некорректная ссылка', 400, 'INVALID_SITE_URL');
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw siteReaderError('Поддерживаются только публичные HTTP(S) ссылки', 400, 'INVALID_SITE_URL');
+  }
+  if (isPrivateSiteHostname(url.hostname)) {
+    throw siteReaderError('Локальные адреса недоступны', 403, 'PRIVATE_SITE_ADDRESS');
+  }
+  return url;
+}
+
+async function readSiteResponseText(response) {
+  const contentLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(contentLength) && contentLength > SITE_READER_MAX_HTML_BYTES) {
+    throw siteReaderError('Сайт слишком большой', 413, 'SITE_TOO_LARGE');
+  }
+  if (!response.body) {
+    const text = await response.text();
+    if (text.length > SITE_READER_MAX_HTML_BYTES) {
+      throw siteReaderError('Сайт слишком большой', 413, 'SITE_TOO_LARGE');
+    }
+    return text;
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > SITE_READER_MAX_HTML_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw siteReaderError('Сайт слишком большой', 413, 'SITE_TOO_LARGE');
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
+async function fetchSitePage(initialUrl, requestSignal) {
+  const controller = new AbortController();
+  const removeAbortListener = forwardAbortSignal(requestSignal, controller);
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, SITE_READER_TIMEOUT_MS);
+  try {
+    let currentUrl = parseSiteReaderUrl(initialUrl);
+    for (let redirectCount = 0; ; redirectCount += 1) {
+      const response = await fetch(currentUrl.href, {
+        method: 'GET',
+        headers: {
+          'Accept': 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8',
+          'User-Agent': SITE_READER_USER_AGENT
+        },
+        redirect: 'manual',
+        signal: controller.signal,
+        cache: 'no-store'
+      });
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        if (redirectCount >= SITE_READER_MAX_REDIRECTS) {
+          throw siteReaderError('Слишком много редиректов', 502, 'SITE_REDIRECTS');
+        }
+        const location = response.headers.get('location');
+        if (!location) throw siteReaderError('Не удалось прочитать сайт', 502, 'SITE_FETCH_FAILED');
+        if (response.body) await response.body.cancel().catch(() => {});
+        currentUrl = parseSiteReaderUrl(new URL(location, currentUrl).href);
+        continue;
+      }
+      if (!response.ok) {
+        throw siteReaderError(`Сайт вернул HTTP ${response.status}`, 502, 'SITE_HTTP_ERROR');
+      }
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      if (contentType && !contentType.includes('text/') && !contentType.includes('application/xhtml+xml')) {
+        throw siteReaderError('Поддерживаются только текстовые страницы', 415, 'SITE_TYPE_UNSUPPORTED');
+      }
+      const html = await readSiteResponseText(response);
+      return { url: currentUrl.href, html };
+    }
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      if (timedOut) throw siteReaderError('Таймаут чтения сайта', 504, 'SITE_TIMEOUT');
+      throw error;
+    }
+    if (error.status) throw error;
+    throw siteReaderError('Не удалось прочитать сайт', 502, 'SITE_FETCH_FAILED');
+  } finally {
+    clearTimeout(timeoutId);
+    removeAbortListener();
+  }
+}
+
+async function handleSiteRead(request, payload, jsonResponse) {
+  try {
+    const result = await fetchSitePage(payload.url, request.signal);
+    return jsonResponse({ url: result.url, html: result.html }, 200);
+  } catch (error) {
+    if (error.name === 'AbortError' && request.signal.aborted) {
+      return jsonResponse({ error: 'Запрос отменён', code: 'ABORTED' }, 400);
+    }
+    return jsonResponse({
+      error: error.message || 'Не удалось прочитать сайт',
+      code: error.code || 'SITE_FETCH_FAILED'
+    }, error.status || 502);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const allowedOrigin = env.ALLOWED_ORIGIN || DEFAULT_ALLOWED_ORIGIN;
@@ -59,6 +214,19 @@ export default {
       return jsonResponse({ error: 'Method not allowed' }, 405);
     }
 
+    const baseUrl = (env.UPSTREAM_API_URL || DEFAULT_UPSTREAM_API_URL).replace(/\/+$/, '');
+
+    let payload;
+    try {
+      payload = await request.json();
+    } catch (error) {
+      return jsonResponse({ error: 'Invalid JSON body' }, 400);
+    }
+
+    if (payload && payload.action === 'readSite') {
+      return handleSiteRead(request, payload, jsonResponse);
+    }
+
     if (!env.NEURALDEEP_API_KEY) {
       return new Response('Missing NEURALDEEP_API_KEY', {
         status: 500,
@@ -68,15 +236,6 @@ export default {
           'Vary': 'Origin'
         }
       });
-    }
-
-    const baseUrl = (env.UPSTREAM_API_URL || DEFAULT_UPSTREAM_API_URL).replace(/\/+$/, '');
-
-    let payload;
-    try {
-      payload = await request.json();
-    } catch (error) {
-      return jsonResponse({ error: 'Invalid JSON body' }, 400);
     }
 
     if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) {
