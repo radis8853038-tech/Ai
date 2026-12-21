@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=27">
+  <link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
@@ -129,6 +129,19 @@
                   <span class="plan-badge" id="plan-badge">Free</span>
                 </div>
                 <small id="plan-expiry" data-i18n="Тариф: Free (Бесплатный доступ)">Тариф: Free (Бесплатный доступ)</small>
+              </div>
+              <div class="profile-menu-wrap">
+                <button class="profile-menu-trigger" id="profile-menu-button" type="button" aria-label="Меню профиля" data-i18n-aria-label="Меню профиля" aria-haspopup="menu" aria-expanded="false" aria-controls="profile-quick-menu">•••</button>
+                <div class="profile-quick-menu" id="profile-quick-menu" role="menu" hidden>
+                  <button type="button" role="menuitem" data-profile-action="new-chat">➕ <span data-i18n="Новый чат">Новый чат</span></button>
+                  <button type="button" role="menuitem" data-profile-action="limits">📊 <span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span></button>
+                  <button type="button" role="menuitem" data-profile-action="memory">🧠 <span id="profile-memory-label">Память о пользователе (0)</span></button>
+                  <button type="button" role="menuitem" data-profile-action="prompt">📝 <span data-i18n="Свой промпт для ИИ">Свой промпт для ИИ</span></button>
+                  <button type="button" role="menuitem" data-profile-action="appearance">🎨 <span data-i18n="Внешний вид">Внешний вид</span></button>
+                  <button type="button" role="menuitem" data-profile-action="voice">🔊 <span data-i18n="Голос и звук">Голос и звук</span></button>
+                  <button type="button" role="menuitem" data-profile-action="statistics">📊 <span data-i18n="Статистика">Статистика</span></button>
+                  <button type="button" role="menuitem" data-profile-action="all-settings">⚙️ <span data-i18n="Все настройки (45 функций)">Все настройки (45 функций)</span></button>
+                </div>
               </div>
             </div>
             <div class="activity-stats">
@@ -329,6 +342,7 @@
             <div class="composer-input-row">
               <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" enterkeyhint="send" spellcheck="true"></textarea>
             </div>
+            <div class="slash-commands" id="slash-commands" hidden></div>
             <input id="file-input" type="file" accept="image/*" hidden>
             <input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
             <div class="composer-toolbar">
@@ -494,11 +508,31 @@
     </section>
   </div>
 
+  <div class="modal settings-modal" id="settings-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="settings-modal"></div>
+    <section class="settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="settings-head">
+        <div><span class="modal-eyebrow">Quasar AI</span><h2 id="settings-title" data-i18n="Центр настроек">Центр настроек</h2></div>
+        <button class="icon-button" type="button" data-close-modal="settings-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div class="settings-tabs" role="tablist" aria-label="Разделы настроек">
+        <button type="button" role="tab" data-settings-tab="ai" data-i18n="🧠 ИИ и свой промпт" aria-selected="true">🧠 ИИ и свой промпт</button>
+        <button type="button" role="tab" data-settings-tab="appearance" data-i18n="🎨 Внешний вид" aria-selected="false">🎨 Внешний вид</button>
+        <button type="button" role="tab" data-settings-tab="input" data-i18n="⌨️ Ввод и управление" aria-selected="false">⌨️ Ввод и управление</button>
+        <button type="button" role="tab" data-settings-tab="voice" data-i18n="🔊 Голос и звуки" aria-selected="false">🔊 Голос и звуки</button>
+        <button type="button" role="tab" data-settings-tab="data" data-i18n="📦 Данные и статистика" aria-selected="false">📦 Данные и статистика</button>
+      </div>
+      <div class="settings-body" id="settings-body"></div>
+      <div class="settings-info" data-i18n="Quasar AI · Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на выделенных серверах в России · Работает без VPN">Quasar AI · Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на выделенных серверах в России · Работает без VPN</div>
+    </section>
+    <input id="settings-import-input" type="file" accept="application/json,.json" hidden>
+  </div>
+
   <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/common.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=29"></script>
+  <script defer src="app.js?v=30"></script>
 </body>
 </html>
