@@ -1816,10 +1816,23 @@ html[data-theme="light"] .user-bubble {
 }
 
 .markdown-body {
-  color: var(--text-soft);
+  color: #cbd5e1;
   font-size: 15px;
   line-height: 1.7;
   overflow-wrap: anywhere;
+}
+
+.markdown-body strong {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+html[data-theme="light"] .markdown-body {
+  color: var(--text-soft);
+}
+
+html[data-theme="light"] .markdown-body strong {
+  color: var(--text);
 }
 
 .markdown-body > :first-child {
