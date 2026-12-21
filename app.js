@@ -66,15 +66,10 @@ Work rules:
   const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
   const FIRST_BYTE_TIMEOUT_MS = 15000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
-  const SITE_FETCH_TIMEOUT_MS = 12000;
+  const SITE_FETCH_TIMEOUT_MS = 15000;
   const SITE_MAX_LINKS = 30;
   const SITE_TOTAL_CHARACTERS = 18000;
   const SITE_MAX_HTML_CHARACTERS = 1500000;
-  const SITE_GATEWAYS = [
-    { type: 'json', url: (url) => `https://api.allorigins.win/get?url=${encodeURIComponent(url)}` },
-    { type: 'text', url: (url) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}` },
-    { type: 'text', url: (url) => `https://corsproxy.io/?${encodeURIComponent(url)}` }
-  ];
   const MODE_CONFIG = {
     quick: {
       label: '⚡ Quasar Flash',
@@ -204,6 +199,8 @@ Work rules:
     'Изучаю сайт: {domain}...': 'Reading site: {domain}...',
     'Прочитано источников: {count}': 'Sources read: {count}',
     'Не удалось прочитать источники': 'Could not read sources',
+    'Сервер слишком долго читает сайт. Попробуйте ещё раз.': 'The server is taking too long to read the site. Please try again.',
+    'Не удалось прочитать сайт по ссылке. Проверьте, что страница публична и доступна.': 'Could not read the site from the link. Check that the page is public and accessible.',
     'Развернуть': 'Expand',
     'Свернуть': 'Collapse',
     'Отправить сообщение': 'Send message',
@@ -1651,52 +1648,49 @@ Work rules:
     return parts.join('\n').slice(0, maxCharacters).trim();
   }
 
-  async function fetchSiteThroughGateways(url, controller) {
-    let lastError = null;
-    for (const gateway of SITE_GATEWAYS) {
-      if (controller.signal.aborted) {
-        const error = new Error('Запрос отменён');
-        error.name = 'AbortError';
-        throw error;
+  async function fetchSiteThroughGateway(url, controller) {
+    const channelController = new AbortController();
+    const onAbort = () => channelController.abort();
+    controller.signal.addEventListener('abort', onAbort, { once: true });
+    const timeoutId = setTimeout(() => channelController.abort(), SITE_FETCH_TIMEOUT_MS);
+    try {
+      const response = await fetchWithRetry(PROXY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'readSite', url }),
+        signal: channelController.signal,
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        cache: 'no-store'
+      }, channelController.signal);
+      if (!response.ok) throw await createHttpError(response, controller);
+      const data = await withStreamTimeout(response.json(), channelController, SITE_FETCH_TIMEOUT_MS);
+      if (!data || typeof data.html !== 'string' || !data.html.trim()) throw new Error('EMPTY_SITE');
+      return {
+        html: data.html,
+        url: typeof data.url === 'string' ? data.url : url
+      };
+    } catch (error) {
+      if (controller.signal.aborted) throw error;
+      if (channelController.signal.aborted) {
+        const timeoutError = new Error('SITE_FETCH_TIMEOUT');
+        timeoutError.code = 'SITE_FETCH_TIMEOUT';
+        throw timeoutError;
       }
-      const channelController = new AbortController();
-      const onAbort = () => channelController.abort();
-      controller.signal.addEventListener('abort', onAbort, { once: true });
-      const timeoutId = setTimeout(() => channelController.abort(), SITE_FETCH_TIMEOUT_MS);
-      try {
-        const response = await fetch(gateway.url(url), {
-          signal: channelController.signal,
-          credentials: 'omit',
-          referrerPolicy: 'no-referrer',
-          cache: 'no-store'
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const raw = await response.text();
-        let contents = raw;
-        if (gateway.type === 'json') {
-          const data = JSON.parse(raw);
-          contents = data && data.contents;
-        }
-        if (typeof contents !== 'string' || !contents.trim()) throw new Error('EMPTY_SITE');
-        return contents;
-      } catch (error) {
-        lastError = error;
-        if (controller.signal.aborted) throw error;
-      } finally {
-        clearTimeout(timeoutId);
-        controller.signal.removeEventListener('abort', onAbort);
-      }
+      throw error;
+    } finally {
+      clearTimeout(timeoutId);
+      controller.signal.removeEventListener('abort', onAbort);
     }
-    throw lastError || new Error('SITE_FETCH_FAILED');
   }
 
   async function readSites(urls, controller) {
     const perSiteCharacters = Math.floor(SITE_TOTAL_CHARACTERS / Math.max(1, urls.length));
     const settled = await Promise.allSettled(urls.map(async (url) => {
-      const html = await fetchSiteThroughGateways(url, controller);
+      const { html, url: resolvedUrl } = await fetchSiteThroughGateway(url, controller);
       const text = cleanSiteHtml(html, perSiteCharacters);
       if (!text) throw new Error('EMPTY_SITE');
-      return { url, domain: getSiteDomain(url), text };
+      return { url: resolvedUrl, domain: getSiteDomain(resolvedUrl), text };
     }));
     return settled
       .filter((result) => result.status === 'fulfilled')
@@ -2337,6 +2331,11 @@ Work rules:
         setSiteContext(userMessage, sources);
         assistantMessage.siteSources = sources.map((source) => ({ url: source.url, domain: source.domain }));
         assistantMessage.siteStatus = sources.length ? 'done' : 'error';
+        if (!sources.length) {
+          const error = new Error('SITE_READ_FAILED');
+          error.code = 'SITE_READ_FAILED';
+          throw error;
+        }
         requestMessages = buildRequestMessages(chat, assistantMessage.id, systemPrompt);
         if (!requestMessages) {
           const error = new Error('MESSAGE_TOO_LARGE');
@@ -2377,6 +2376,14 @@ Work rules:
       }
       if (error.code === 'MESSAGE_TOO_LARGE') {
         showToast('Сообщение и системный промпт превышают 32 000 токенов. Сократите текст сообщения.', 'error');
+      } else if (error.code === 'SITE_READ_FAILED' || error.code === 'SITE_FETCH_TIMEOUT') {
+        const message = error.code === 'SITE_FETCH_TIMEOUT'
+          ? 'Сервер слишком долго читает сайт. Попробуйте ещё раз.'
+          : 'Не удалось прочитать сайт по ссылке. Проверьте, что страница публична и доступна.';
+        requestErrorToast = showToast(message, 'error', {
+          label: 'Повторить',
+          onClick: () => retryAssistantRequest(chat, retryMessageId)
+        });
       } else if (error.code === 'FIRST_BYTE_TIMEOUT' || error.code === 'STREAM_TIMEOUT') {
         const message = error.code === 'FIRST_BYTE_TIMEOUT'
           ? 'Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.'
