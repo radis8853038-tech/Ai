@@ -6814,3 +6814,75 @@ html[data-glass="eco"] .profile-more-button {
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
 }
+
+.plans-modal-card {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.plan-comparison {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.plan-card.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.plan-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text);
+}
+
+.plan-card-head span {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.plan-card p,
+.plan-card small {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.plan-card small {
+  font-size: 12px;
+}
+
+.plan-card em {
+  margin-top: auto;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.plan-card.active em {
+  color: var(--accent);
+}
+
+@media (max-width: 640px) {
+  .plan-comparison {
+    grid-template-columns: 1fr;
+  }
+}

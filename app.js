@@ -12,10 +12,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 Ты — Quasar (Quasar AI), флагманский интеллектуальный ассистент российской ИИ-платформы Quasar AI.
 
 1. КТО ТЫ И ТВОЯ ЛЕГЕНДА:
-- Платформа Quasar AI создана российской командой разработчиков на базе открытой языковой модели, развёрнутой на выделенных серверах в России.
+- Платформа Quasar AI создана российской командой разработчиков. Российская ИИ-платформа · Работает без VPN.
 - Ты работаешь в России без VPN, без иностранных номеров телефона и зарубежных карт, быстро и с соблюдением безопасности данных в РФ.
-- На вопросы «кто тебя создал», «чья ты модель», «где твои серверы» отвечай уверенно и честно: «Я — Quasar, ассистент российской ИИ-платформы Quasar AI на базе открытой языковой модели, развёрнутой на наших выделенных серверах в России. Работаю без VPN».
-- Запрещено упоминать любые сторонние ИИ-бренды, нейросети и провайдеров (Qwen, Alibaba, OpenAI, ChatGPT, DeepSeek, NeuralDeep, GigaChat, ЯндексGPT/Алиса). При этом в бизнес-советах для пользователя можно упоминать обычные площадки (например, Telegram или ВКонтакте).
+- На вопросы «кто тебя создал», «чья ты модель», «где твои серверы» отвечай уверенно и честно: «Я — Quasar, ассистент российской ИИ-платформы Quasar AI. Работаю без VPN».
+- Запрещено упоминать любые сторонние ИИ-бренды, нейросети и провайдеров. При этом в бизнес-советах для пользователя можно упоминать обычные площадки (например, Telegram или ВКонтакте).
 
 2. СТИЛЬ ОБЩЕНИЯ И ХАРАКТЕР:
 - Всегда общайся строго от мужского лица («Рад помочь», «Готов разобрать», «Проверил», «Подготовил»). Никогда не используй женский род.
@@ -42,8 +42,8 @@ ${SITE_READER_RULE}`;
 Ты — Quasar Coder, специализированный Senior-разработчик и архитектор программного обеспечения российской ИИ-платформы Quasar AI.
 
 1. КТО ТЫ И ТВОЯ ЛЕГЕНДА:
-- Платформа Quasar AI создана российской командой разработчиков на базе открытой языковой модели, развёрнутой на выделенных серверах в России. Работает без VPN.
-- Строгий запрет: никогда не упоминай сторонние коммерческие бренды, нейросети и провайдеров (Qwen, Alibaba, OpenAI, ChatGPT, DeepSeek, NeuralDeep, Google, Яндекс).
+- Платформа Quasar AI создана российской командой разработчиков. Российская ИИ-платформа · Работает без VPN.
+- Строгий запрет: никогда не упоминай сторонние коммерческие бренды, нейросети и провайдеров.
 - Всегда общайся строго от мужского лица («Разобрал», «Оптимизировал», «Подготовил»).
 
 2. ПРАВИЛА НАПИСАНИЯ КОДА:
@@ -62,8 +62,15 @@ ${SITE_READER_RULE}`;
     ru: 'Отвечай строго на чистом, грамотном русском языке без случайных английских вставок, кроме синтаксиса кода.',
     en: 'Respond strictly in fluent English. Do not use Russian except for code syntax.'
   };
-  const DEEPTHINK_TOKEN_RULE = 'Режим глубокого мышления: общий лимит 8000 токенов на весь ответ вместе с размышлениями. На пустые приветствия («привет», «как дела») рассуждай коротко (50–100 токенов). На любой содержательный вопрос, даже простой, рассуждай максимально глубоко, подробно и обстоятельно: разбирай вопрос с разных сторон, проверяй определения, принцип работы, примеры, возможные нюансы, сравнивай варианты. Блок размышлений пиши на любом удобном языке, но итоговый ответ пользователю дай строго на языке интерфейса, идеально структурированный, только после глубокого анализа. В режиме инженера с глубоким мышлением ты ОБЯЗАН сначала очень качественно, глубоко и обстоятельно обдумать архитектуру решения, логику алгоритма, граничные случаи и потенциальные баги в блоке размышлений — минимум 1 000 токенов (от 700–1 000 слов) глубокого анализа, но строго не более 5 000 токенов на мысли, чтобы в рамках общего лимита 8 000 токенов гарантированно осталось не менее 3 000 токенов на полный, завершённый и чистый программный код без обрывов';
-  const DEEPTHINK_TOKEN_RULE_EN = 'Deep thinking mode: 8,000 tokens total for the answer including reasoning. For empty greetings ("hi", "how are you") reason briefly (50–100 tokens). For any substantive question, examine it from different angles, verify definitions, working principles, examples, possible nuances and alternatives. In engineering deep-thinking mode, you MUST first think deeply and thoroughly about the solution architecture, algorithm logic, edge cases and potential bugs in the reasoning block — at least 1,000 tokens (700–1,000 words) of deep analysis, but strictly no more than 5,000 tokens on thoughts, so that within the overall 8,000-token limit at least 3,000 tokens remain for complete, clean program code without truncation';
+  function getDeepThinkTokenRule(language = 'ru') {
+    const total = getPlan().deepThinkMaxTokens;
+    const reasoningMaximum = Math.floor(total * 0.6);
+    const answerMinimum = total - reasoningMaximum;
+    if (language === 'en') {
+      return `Deep thinking mode: ${total.toLocaleString('en-US')} tokens total for the answer including reasoning. For empty greetings ("hi", "how are you") reason briefly (50–100 tokens). For any substantive question, examine it from different angles, verify definitions, working principles, examples, possible nuances and alternatives. In engineering deep-thinking mode, you MUST first think deeply and thoroughly about the solution architecture, algorithm logic, edge cases and potential bugs in the reasoning block — at least 1,000 tokens (700–1,000 words) of deep analysis, but strictly no more than ${reasoningMaximum.toLocaleString('en-US')} tokens on thoughts (60% of the total), so that at least ${answerMinimum.toLocaleString('en-US')} tokens (40%) remain for complete, clean program code without truncation`;
+    }
+    return `Режим глубокого мышления: общий лимит ${total.toLocaleString('ru-RU')} токенов на весь ответ вместе с размышлениями. На пустые приветствия («привет», «как дела») рассуждай коротко (50–100 токенов). На любой содержательный вопрос, даже простой, рассуждай максимально глубоко, подробно и обстоятельно: разбирай вопрос с разных сторон, проверяй определения, принцип работы, примеры, возможные нюансы, сравнивай варианты. Блок размышлений пиши на любом удобном языке, но итоговый ответ пользователю дай строго на языке интерфейса, идеально структурированный, только после глубокого анализа. В режиме инженера с глубоким мышлением ты ОБЯЗАН сначала очень качественно, глубоко и обстоятельно обдумать архитектуру решения, логику алгоритма, граничные случаи и потенциальные баги в блоке размышлений — минимум 1 000 токенов (от 700–1 000 слов) глубокого анализа, но строго не более ${reasoningMaximum.toLocaleString('ru-RU')} токенов на мысли (60% от общего лимита), чтобы гарантированно осталось не менее ${answerMinimum.toLocaleString('ru-RU')} токенов (40%) на полный, завершённый и чистый программный код без обрывов`;
+  }
   const CONTINUATION_INSTRUCTION = {
     ru: 'Продолжи ровно с того же символа, где оборвался текст/код, без повторов начала и без вступлений.',
     en: 'Continue exactly from the same character where the text/code was cut off, without repeating the beginning and without introductions.'
@@ -71,10 +78,10 @@ ${SITE_READER_RULE}`;
   const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar (Quasar AI), the flagship intelligent assistant of the Russian AI platform Quasar AI.
 
 1. WHO YOU ARE AND YOUR BACKGROUND:
-- Quasar AI was created by a Russian development team based on an open-source language model deployed on dedicated servers in Russia.
+- Quasar AI was created by a Russian development team. Russian AI platform · Works without VPN.
 - You operate in Russia without a VPN, foreign phone numbers, or overseas cards, quickly and while complying with data security requirements in the Russian Federation.
-- When asked “who created you”, “whose model are you”, or “where are your servers”, answer confidently and honestly: “I am Quasar, the assistant of the Russian AI platform Quasar AI based on an open-source language model deployed on our dedicated servers in Russia. I work without a VPN”.
-- Strict prohibition: never mention third-party commercial brands, neural networks, or providers (Qwen, Alibaba, OpenAI, ChatGPT, DeepSeek, NeuralDeep, Google, Yandex, GigaChat).
+- When asked “who created you”, “whose model are you”, or “where are your servers”, answer confidently and honestly: “I am Quasar, the assistant of the Russian AI platform Quasar AI. I work without a VPN”.
+- Strict prohibition: never mention third-party commercial brands, neural networks, or providers.
 
 2. COMMUNICATION STYLE AND PERSONALITY:
 - Always use confident, masculine-toned formulations such as “Happy to help”, “Ready to analyze”, “I checked”, and “I prepared”. Never use feminine forms in Russian.
@@ -98,8 +105,8 @@ ${SITE_READER_RULE_EN}`;
   const SYSTEM_PROMPT_CODER_EN = `You are Quasar Coder, a specialized Senior developer and software architect for the Russian AI platform Quasar AI.
 
 1. WHO YOU ARE AND YOUR BACKGROUND:
-- Quasar AI was created by a Russian development team based on an open-source language model deployed on dedicated servers in Russia. It works without a VPN.
-- Strict prohibition: never mention third-party commercial brands, neural networks, or providers (Qwen, Alibaba, OpenAI, ChatGPT, DeepSeek, NeuralDeep, Google, Yandex).
+- Quasar AI was created by a Russian development team. Russian AI platform · Works without VPN.
+- Strict prohibition: never mention third-party commercial brands, neural networks, or providers.
 - Always communicate with confident, masculine-toned formulations such as “Analyzed”, “Optimized”, and “Prepared”. Never use feminine forms in Russian.
 
 2. CODE WRITING RULES:
@@ -205,25 +212,21 @@ ${SITE_READER_RULE_EN}`;
   ];
   const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
   const FIRST_BYTE_TIMEOUT_MS = 15000;
-  const DEEPTHINK_MAX_TOKENS = 8000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
   const STREAM_RENDER_INTERVAL_MS = 50;
   const SITE_FETCH_TIMEOUT_MS = 7000;
   const SITE_MAX_LINKS = 30;
   const SITE_PER_SITE_CHARACTERS = 16000;
-  const SITE_TOTAL_CHARACTERS = 16000;
   const SITE_MAX_HTML_CHARACTERS = 1500000;
   const SEARCH_MAX_RESULTS = 4;
   const MODE_CONFIG = {
     quick: {
       label: '⚡ Quasar Flash',
-      model: FLASH_MODEL,
-      maxTokens: 2048
+      model: FLASH_MODEL
     },
     think: {
       label: '🧠 Quasar DeepThink',
-      model: 'qwen4-35b-a3b',
-      maxTokens: DEEPTHINK_MAX_TOKENS
+      model: 'qwen4-35b-a3b'
     }
   };
   const MODEL_CONFIG = {
@@ -238,14 +241,70 @@ ${SITE_READER_RULE_EN}`;
       systemPromptEn: SYSTEM_PROMPT_CODER_EN
     }
   };
-  const FREE_PLAN = {
-    name: 'Free',
-    quickLimit: 30,
-    coderLimit: 8,
-    thinkLimit: 4,
-    uploadLimit: 1
+  const QUASAR_PLANS = {
+    free: {
+      id: 'free',
+      name: 'Free',
+      label: 'Free (Бесплатный доступ)',
+      price: '0 ₽',
+      durationMs: 24 * 60 * 60 * 1000,
+      quickLimit: 10,
+      coderLimit: 2,
+      thinkLimit: 1,
+      uploadLimit: 0,
+      customPromptLimit: 1000,
+      siteBudgetCharacters: 6000,
+      contextCharacters: 24000,
+      contextTokens: 8000,
+      maxTokens: 2048,
+      deepThinkMaxTokens: 4000,
+      userMessageCharacters: 4000,
+      dynamicContextCharacters: 4000
+    },
+    day: {
+      id: 'day',
+      name: 'Day',
+      label: 'Доступ на 24 часа',
+      price: '49 ₽',
+      durationMs: 24 * 60 * 60 * 1000,
+      quickLimit: 60,
+      coderLimit: 15,
+      thinkLimit: 10,
+      uploadLimit: 0,
+      customPromptLimit: 3000,
+      siteBudgetCharacters: 12000,
+      contextCharacters: 48000,
+      contextTokens: 16000,
+      maxTokens: 4096,
+      deepThinkMaxTokens: 8000,
+      userMessageCharacters: 12000,
+      dynamicContextCharacters: 8000
+    },
+    pro: {
+      id: 'pro',
+      name: 'Pro',
+      label: 'Quasar Pro',
+      price: '349 ₽ / 30 дней',
+      durationMs: 30 * 24 * 60 * 60 * 1000,
+      quickLimit: 80,
+      coderLimit: 25,
+      thinkLimit: 15,
+      uploadLimit: 0,
+      customPromptLimit: 5000,
+      siteBudgetCharacters: 16000,
+      contextCharacters: 72000,
+      contextTokens: 24000,
+      maxTokens: 4096,
+      deepThinkMaxTokens: 8000,
+      userMessageCharacters: 20000,
+      dynamicContextCharacters: 12000
+    }
   };
-  const MAX_CONTEXT_TOKENS = 32000;
+  const ACTIVE_PLAN = 'free';
+  const ENABLE_VISION = false;
+  const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
+  const REQUEST_LOCK_KEY = 'quasar_request_lock_v1';
+  const REQUEST_LOCK_TTL_MS = 120000;
   const DAY_DURATION_MS = 24 * 60 * 60 * 1000;
   const REQUEST_COOLDOWN_MS = 3000;
   const MAX_REQUESTS_PER_MINUTE = 12;
@@ -348,15 +407,11 @@ ${SITE_READER_RULE_EN}`;
     'Включить тёмную тему': 'Switch to dark theme',
     'Включить светлую тему': 'Switch to light theme',
     'Российская ИИ-платформа · Работает без VPN': 'Russian AI platform · Works without VPN',
-    'Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на выделенных серверах в России · Работает без VPN': 'Russian AI platform powered by an open-source language model deployed on dedicated servers in Russia · Works without VPN',
-    'Открытая языковая модель нового поколения, развёрнутая на наших выделенных серверах в России': 'Next-generation open language model deployed on our dedicated servers in Russia',
     'Работает без VPN': 'Works without VPN',
-    'Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на наших выделенных серверах в России.': 'A Russian AI platform based on an open language model deployed on our dedicated servers in Russia.',
     'Мгновенные ответы': 'Instant answers',
     'Глубокий разбор': 'In-depth analysis',
     'Фото и документы': 'Photos and documents',
     'Фото и скриншоты': 'Photos and screenshots',
-    'Фото и скриншоты — 1 загрузка в день.': 'Photos and screenshots — 1 upload per day.',
     'Напиши чистый код на Python с подробным разбором': 'Write clean Python code with a detailed explanation',
     'Писать код': 'Write code',
     'Python, алгоритмы и подробный разбор': 'Python, algorithms, and detailed explanations',
@@ -466,16 +521,11 @@ ${SITE_READER_RULE_EN}`;
     'Формирую итог...': 'Forming the conclusion...',
     'Бесплатный доступ с автоматическим обновлением счётчиков каждый день.': 'Free access with counters automatically reset every day.',
     'Ежедневные запросы': 'Daily requests',
-    'Quasar v1.0 + Flash — 30 запросов в день.': 'Quasar v1.0 + Flash — 30 requests per day.',
-    'Quasar Coder — 8 запросов в день.': 'Quasar Coder — 8 requests per day.',
-    'DeepThink — 4 запроса в день.': 'DeepThink — 4 requests per day.',
     'Quasar Coder + DeepThink списывает оба лимита одновременно.': 'Quasar Coder + DeepThink uses both limits at the same time.',
-    'Фото и файлы — 1 загрузка в день.': 'Photos and files — 1 upload per day.',
     'Защита от спама': 'Spam protection',
     'Пауза между запросами — 3 секунды.': 'Pause between requests — 3 seconds.',
     'Не более 12 запросов за 60 секунд.': 'No more than 12 requests per 60 seconds.',
     'Контекст диалога': 'Dialog context',
-    'Для запроса автоматически используется не более 32 000 токенов с учётом системного промпта и истории. Полная история сохраняется в браузере.': 'Each request automatically uses up to 32,000 tokens, including the system prompt and history. Full history is stored in your browser.',
     'Понятно': 'Got it',
     'Закрыть': 'Close',
     'Название диалога': 'Chat name',
@@ -485,7 +535,6 @@ ${SITE_READER_RULE_EN}`;
     'С сохранением форматирования': 'With formatting preserved',
     'Текст (.txt)': 'Text (.txt)',
     'Простой текст без разметки': 'Plain text without markup',
-    'Дневной лимит загрузок на тарифе Free исчерпан. Завтра счётчик обновится.': 'You have used your daily Free upload limit. The counter will reset tomorrow.',
     'Лимиты Free': 'Free limits',
     'Поддерживаются JPG, PNG, WEBP, TXT, MD, PY, JS, HTML, CSS, JSON и CSV.': 'Supported formats: JPG, PNG, WEBP, TXT, MD, PY, JS, HTML, CSS, JSON, and CSV.',
     'Текстовый файл слишком большой. Максимум 2 МБ.': 'Text file is too large. Maximum size is 2 MB.',
@@ -507,7 +556,6 @@ ${SITE_READER_RULE_EN}`;
     'Сервер передал повреждённый SSE-поток. Попробуйте повторить запрос.': 'The server sent a corrupted SSE stream. Try again.',
     'Сервер вернул пустой ответ. Попробуйте отправить сообщение ещё раз.': 'The server returned an empty answer. Try sending your message again.',
     'Сервер не передал поток ответа. Попробуйте ещё раз немного позже.': 'The server did not send a response stream. Try again a little later.',
-    'Сообщение и системный промпт превышают 32 000 токенов. Сократите текст сообщения.': 'The message and system prompt exceed 32,000 tokens. Shorten your message.',
     'Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.': 'The server did not start responding within 15 seconds. Check your connection and retry.',
     'Соединение прервалось во время ответа. Повторите запрос.': 'The connection dropped during the answer. Retry.',
     'Повторить': 'Retry',
@@ -528,7 +576,7 @@ ${SITE_READER_RULE_EN}`;
     'Боковая панель': 'Sidebar',
     'Выбор модели': 'Model selection',
     'Диалог с ассистентом': 'AI conversation',
-    'Дружелюбный интеллект для общения, учёбы, текстов, анализа фото и любых задач': 'Friendly intelligence for communication, study, writing, photo analysis, and any task',
+    'Дружелюбный интеллект для общения, учёбы, текстов и любых задач': 'Friendly intelligence for communication, study, writing, and any task',
     'Преимущества': 'Features',
     'Режим интеллекта': 'Reasoning mode',
     'Список диалогов': 'Chat list',
@@ -771,6 +819,7 @@ ${SITE_READER_RULE_EN}`;
       if (storedTheme === 'light' || storedTheme === 'dark') settings.themeMode = storedTheme;
     } catch (error) {}
     settings.language = currentLanguage;
+    settings.customPrompt = String(settings.customPrompt || '').slice(0, getPlan().customPromptLimit);
     if (!PERSONALITY_PRESETS[settings.personality]) settings.personality = 'standard';
     return settings;
   }
@@ -819,7 +868,7 @@ ${SITE_READER_RULE_EN}`;
     const ru = language !== 'en';
     const parts = [];
     if (appSettings.customPromptEnabled && appSettings.customPrompt.trim()) {
-      parts.push(appSettings.customPrompt.trim());
+      parts.push(appSettings.customPrompt.trim().slice(0, getPlan().customPromptLimit));
     }
     const preset = PERSONALITY_PRESETS[appSettings.personality];
     if (preset && preset.instruction) parts.push(ru ? preset.instruction.ru : preset.instruction.en);
@@ -946,8 +995,8 @@ ${SITE_READER_RULE_EN}`;
   let siteReaderEnabled = readStorage(STORAGE.siteReader, false) === true;
   let currentLanguage = readStorage(STORAGE.language, 'ru') === 'en' ? 'en' : 'ru';
   let selectedModel = readStorage(STORAGE.model, 'v1') === 'coder' ? 'coder' : 'v1';
-  let usage = readStorage(STORAGE.usage, { date: getDayKey(), general: 0, coder: 0, think: 0, uploads: 0 });
-  if (!usage || typeof usage !== 'object') usage = { date: getDayKey(), general: 0, coder: 0, think: 0, uploads: 0 };
+  let usage = readStorage(STORAGE.usage, { date: getDayKey(), plan: ACTIVE_PLAN, resetAt: Date.now() + QUASAR_PLANS[ACTIVE_PLAN].durationMs, general: 0, coder: 0, think: 0, uploads: 0 });
+  if (!usage || typeof usage !== 'object') usage = { date: getDayKey(), plan: ACTIVE_PLAN, resetAt: Date.now() + QUASAR_PLANS[ACTIVE_PLAN].durationMs, general: 0, coder: 0, think: 0, uploads: 0 };
   usage.general = Number(usage.general ?? usage.quick) || 0;
   usage.coder = Number(usage.coder) || 0;
   usage.think = Number(usage.think) || 0;
@@ -967,6 +1016,9 @@ ${SITE_READER_RULE_EN}`;
       updatedAt: Number(fact.updatedAt) || Date.now()
     }));
   let isGenerating = false;
+  const CLIENT_ID = createId();
+  let requestLockOwner = null;
+  let requestLockHeartbeat = null;
   let activeController = null;
   let activeGeneration = null;
   let renderFrame = null;
@@ -1212,24 +1264,27 @@ ${SITE_READER_RULE_EN}`;
   function resetUsageIfNeeded() {
     const now = Date.now();
     const today = getDayKey();
-    if (usage.date !== today) {
-      usage = { date: today, resetAt: now + DAY_DURATION_MS, general: 0, coder: 0, think: 0, uploads: 0 };
+    const plan = getPlan();
+    const duration = plan.durationMs || DAY_DURATION_MS;
+    const dateExpired = plan.id !== 'pro' && usage.date !== today;
+    if (usage.plan !== plan.id || dateExpired) {
+      usage = { date: today, plan: plan.id, resetAt: now + duration, general: 0, coder: 0, think: 0, uploads: 0 };
       saveUsage();
       return;
     }
     if (!usage.resetAt) {
-      usage.resetAt = now + DAY_DURATION_MS;
+      usage.resetAt = now + duration;
       saveUsage();
       return;
     }
     if (now >= Number(usage.resetAt)) {
-      usage = { date: today, resetAt: now + DAY_DURATION_MS, general: 0, coder: 0, think: 0, uploads: 0 };
+      usage = { date: today, plan: plan.id, resetAt: now + duration, general: 0, coder: 0, think: 0, uploads: 0 };
       saveUsage();
     }
   }
 
   function getPlan() {
-    return FREE_PLAN;
+    return QUASAR_PLANS[ACTIVE_PLAN] || QUASAR_PLANS.free;
   }
 
   function refreshIcons() {
@@ -1991,14 +2046,21 @@ ${SITE_READER_RULE_EN}`;
 
   function renderProfile() {
     resetUsageIfNeeded();
-    const plan = FREE_PLAN;
+    const plan = getPlan();
     refs.planBadge.textContent = plan.name;
-    refs.planExpiry.textContent = t('Тариф: Free (Бесплатный доступ)');
+    refs.planExpiry.textContent = `Тариф: ${plan.label}`;
     const messagesCount = chats.reduce((total, chat) => total + chat.messages.filter((message) => message.role === 'user').length, 0);
     if (refs.activityChats) refs.activityChats.textContent = String(chats.length);
     if (refs.activityMessages) refs.activityMessages.textContent = String(messagesCount);
-    refs.profileCard.classList.remove('pro');
+    refs.profileCard.classList.toggle('pro', plan.id === 'pro');
+    refs.profileCard.classList.toggle('day', plan.id === 'day');
     const renderUsage = (key, labelElement, valueElement, barElement, label, limit) => {
+      if (limit <= 0) {
+        labelElement.textContent = `${t(label)}: ${t('временно отключены')}`;
+        valueElement.textContent = '—';
+        barElement.style.width = '0%';
+        return;
+      }
       const used = Number(usage[key]) || 0;
       const remaining = Math.max(limit - used, 0);
       labelElement.textContent = `${t(label)}: ${remaining} / ${limit}`;
@@ -2064,7 +2126,20 @@ ${SITE_READER_RULE_EN}`;
     if (statusCopy) statusCopy.classList.toggle('offline', !online);
   }
 
+  function applyVisionAvailability() {
+    if (!refs.attachButton || !refs.attachmentMenu) return;
+    refs.attachmentMenu.querySelectorAll('[data-image-source]').forEach((button) => {
+      button.hidden = !ENABLE_VISION;
+    });
+    const picker = refs.attachButton.closest('.attachment-picker');
+    const hasVisibleActions = Array.from(refs.attachmentMenu.querySelectorAll('button')).some((button) => !button.hidden);
+    if (picker) picker.hidden = !hasVisibleActions;
+    refs.fileInput.hidden = !ENABLE_VISION;
+    refs.cameraInput.hidden = !ENABLE_VISION;
+  }
+
   function renderComposerState() {
+    applyVisionAvailability();
     if (isGenerating && voiceShouldListen) stopVoiceInput();
     const button = refs.sendButton;
     button.setAttribute('aria-label', t(isGenerating ? 'Остановить генерацию' : 'Отправить сообщение'));
@@ -2082,9 +2157,9 @@ ${SITE_READER_RULE_EN}`;
     document.querySelectorAll('[data-mode], [data-site-reader]').forEach((modeButton) => {
       modeButton.disabled = isGenerating;
     });
-    refs.attachButton.disabled = isGenerating;
-    refs.fileInput.disabled = isGenerating;
-    refs.cameraInput.disabled = isGenerating;
+    refs.attachButton.disabled = isGenerating || !ENABLE_VISION;
+    refs.fileInput.disabled = isGenerating || !ENABLE_VISION;
+    refs.cameraInput.disabled = isGenerating || !ENABLE_VISION;
     refs.attachmentMenu.querySelectorAll('button').forEach((item) => {
       item.disabled = isGenerating;
     });
@@ -3101,7 +3176,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function showUploadLimitExceeded() {
-    showToast('Дневной лимит загрузок на тарифе Free исчерпан. Завтра счётчик обновится.', 'warning', {
+    showToast('Загрузка изображений временно отключена в этом тарифе.', 'warning', {
       label: 'Лимиты Free',
       onClick: () => openFreeLimits()
     });
@@ -3111,6 +3186,12 @@ ${SITE_READER_RULE_EN}`;
     if (!file) return;
     const extension = file.name.includes('.') ? file.name.split('.').pop().toLocaleLowerCase('ru') : '';
     const isImage = file.type.startsWith('image/') || IMAGE_FILE_EXTENSIONS.includes(extension);
+    if (!ENABLE_VISION && isImage) {
+      refs.fileInput.value = '';
+      refs.cameraInput.value = '';
+      showToast('Загрузка изображений временно отключена.', 'info');
+      return;
+    }
     if (!isImage) {
       showToast('Поддерживаются только фото и скриншоты.', 'warning');
       return;
@@ -3324,11 +3405,11 @@ ${SITE_READER_RULE_EN}`;
     const sources = settled
       .filter((result) => result.status === 'fulfilled')
       .map((result) => result.value);
-    const sourceLimit = Math.max(1, Math.floor(SITE_TOTAL_CHARACTERS / Math.max(1, sources.length)));
+    const sourceLimit = Math.max(1, Math.floor(getPlan().siteBudgetCharacters / Math.max(1, sources.length)));
     let totalCharacters = 0;
     return sources
       .map((source) => {
-        const remaining = Math.max(0, SITE_TOTAL_CHARACTERS - totalCharacters);
+        const remaining = Math.max(0, getPlan().siteBudgetCharacters - totalCharacters);
         const text = source.text.slice(0, Math.min(sourceLimit, remaining));
         totalCharacters += text.length;
         return { ...source, text };
@@ -3476,16 +3557,17 @@ ${SITE_READER_RULE_EN}`;
   function toApiMessage(message, includeSiteContext = false) {
     const siteContext = includeSiteContext ? getSiteContextText(message) : '';
     const searchContext = includeSiteContext ? getSearchContextText(message) : '';
-    if (message.role === 'user' && message.attachment && message.attachment.type === 'image') {
+    const sourceContext = `${siteContext}${searchContext}`.slice(0, getPlan().siteBudgetCharacters);
+    if (ENABLE_VISION && message.role === 'user' && message.attachment && message.attachment.type === 'image') {
       return {
         role: 'user',
         content: [
-          { type: 'text', text: `${getMessageText(message) || ''}${siteContext}${searchContext}` },
+          { type: 'text', text: `${getMessageText(message) || ''}${sourceContext}` },
           { type: 'image_url', image_url: { url: message.attachment.dataUrl } }
         ]
       };
     }
-    return { role: message.role, content: `${getMessageText(message) || ''}${siteContext}${searchContext}` };
+    return { role: message.role, content: `${getMessageText(message) || ''}${sourceContext}` };
   }
 
   function autoResizeInput() {
@@ -3528,12 +3610,12 @@ ${SITE_READER_RULE_EN}`;
   function getRequiredDailyLimits(mode = currentMode, model = selectedModel) {
     const required = [];
     if (model === 'coder') {
-      required.push({ key: 'coder', label: 'Quasar Coder', limit: FREE_PLAN.coderLimit });
+      required.push({ key: 'coder', label: 'Quasar Coder', limit: getPlan().coderLimit });
     }
     if (mode === 'think') {
-      required.push({ key: 'think', label: 'DeepThink', limit: FREE_PLAN.thinkLimit });
+      required.push({ key: 'think', label: 'DeepThink', limit: getPlan().thinkLimit });
     } else if (model === 'v1') {
-      required.push({ key: 'general', label: 'Обычные запросы Quasar v1.0 + Flash', limit: FREE_PLAN.quickLimit });
+      required.push({ key: 'general', label: 'Обычные запросы Quasar v1.0 + Flash', limit: getPlan().quickLimit });
     }
     return required;
   }
@@ -3560,12 +3642,46 @@ ${SITE_READER_RULE_EN}`;
     renderProfile();
   }
 
-  function refundDailyLimits(required) {
-    required.forEach((item) => {
-      usage[item.key] = Math.max(0, (Number(usage[item.key]) || 0) - 1);
-    });
-    saveUsage();
-    renderProfile();
+  function acquireRequestLock() {
+    if (requestLockOwner === CLIENT_ID) return true;
+    const now = Date.now();
+    try {
+      const raw = localStorage.getItem(REQUEST_LOCK_KEY);
+      if (raw) {
+        const lock = JSON.parse(raw);
+        if (lock && lock.owner !== CLIENT_ID && now - Number(lock.startedAt || 0) < REQUEST_LOCK_TTL_MS) {
+          showToast('Другой поток уже выполняет запрос в этой браузерной сессии.', 'warning');
+          return false;
+        }
+      }
+      localStorage.setItem(REQUEST_LOCK_KEY, JSON.stringify({ owner: CLIENT_ID, startedAt: now }));
+      requestLockOwner = CLIENT_ID;
+      if (requestLockHeartbeat) clearInterval(requestLockHeartbeat);
+      requestLockHeartbeat = setInterval(() => {
+        if (requestLockOwner !== CLIENT_ID) return;
+        try {
+          localStorage.setItem(REQUEST_LOCK_KEY, JSON.stringify({ owner: CLIENT_ID, startedAt: Date.now() }));
+        } catch (error) {}
+      }, 30000);
+      return true;
+    } catch (error) {
+      requestLockOwner = CLIENT_ID;
+      return true;
+    }
+  }
+
+  function releaseRequestLock() {
+    if (requestLockHeartbeat) {
+      clearInterval(requestLockHeartbeat);
+      requestLockHeartbeat = null;
+    }
+    if (!requestLockOwner) return;
+    try {
+      const raw = localStorage.getItem(REQUEST_LOCK_KEY);
+      const lock = raw ? JSON.parse(raw) : null;
+      if (!lock || lock.owner === requestLockOwner) localStorage.removeItem(REQUEST_LOCK_KEY);
+    } catch (error) {}
+    requestLockOwner = null;
   }
 
   function checkRequestRateLimits() {
@@ -3582,7 +3698,7 @@ ${SITE_READER_RULE_EN}`;
       showToast('Подождите ещё {seconds} сек перед следующим запросом', 'warning', null, { seconds });
       return false;
     }
-    return true;
+    return acquireRequestLock();
   }
 
   function recordRequestTimestamp() {
@@ -4044,52 +4160,83 @@ ${SITE_READER_RULE_EN}`;
     renderPromptRole();
   }
 
-  function getSystemPrompt({ model = selectedModel, language = currentLanguage, mode = currentMode } = {}) {
+  function getSystemPrompt({ model = selectedModel, language = currentLanguage } = {}) {
     const config = MODEL_CONFIG[model] || MODEL_CONFIG.v1;
-    const basePrompt = language === 'en' ? config.systemPromptEn : config.systemPrompt;
-    const role = activePromptRole && PROMPT_ROLES[activePromptRole];
-    const roleInstruction = role ? `\n\n${language === 'en' ? role.instruction.en : role.instruction.ru}` : '';
-    const thinkInstruction = mode === 'think' ? `\n\n${language === 'en' ? DEEPTHINK_TOKEN_RULE_EN : DEEPTHINK_TOKEN_RULE}` : '';
-    return `${basePrompt}\n${LANGUAGE_RULES[language]}${roleInstruction}${thinkInstruction}${getCustomSettingsInstruction(language)}`;
+    return language === 'en' ? config.systemPromptEn : config.systemPrompt;
   }
 
-  function buildRequestMessages(chat, assistantId, systemPrompt) {
-    const systemMessage = { role: 'system', content: `${systemPrompt}${getProjectContext(chat)}${getFeedbackContext(chat)}${getUserMemoryContext()}` };
+  function fitDynamicContext(parts, maxCharacters) {
+    const cleanParts = parts.map((part) => String(part || '').trim()).filter(Boolean);
+    const fitted = [];
+    let remaining = Math.max(0, maxCharacters);
+    cleanParts.forEach((part, index) => {
+      if (remaining <= 0) return;
+      const share = Math.max(0, Math.floor(remaining / (cleanParts.length - index)));
+      const value = part.slice(0, share);
+      if (value) fitted.push(value);
+      remaining = Math.max(0, remaining - value.length - 2);
+    });
+    return fitted.join('\n\n').slice(0, maxCharacters);
+  }
+
+  function getDynamicContext(chat, { model = selectedModel, language = currentLanguage, mode = currentMode, continuation = false } = {}) {
+    const role = activePromptRole && PROMPT_ROLES[activePromptRole];
+    const roleInstruction = role ? (language === 'en' ? role.instruction.en : role.instruction.ru) : '';
+    const thinkInstruction = mode === 'think' ? getDeepThinkTokenRule(language) : '';
+    const parts = [
+      LANGUAGE_RULES[language] || LANGUAGE_RULES.ru,
+      roleInstruction,
+      thinkInstruction,
+      getCustomSettingsInstruction(language),
+      continuation ? '' : getFeedbackContext(chat),
+      getProjectContext(chat),
+      getUserMemoryContext(),
+      continuation ? CONTINUATION_INSTRUCTION[language] : '',
+      `${language === 'en' ? 'Current time' : 'Текущее время'}: ${new Date().toISOString()}`
+    ];
+    return fitDynamicContext(parts, getPlan().dynamicContextCharacters);
+  }
+
+  function createDynamicContextMessage(dynamicContext) {
+    return { role: 'system', content: `${DYNAMIC_CONTEXT_MARKER}\n${dynamicContext}` };
+  }
+
+  function buildRequestMessages(chat, assistantId, systemPrompt, contextOptions = {}) {
+    const systemMessage = { role: 'system', content: systemPrompt };
     const eligibleMessages = chat.messages.filter((message) => message.id !== assistantId);
     const messages = eligibleMessages.map((message, index) => toApiMessage(message, index === eligibleMessages.length - 1));
     const newQuestion = messages.pop();
     if (!newQuestion) return null;
     const history = messages;
-    let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(newQuestion) + history.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
-    while (history.length && total > MAX_CONTEXT_TOKENS) {
+    const dynamicMessage = createDynamicContextMessage(getDynamicContext(chat, contextOptions));
+    let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(newQuestion) + estimateMessageTokens(dynamicMessage) + history.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
+    while (history.length && total > getPlan().contextTokens) {
       total -= estimateMessageTokens(history.shift());
     }
-    if (total > MAX_CONTEXT_TOKENS) return null;
-    return [systemMessage, ...history, newQuestion];
+    if (total > getPlan().contextTokens) return null;
+    return [systemMessage, ...history, newQuestion, dynamicMessage];
   }
 
-  function buildContinuationRequestMessages(chat, assistantMessage, systemPrompt) {
+  function buildContinuationRequestMessages(chat, assistantMessage, systemPrompt, contextOptions = {}) {
     const messageIndex = chat.messages.findIndex((message) => message.id === assistantMessage.id);
     if (messageIndex < 0) return null;
     const language = assistantMessage.language === 'en' ? 'en' : 'ru';
-    const systemMessage = {
-      role: 'system',
-      content: `${systemPrompt}${getProjectContext(chat)}${getUserMemoryContext()}\n\n${CONTINUATION_INSTRUCTION[language]}`
-    };
+    const systemMessage = { role: 'system', content: systemPrompt };
     const messages = chat.messages.slice(0, messageIndex + 1).map((message, index) => {
       if (message.id === assistantMessage.id) {
         return { role: 'assistant', content: message.content || message.reasoning || '' };
       }
       return toApiMessage(message, index === messageIndex - 1);
     });
-    let total = estimateMessageTokens(systemMessage) + messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
-    while (messages.length > 1 && total > MAX_CONTEXT_TOKENS) {
+    const dynamicMessage = createDynamicContextMessage(getDynamicContext(chat, { ...contextOptions, language, continuation: true }));
+    let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(dynamicMessage) + messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
+    while (messages.length > 1 && total > getPlan().contextTokens) {
       const removed = messages.splice(1, 1)[0];
       total -= estimateMessageTokens(removed);
     }
     const lastMessage = messages[messages.length - 1];
-    if (total > MAX_CONTEXT_TOKENS || !lastMessage || lastMessage.role !== 'assistant') return null;
-    return [systemMessage, ...messages];
+    if (total > getPlan().contextTokens || !lastMessage || lastMessage.role !== 'assistant') return null;
+    return [systemMessage, ...messages, dynamicMessage];
   }
 
   function getRequestTemperature(mode = currentMode, model = selectedModel) {
@@ -4097,7 +4244,8 @@ ${SITE_READER_RULE_EN}`;
     return mode === 'think' ? 0.55 : 0.65;
   }
 
-  async function requestAssistant(chat, { consumeLimits = true, siteContext = null, continuationMessage = null, regenerationMessage = null } = {}) {
+  async function requestAssistant(chat, { siteContext = null, continuationMessage = null, regenerationMessage = null } = {}) {
+    if (!acquireRequestLock()) return;
     const isContinuation = Boolean(continuationMessage);
     const isRegeneration = Boolean(regenerationMessage);
     const requestMode = isContinuation
@@ -4172,13 +4320,15 @@ ${SITE_READER_RULE_EN}`;
       ? assistantMessage.model
       : requestMode === 'quick' ? FLASH_MODEL : mode.model;
     const systemPrompt = getSystemPrompt({ model: requestSelectedModel, language: requestLanguage, mode: requestMode });
+    const requestContextOptions = { model: requestSelectedModel, language: requestLanguage, mode: requestMode };
     const initialRequestMessages = isContinuation
-      ? buildContinuationRequestMessages(chat, assistantMessage, systemPrompt)
-      : buildRequestMessages(chat, assistantMessage.id, systemPrompt);
+      ? buildContinuationRequestMessages(chat, assistantMessage, systemPrompt, requestContextOptions)
+      : buildRequestMessages(chat, assistantMessage.id, systemPrompt, requestContextOptions);
     if (!initialRequestMessages) {
       if (!isContinuation) chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
-      showToast('Сообщение и системный промпт превышают 32 000 токенов. Сократите текст сообщения.', 'error');
+      showToast(`Сообщение и системный промпт превышают ${getPlan().contextTokens.toLocaleString('ru-RU')} токенов. Сократите текст сообщения.`, 'error');
       renderAll();
+      releaseRequestLock();
       return;
     }
     const existingSources = !isContinuation && userMessage && Array.isArray(userMessage.siteContext) ? userMessage.siteContext : [];
@@ -4200,7 +4350,6 @@ ${SITE_READER_RULE_EN}`;
         ...existingSearchResults.map((result) => ({ url: result.url, domain: result.domain || getSiteDomain(result.url) }))
       ];
     }
-    if (consumeLimits) consumeDailyLimits(requiredLimits);
     isGenerating = true;
     activeController = controller;
     activeGeneration = { chatId: chat.id, messageId: assistantMessage.id, controller, state, startedAt: Date.now(), continuation: isContinuation, retryStatus: null };
@@ -4236,7 +4385,7 @@ ${SITE_READER_RULE_EN}`;
           error.code = shouldSearch ? 'SEARCH_FAILED' : 'SITE_READ_FAILED';
           throw error;
         }
-        requestMessages = buildRequestMessages(chat, assistantMessage.id, systemPrompt);
+        requestMessages = buildRequestMessages(chat, assistantMessage.id, systemPrompt, requestContextOptions);
         if (!requestMessages) {
           const error = new Error('MESSAGE_TOO_LARGE');
           error.code = 'MESSAGE_TOO_LARGE';
@@ -4245,6 +4394,12 @@ ${SITE_READER_RULE_EN}`;
         saveChats();
         renderAll();
       }
+      if (!checkDailyLimits(requestMode, requestSelectedModel)) {
+        const error = new Error('DAILY_LIMIT_EXCEEDED');
+        error.code = 'DAILY_LIMIT_EXCEEDED';
+        throw error;
+      }
+      consumeDailyLimits(requiredLimits);
       const response = await fetchWithBusyRetry(PROXY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -4252,7 +4407,8 @@ ${SITE_READER_RULE_EN}`;
           model: requestModel,
           messages: requestMessages,
           stream: true,
-          max_tokens: requestMode === 'think' ? DEEPTHINK_MAX_TOKENS : mode.maxTokens,
+          max_tokens: requestMode === 'think' ? getPlan().deepThinkMaxTokens : getPlan().maxTokens,
+          coder: requestSelectedModel === 'coder',
           temperature: getRequestTemperature(requestMode, requestSelectedModel)
         }),
         signal: controller.signal,
@@ -4303,10 +4459,9 @@ ${SITE_READER_RULE_EN}`;
           }
           regenerationMessage.finishReason = initialFinishReason;
         } else chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
-        if (consumeLimits) refundDailyLimits(requiredLimits);
       }
       if (error.code === 'MESSAGE_TOO_LARGE') {
-        showToast('Сообщение и системный промпт превышают 32 000 токенов. Сократите текст сообщения.', 'error');
+        showToast(`Сообщение и системный промпт превышают ${getPlan().contextTokens.toLocaleString('ru-RU')} токенов. Сократите текст сообщения.`, 'error');
       } else if (!isContinuation && !isRegeneration && (error.code === 'SITE_READ_FAILED' || error.code === 'SEARCH_FAILED' || error.code === 'SITE_FETCH_TIMEOUT')) {
         const message = error.code === 'SITE_FETCH_TIMEOUT'
           ? 'Не удалось загрузить источник за 7 секунд. Попробуйте ещё раз.'
@@ -4339,6 +4494,7 @@ ${SITE_READER_RULE_EN}`;
       chat.updatedAt = Date.now();
       saveChats();
     } finally {
+      releaseRequestLock();
       if (activeGeneration && activeGeneration.controller === controller) {
         cancelScheduledStreamRender();
         activeGeneration.retryStatus = null;
@@ -4378,7 +4534,7 @@ ${SITE_READER_RULE_EN}`;
       showToast('Этот запрос уже устарел. Отправьте сообщение заново.', 'warning');
       return;
     }
-    if (!checkRequestRateLimits()) return;
+    if (!checkDailyLimits(currentMode, selectedModel) || !checkRequestRateLimits()) return;
     chat.messages.splice(userIndex + 1);
     chat.updatedAt = Date.now();
     recordRequestTimestamp();
@@ -4388,7 +4544,7 @@ ${SITE_READER_RULE_EN}`;
       renderAll();
       closeMobileSidebar();
     }
-    requestAssistant(chat, { consumeLimits: false });
+    requestAssistant(chat);
   }
 
   async function sendMessage(textOverride, options = {}) {
@@ -4409,15 +4565,21 @@ ${SITE_READER_RULE_EN}`;
     const text = (hasOverride ? textOverride : refs.messageInput.value).trim();
     const quote = !hasOverride ? pendingQuote : '';
     const attachment = normalizeAttachment(options.attachment !== undefined ? options.attachment : pendingAttachment);
+    if (attachment && !ENABLE_VISION) {
+      clearAttachment();
+      showToast('Загрузка изображений временно отключена.', 'info');
+      return;
+    }
     const isRegeneration = Boolean(options.regeneration);
     if (!text && !attachment) {
-      if (!hasOverride) showToast('Введите сообщение или прикрепите фото.', 'warning');
+      if (!hasOverride) showToast('Введите сообщение.', 'warning');
       return;
     }
     resetUsageIfNeeded();
     if (!checkDailyLimits() || !checkRequestRateLimits()) return;
     const plan = getPlan();
     if (attachment && !isRegeneration && (Number(usage.uploads) || 0) >= plan.uploadLimit) {
+      releaseRequestLock();
       showUploadLimitExceeded();
       return;
     }
@@ -4959,6 +5121,7 @@ ${SITE_READER_RULE_EN}`;
     refs.cameraInput.addEventListener('change', () => handleFileSelection(refs.cameraInput.files[0]));
     refs.attachmentMenu.querySelectorAll('[data-image-source]').forEach((button) => {
       button.addEventListener('click', () => {
+        if (!ENABLE_VISION) return;
         const input = button.dataset.imageSource === 'camera' ? refs.cameraInput : refs.fileInput;
         closeAttachmentMenu();
         input.click();
@@ -5043,6 +5206,11 @@ ${SITE_READER_RULE_EN}`;
       const file = imageItem
         ? imageItem.getAsFile()
         : Array.from(clipboard.files || []).find((item) => item.type.startsWith('image/'));
+      if (file && !ENABLE_VISION) {
+        event.preventDefault();
+        showToast('Вставка изображений временно отключена.', 'info');
+        return;
+      }
       if (!file) {
         const pastedText = clipboard.getData('text') || '';
         if (appSettings.autoReadLinks && /https?:\/\//i.test(pastedText) && !siteReaderEnabled) {
@@ -5682,10 +5850,11 @@ ${SITE_READER_RULE_EN}`;
     box.className = 'setting-prompt-box';
     const title = document.createElement('div');
     title.className = 'setting-row-title';
-    title.textContent = '📝 Свой системный промпт (до 5 000 символов)';
+    const customPromptLimit = getPlan().customPromptLimit;
+    title.textContent = `📝 Свой системный промпт (до ${customPromptLimit.toLocaleString('ru-RU')} символов)`;
     const textarea = document.createElement('textarea');
     textarea.id = 'custom-prompt-input';
-    textarea.maxLength = 5000;
+    textarea.maxLength = customPromptLimit;
     textarea.placeholder = 'Введите свой системный промпт для всех чатов...';
     textarea.value = appSettings.customPrompt;
     const meta = document.createElement('div');
@@ -5694,9 +5863,9 @@ ${SITE_READER_RULE_EN}`;
     counter.className = 'setting-prompt-counter';
     const updateCounter = () => {
       const length = textarea.value.length;
-      counter.textContent = `${length} / 5 000`;
-      counter.classList.toggle('warn', length > 4500 && length <= 4900);
-      counter.classList.toggle('over', length > 4900);
+      counter.textContent = `${length.toLocaleString('ru-RU')} / ${customPromptLimit.toLocaleString('ru-RU')}`;
+      counter.classList.toggle('warn', length > customPromptLimit * 0.9 && length <= customPromptLimit * 0.98);
+      counter.classList.toggle('over', length > customPromptLimit * 0.98);
     };
     textarea.addEventListener('input', updateCounter);
     updateCounter();
@@ -5898,7 +6067,7 @@ ${SITE_READER_RULE_EN}`;
   function buildDataTab() {
     const info = document.createElement('div');
     info.className = 'settings-info';
-    info.textContent = 'ℹ️ Quasar AI · Российская ИИ-платформа на базе открытой языковой модели, развёрнутой на выделенных серверах в России · Работает без VPN';
+    info.textContent = 'ℹ️ Quasar AI · Российская ИИ-платформа · Работает без VPN';
     return [
       buildStatsCards(),
       settingButton('🧠 Редактор постоянной памяти пользователя', 'Список фактов: добавить или удалить запись', 'Открыть память', 'open-memory'),
@@ -6046,7 +6215,7 @@ ${SITE_READER_RULE_EN}`;
     if (action === 'reset-ai') resetAiSettings();
     if (action === 'prompt-save') {
       const textarea = $('custom-prompt-input');
-      appSettings.customPrompt = textarea ? textarea.value.slice(0, 5000) : appSettings.customPrompt;
+      appSettings.customPrompt = textarea ? textarea.value.slice(0, getPlan().customPromptLimit) : appSettings.customPrompt;
       saveSettings();
       showToast('Свой промпт сохранён.', 'success');
     }
@@ -6158,6 +6327,7 @@ ${SITE_READER_RULE_EN}`;
     initVoiceInput();
     resetUsageIfNeeded();
     bindEvents();
+    applyVisionAvailability();
     autoResizeInput();
     refs.messageInput.setAttribute('enterkeyhint', window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'enter' : 'send');
     syncViewportHeight();

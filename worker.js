@@ -1,8 +1,55 @@
 const DEFAULT_UPSTREAM_API_URL = 'https://api.neuraldeep.ru/v1';
-const DEFAULT_ALLOWED_ORIGIN = 'https://radis8853038-tech.github.io';
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://radis8853038-tech.github.io',
+  'https://myquasar.ru',
+  'http://localhost'
+];
 const UPSTREAM_USER_AGENT = 'QuasarAI-Proxy/1.0';
 const UPSTREAM_HEADER_TIMEOUT_MS = 15000;
 const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
+const ALLOWED_MODEL_IDS = new Set([FLASH_MODEL, 'qwen4-35b-a3b', 'qwen4-unlim', 'qwen4-unlim-noreason']);
+const ACTIVE_TIER = 'free';
+const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
+const SITE_CONTEXT_MARKER = '[СОДЕРЖИМОЕ САЙТА УСПЕШНО ЗАГРУЖЕНО]';
+const SEARCH_CONTEXT_MARKER = '[РЕЗУЛЬТАТЫ ПОИСКА В ИНТЕРНЕТЕ]';
+const MAX_REASONING_RATIO = 0.6;
+const RATE_LIMIT_WINDOW_MS = 60000;
+const RATE_LIMIT_MAX_REQUESTS = 12;
+const MAX_REQUEST_BODY_BYTES = 200000;
+const requestLog = new Map();
+
+const TIER_LIMITS = {
+  free: {
+    contextCharacters: 24000,
+    maxTokens: 2048,
+    deepThinkMaxTokens: 4000,
+    userMessageCharacters: 4000,
+    sourceContextCharacters: 6000,
+    dynamicContextCharacters: 4000,
+    systemPromptCharacters: 12000,
+    maxMessages: 100
+  },
+  day: {
+    contextCharacters: 48000,
+    maxTokens: 4096,
+    deepThinkMaxTokens: 8000,
+    userMessageCharacters: 12000,
+    sourceContextCharacters: 12000,
+    dynamicContextCharacters: 8000,
+    systemPromptCharacters: 16000,
+    maxMessages: 200
+  },
+  pro: {
+    contextCharacters: 72000,
+    maxTokens: 4096,
+    deepThinkMaxTokens: 8000,
+    userMessageCharacters: 20000,
+    sourceContextCharacters: 16000,
+    dynamicContextCharacters: 12000,
+    systemPromptCharacters: 20000,
+    maxMessages: 300
+  }
+};
 
 function forwardAbortSignal(signal, controller) {
   const abort = () => controller.abort(signal.reason);
@@ -12,13 +59,8 @@ function forwardAbortSignal(signal, controller) {
 }
 
 const MODEL_ALIASES = {
-  'qwen4-unlim-noreason': { model: FLASH_MODEL, maxTokens: 2048 },
-  'qwen4-unlim': { model: 'qwen4-35b-a3b', maxTokens: 8000 }
-};
-
-const MODEL_TOKEN_LIMITS = {
-  [FLASH_MODEL]: 2048,
-  'qwen4-35b-a3b': 8000
+  'qwen4-unlim-noreason': { model: FLASH_MODEL },
+  'qwen4-unlim': { model: 'qwen4-35b-a3b' }
 };
 
 const SITE_READER_TIMEOUT_MS = 12000;
@@ -330,37 +372,247 @@ async function handleWebSearch(request, payload, jsonResponse) {
   }
 }
 
+function normalizeOrigin(value) {
+  try {
+    return new URL(String(value || '')).origin;
+  } catch (error) {
+    return '';
+  }
+}
+
+function getAllowedOrigins(env) {
+  const configured = String(env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return configured.length ? configured : DEFAULT_ALLOWED_ORIGINS;
+}
+
+function originMatches(origin, allowed) {
+  const normalizedOrigin = normalizeOrigin(origin);
+  const normalizedAllowed = normalizeOrigin(allowed);
+  if (!normalizedOrigin || !normalizedAllowed) return false;
+  if (normalizedOrigin === normalizedAllowed) return true;
+  return normalizedAllowed === 'http://localhost' && /^http:\/\/localhost:\d+$/.test(normalizedOrigin);
+}
+
+function getRequestOrigin(request) {
+  const originHeader = request.headers.get('Origin');
+  const referer = request.headers.get('Referer');
+  return {
+    origin: normalizeOrigin(originHeader || referer || ''),
+    originHeader: originHeader ? normalizeOrigin(originHeader) : '',
+    referer: referer ? normalizeOrigin(referer) : ''
+  };
+}
+
+function isRequestOriginAllowed(request, allowedOrigins, strict) {
+  if (!strict) return true;
+  const { origin, originHeader, referer } = getRequestOrigin(request);
+  if (!origin || !allowedOrigins.some((allowed) => originMatches(origin, allowed))) return false;
+  if (originHeader && referer && originHeader !== referer) return false;
+  return true;
+}
+
+function getCorsOrigin(request, allowedOrigins, strict) {
+  if (!strict) return request.headers.get('Origin') || '*';
+  const { origin } = getRequestOrigin(request);
+  if (origin && allowedOrigins.some((allowed) => originMatches(origin, allowed))) return origin;
+  return normalizeOrigin(allowedOrigins[0]);
+}
+
+function getClientKey(request) {
+  const forwarded = request.headers.get('CF-Connecting-IP') || request.headers.get('x-forwarded-for');
+  const client = forwarded ? String(forwarded).split(',')[0].trim() : '';
+  return client || getRequestOrigin(request).origin || 'unknown';
+}
+
+function consumeRateLimit(request) {
+  const now = Date.now();
+  const key = getClientKey(request);
+  for (const [client, timestamps] of requestLog.entries()) {
+    const fresh = timestamps.filter((timestamp) => now - timestamp < RATE_LIMIT_WINDOW_MS);
+    if (fresh.length) requestLog.set(client, fresh);
+    else requestLog.delete(client);
+  }
+  const timestamps = requestLog.get(key) || [];
+  if (timestamps.length >= RATE_LIMIT_MAX_REQUESTS) return false;
+  timestamps.push(now);
+  requestLog.set(key, timestamps);
+  return true;
+}
+
+function messageContentText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => part && part.type === 'text' ? String(part.text || '') : '')
+      .filter(Boolean)
+      .join('\n');
+  }
+  if (content === null || content === undefined) return '';
+  return String(content);
+}
+
+function capDynamicContextMessage(content, limits) {
+  const text = messageContentText(content);
+  const markerIndex = text.indexOf(DYNAMIC_CONTEXT_MARKER);
+  const body = markerIndex >= 0 ? text.slice(markerIndex + DYNAMIC_CONTEXT_MARKER.length) : text;
+  return { role: 'system', content: `${DYNAMIC_CONTEXT_MARKER}\n${body.slice(0, limits.dynamicContextCharacters)}` };
+}
+
+function capUserMessageContent(content, limits) {
+  const dynamicIndex = content.indexOf(DYNAMIC_CONTEXT_MARKER);
+  const beforeDynamic = dynamicIndex >= 0 ? content.slice(0, dynamicIndex) : content;
+  const dynamic = dynamicIndex >= 0 ? content.slice(dynamicIndex) : '';
+  const sourceIndexes = [SITE_CONTEXT_MARKER, SEARCH_CONTEXT_MARKER]
+    .map((marker) => beforeDynamic.indexOf(marker))
+    .filter((index) => index >= 0);
+  const sourceIndex = sourceIndexes.length ? Math.min(...sourceIndexes) : -1;
+  const base = sourceIndex >= 0 ? beforeDynamic.slice(0, sourceIndex) : beforeDynamic;
+  const sources = sourceIndex >= 0 ? beforeDynamic.slice(sourceIndex) : '';
+  const cappedDynamic = dynamic.slice(0, DYNAMIC_CONTEXT_MARKER.length + limits.dynamicContextCharacters);
+  return `${base.slice(0, limits.userMessageCharacters)}${sources.slice(0, limits.sourceContextCharacters)}${cappedDynamic}`;
+}
+
+function trimMessages(messages, limits) {
+  const boundedMessages = messages.length > limits.maxMessages
+    ? [messages[0], ...messages.slice(-(limits.maxMessages - 1))]
+    : messages;
+  const normalized = boundedMessages
+    .filter((message) => message && ['system', 'user', 'assistant'].includes(message.role))
+    .map((message) => ({
+      role: message.role,
+      content: messageContentText(message.content).slice(0, limits.contextCharacters)
+    }));
+  if (!normalized.length) return null;
+  const systemIndex = normalized.findIndex((message) => message.role === 'system');
+  const systemMessage = systemIndex >= 0
+    ? normalized[systemIndex]
+    : { role: 'system', content: 'You are Quasar, a Russian AI assistant.' };
+  const dynamicSource = normalized.find((message, index) => index !== systemIndex && message.role === 'system' && message.content.includes(DYNAMIC_CONTEXT_MARKER));
+  const remaining = normalized.filter((message, index) => index !== systemIndex && message !== dynamicSource && message.role !== 'system');
+  if (!remaining.length) return null;
+  const lastMessage = remaining[remaining.length - 1];
+  const lastUserMessage = [...remaining].reverse().find((message) => message.role === 'user') || null;
+  const protectedCore = remaining.filter((message) => message === lastMessage || message === lastUserMessage);
+  const history = remaining.filter((message) => !protectedCore.includes(message));
+  if (lastUserMessage) lastUserMessage.content = capUserMessageContent(lastUserMessage.content, limits);
+  if (lastMessage !== lastUserMessage) {
+    const dynamicIndex = lastMessage.content.indexOf(DYNAMIC_CONTEXT_MARKER);
+    if (dynamicIndex >= 0) {
+      const base = lastMessage.content.slice(0, dynamicIndex).slice(0, limits.contextCharacters);
+      const dynamic = lastMessage.content.slice(dynamicIndex, dynamicIndex + DYNAMIC_CONTEXT_MARKER.length + limits.dynamicContextCharacters);
+      lastMessage.content = `${base}${dynamic}`;
+    } else {
+      lastMessage.content = lastMessage.content.slice(0, limits.contextCharacters);
+    }
+  }
+  history.forEach((message) => {
+    message.content = message.role === 'user'
+      ? capUserMessageContent(message.content, limits)
+      : message.content.slice(0, limits.contextCharacters);
+  });
+  let dynamicMessage = dynamicSource ? capDynamicContextMessage(dynamicSource.content, limits) : null;
+  const systemDynamicIndex = systemMessage.content.indexOf(DYNAMIC_CONTEXT_MARKER);
+  if (systemDynamicIndex >= 0) {
+    const dynamic = systemMessage.content.slice(systemDynamicIndex);
+    systemMessage.content = systemMessage.content.slice(0, systemDynamicIndex).slice(0, limits.systemPromptCharacters);
+    dynamicMessage = capDynamicContextMessage(dynamicMessage ? `${dynamicMessage.content}\n${dynamic}` : dynamic, limits);
+  } else {
+    systemMessage.content = systemMessage.content.slice(0, limits.systemPromptCharacters);
+  }
+  const result = [systemMessage, ...history, ...protectedCore];
+  if (dynamicMessage) result.push(dynamicMessage);
+  const size = () => result.reduce((total, message) => total + message.content.length, 0);
+  const protectedMessages = 1 + protectedCore.length + (dynamicMessage ? 1 : 0);
+  while (result.length > protectedMessages && size() > limits.contextCharacters) {
+    result.splice(1, 1);
+  }
+  if (size() > limits.contextCharacters) {
+    const fixedSize = size() - lastMessage.content.length;
+    lastMessage.content = lastMessage.content.slice(0, Math.max(0, limits.contextCharacters - fixedSize));
+  }
+  if (size() > limits.contextCharacters && dynamicMessage) {
+    const fixedSize = size() - dynamicMessage.content.length;
+    dynamicMessage.content = dynamicMessage.content.slice(0, Math.max(DYNAMIC_CONTEXT_MARKER.length + 1, limits.contextCharacters - fixedSize));
+  }
+  if (size() > limits.contextCharacters) {
+    const fixedSize = size() - systemMessage.content.length;
+    systemMessage.content = systemMessage.content.slice(0, Math.max(0, limits.contextCharacters - fixedSize));
+  }
+  return result;
+}
+
+function applyTierLimits(payload, limits) {
+  const requestedModel = payload.model;
+  const isFlashRequest = requestedModel === FLASH_MODEL || requestedModel === 'qwen4-unlim-noreason';
+  const isDeepThinkRequest = requestedModel === 'qwen4-unlim' || requestedModel === 'qwen4-35b-a3b';
+  const alias = MODEL_ALIASES[requestedModel];
+  if (alias) payload.model = alias.model;
+  const isCoderRequest = payload.coder === true
+    || payload.selectedModel === 'coder'
+    || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
+  const tokenLimit = isDeepThinkRequest ? limits.deepThinkMaxTokens : limits.maxTokens;
+  const requestedTokens = Number(payload.max_tokens);
+  payload.max_tokens = Math.max(1, Math.min(Number.isFinite(requestedTokens) && requestedTokens > 0 ? requestedTokens : tokenLimit, tokenLimit));
+  delete payload.coder;
+  delete payload.selectedModel;
+  delete payload.tier;
+  delete payload.max_completion_tokens;
+  delete payload.reasoning_max_tokens;
+  return { isFlashRequest, isDeepThinkRequest, isCoderRequest };
+}
+
+function applyReasoningCorridor(payload, limits, { isDeepThinkRequest, isCoderRequest }) {
+  if (!isDeepThinkRequest || !isCoderRequest) return;
+  const reasoningMaximum = Math.floor(payload.max_tokens * MAX_REASONING_RATIO);
+  const answerMinimum = payload.max_tokens - reasoningMaximum;
+  const rule = `Коридор DeepThink Coder: размышления не более ${reasoningMaximum} токенов (60% от max_tokens=${payload.max_tokens}); оставьте не менее ${answerMinimum} токенов (40%) на полный, завершённый программный код.`;
+  let dynamicMessage = [...payload.messages].reverse().find((message) => message.role === 'system' && message.content.includes(DYNAMIC_CONTEXT_MARKER));
+  if (!dynamicMessage) {
+    dynamicMessage = { role: 'system', content: `${DYNAMIC_CONTEXT_MARKER}\n` };
+    payload.messages.push(dynamicMessage);
+  }
+  const markerIndex = dynamicMessage.content.indexOf(DYNAMIC_CONTEXT_MARKER);
+  const body = markerIndex >= 0 ? dynamicMessage.content.slice(markerIndex + DYNAMIC_CONTEXT_MARKER.length) : dynamicMessage.content;
+  dynamicMessage.content = `${DYNAMIC_CONTEXT_MARKER}\n${`${rule}\n\n${body}`.slice(0, limits.dynamicContextCharacters)}`;
+}
+
 export default {
   async fetch(request, env, ctx) {
-    const allowedOrigin = env.ALLOWED_ORIGIN || DEFAULT_ALLOWED_ORIGIN;
-    const origin = request.headers.get('Origin');
-
-    const jsonResponse = (data, status) => new Response(JSON.stringify(data), {
+    const allowedOrigins = getAllowedOrigins(env);
+    const strictOriginCheck = String(env.STRICT_ORIGIN_CHECK === undefined ? 'true' : env.STRICT_ORIGIN_CHECK).toLowerCase() !== 'false';
+    const corsOrigin = getCorsOrigin(request, allowedOrigins, strictOriginCheck);
+    const corsHeaders = {
+      'Access-Control-Allow-Origin': corsOrigin,
+      'Vary': 'Origin'
+    };
+    const jsonResponse = (data, status, headers = {}) => new Response(JSON.stringify(data), {
       status,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'Access-Control-Allow-Origin': allowedOrigin,
-        'Vary': 'Origin'
+        ...corsHeaders,
+        ...headers
       }
     });
 
     if (request.method === 'OPTIONS') {
-      if (origin !== allowedOrigin) {
+      if (!isRequestOriginAllowed(request, allowedOrigins, strictOriginCheck)) {
         return jsonResponse({ error: 'Forbidden origin' }, 403);
       }
       return new Response(null, {
         status: 204,
         headers: {
-          'Access-Control-Allow-Origin': allowedOrigin,
+          ...corsHeaders,
           'Access-Control-Allow-Methods': 'POST, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-          'Access-Control-Max-Age': '86400',
-          'Vary': 'Origin'
+          'Access-Control-Max-Age': '86400'
         }
       });
     }
 
-    if (origin !== allowedOrigin) {
+    if (!isRequestOriginAllowed(request, allowedOrigins, strictOriginCheck)) {
       return jsonResponse({ error: 'Forbidden origin' }, 403);
     }
 
@@ -368,11 +620,24 @@ export default {
       return jsonResponse({ error: 'Method not allowed' }, 405);
     }
 
+    if (!consumeRateLimit(request)) {
+      return jsonResponse({ error: 'Too many requests', code: 'RATE_LIMITED' }, 429, { 'Retry-After': '3' });
+    }
+
     const baseUrl = (env.UPSTREAM_API_URL || DEFAULT_UPSTREAM_API_URL).replace(/\/+$/, '');
+    const contentLength = Number(request.headers.get('content-length'));
+    if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BODY_BYTES) {
+      return jsonResponse({ error: 'Request body too large' }, 413);
+    }
 
     let payload;
     try {
-      payload = await request.json();
+      const rawBody = await request.text();
+      const bodyBytes = new TextEncoder().encode(rawBody).length;
+      if (bodyBytes > MAX_REQUEST_BODY_BYTES) {
+        return jsonResponse({ error: 'Request body too large' }, 413);
+      }
+      payload = JSON.parse(rawBody);
     } catch (error) {
       return jsonResponse({ error: 'Invalid JSON body' }, 400);
     }
@@ -386,30 +651,25 @@ export default {
     }
 
     if (!env.NEURALDEEP_API_KEY) {
-      return new Response('Missing NEURALDEEP_API_KEY', {
-        status: 500,
-        headers: {
-          'Content-Type': 'text/plain; charset=utf-8',
-          'Access-Control-Allow-Origin': allowedOrigin,
-          'Vary': 'Origin'
-        }
-      });
+      return jsonResponse({ error: 'Missing NEURALDEEP_API_KEY' }, 500);
     }
 
     if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) {
       return jsonResponse({ error: 'Field "messages" must be an array' }, 400);
     }
+    if (!ALLOWED_MODEL_IDS.has(payload.model)) {
+      return jsonResponse({ error: 'Unsupported model' }, 400);
+    }
 
-    const isFlashRequest = payload.model === FLASH_MODEL || payload.model === 'qwen4-unlim-noreason';
-    const alias = MODEL_ALIASES[payload.model];
-    if (alias) {
-      payload.model = alias.model;
-      payload.max_tokens = Math.min(Number(payload.max_tokens) || alias.maxTokens, alias.maxTokens);
+    const limits = TIER_LIMITS[ACTIVE_TIER];
+    payload.messages = trimMessages(payload.messages, limits);
+    if (!payload.messages) {
+      return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
     }
-    const tokenLimit = MODEL_TOKEN_LIMITS[payload.model];
-    if (tokenLimit) {
-      payload.max_tokens = Math.min(Number(payload.max_tokens) || tokenLimit, tokenLimit);
-    }
+    const tierResult = applyTierLimits(payload, limits);
+    applyReasoningCorridor(payload, limits, tierResult);
+    payload.messages = trimMessages(payload.messages, limits);
+    const { isFlashRequest } = tierResult;
 
     payload.stream = true;
     payload.repetition_penalty = 1.08;
@@ -456,7 +716,7 @@ export default {
     const isEventStream = contentType.toLowerCase().includes('text/event-stream');
     const responseHeaders = new Headers({
       'Content-Type': isEventStream ? 'text/event-stream; charset=utf-8' : contentType,
-      'Access-Control-Allow-Origin': allowedOrigin,
+      'Access-Control-Allow-Origin': corsOrigin,
       'Access-Control-Expose-Headers': 'Content-Type',
       'Cache-Control': 'no-cache, no-transform',
       'Vary': 'Origin',
