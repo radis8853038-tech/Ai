@@ -3683,6 +3683,8 @@ html[data-theme="light"] .attachment-menu {
 .site-status-plate a {
   color: var(--accent);
   text-decoration: none;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .site-status-plate a:hover {
@@ -3692,6 +3694,97 @@ html[data-theme="light"] .attachment-menu {
 .site-status.error .site-status-plate {
   border-color: rgba(251, 113, 133, 0.24);
   color: var(--danger);
+}
+
+.site-status {
+  display: grid;
+  gap: 8px;
+}
+
+.site-status.partial .site-status-plate {
+  border-color: rgba(251, 191, 36, 0.28);
+  color: var(--warning);
+}
+
+.site-status .site-status-plate.connection-error-plate {
+  border-color: rgba(251, 113, 133, 0.32);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.site-status-details {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(15, 18, 28, 0.46);
+}
+
+.site-status-details summary {
+  padding: 8px 10px;
+  color: var(--text-soft);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.site-status-details[open] summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.site-status-error-list,
+.site-status-channel-list {
+  margin: 0;
+  padding: 8px 10px 8px 26px;
+}
+
+.site-status-channel-list {
+  padding: 4px 0 0 18px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.site-status-error-item + .site-status-error-item {
+  margin-top: 8px;
+}
+
+.site-status-error-title {
+  color: var(--text-soft);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.site-status-error-title a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.site-status-error-title a:hover {
+  text-decoration: underline;
+}
+
+.site-status-error-reason {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.site-status-error-code {
+  margin-top: 2px;
+  color: var(--faint);
+  font: 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.site-status-channel-list li + li {
+  margin-top: 3px;
+}
+
+html[data-theme="light"] .site-status-chip {
+  color: #0369a1;
+}
+
+html[data-theme="light"] .site-status-details {
+  background: rgba(255, 255, 255, 0.65);
 }
 
 @keyframes siteStatusPulse {
@@ -3862,6 +3955,7 @@ html[data-theme="light"] .attach-button {
 
 .site-status-label {
   margin-right: 4px;
+  overflow-wrap: anywhere;
 }
 
 .qa-logo {
