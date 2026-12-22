@@ -10,12 +10,13 @@ const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
 const ALLOWED_MODEL_IDS = new Set([FLASH_MODEL, 'qwen4-35b-a3b', 'qwen4-unlim', 'qwen4-unlim-noreason']);
 const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
-const SITE_CONTEXT_MARKER = '[СОДЕРЖИМОЕ САЙТА УСПЕШНО ЗАГРУЖЕНО]';
-const SEARCH_CONTEXT_MARKER = '[РЕЗУЛЬТАТЫ ПОИСКА В ИНТЕРНЕТЕ]';
+const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
 const MAX_REASONING_RATIO = 0.6;
 const RATE_LIMIT_WINDOW_MS = 60000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
+const MAX_RATE_LIMIT_CLIENTS = 1000;
 const MAX_REQUEST_BODY_BYTES = 200000;
+const UPSTREAM_PAYLOAD_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'repetition_penalty', 'reasoning_effort'];
 const requestLog = new Map();
 
 const TIER_LIMITS = {
@@ -80,11 +81,13 @@ function siteReaderError(message, status, code) {
 }
 
 function isPrivateSiteHostname(hostname) {
-  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
-  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host === 'metadata.google.internal') return true;
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.lan') || host.endsWith('.home') || host.endsWith('.corp')) return true;
   if (host.includes(':')) {
-    if (host.startsWith('2001:db8:')) return true;
-    const firstHextet = Number.parseInt(host.split(':')[0] || '0', 16);
+    const address = host.split('%')[0];
+    if (address === '::' || address === '::1' || address.startsWith('::ffff:')) return true;
+    if (address.startsWith('2001:db8:') || address.startsWith('fe80:') || address.startsWith('fc') || address.startsWith('fd') || address.startsWith('ff')) return true;
+    const firstHextet = Number.parseInt(address.split(':')[0] || '0', 16);
     return !(firstHextet >= 0x2000 && firstHextet <= 0x3fff);
   }
   const parts = host.split('.');
@@ -97,7 +100,8 @@ function isPrivateSiteHostname(hostname) {
     || (a === 169 && b === 254)
     || (a === 172 && b >= 16 && b <= 31)
     || (a === 192 && b === 168)
-    || (a === 192 && b === 0 && (c === 0 || c === 2))
+    || (a === 192 && b === 0 && (c === 0 || c === 1 || c === 2))
+    || (a === 192 && b === 88 && c === 99)
     || (a === 198 && (b === 18 || b === 19))
     || (a === 198 && b === 51 && c === 100)
     || (a === 203 && b === 0 && c === 113);
@@ -115,6 +119,9 @@ function parseSiteReaderUrl(value) {
   }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
     throw siteReaderError('Поддерживаются только публичные HTTP(S) ссылки', 400, 'INVALID_SITE_URL');
+  }
+  if (url.port && !['80', '443'].includes(url.port)) {
+    throw siteReaderError('Нестандартные порты недоступны', 403, 'UNSUPPORTED_PORT');
   }
   if (isPrivateSiteHostname(url.hostname)) {
     throw siteReaderError('Локальные адреса недоступны', 403, 'PRIVATE_SITE_ADDRESS');
@@ -275,10 +282,12 @@ async function fetchSitePage(initialUrl, requestSignal) {
   }
 }
 
-async function handleSiteRead(request, payload, jsonResponse) {
+async function handleSiteRead(request, payload, jsonResponse, limits = TIER_LIMITS[ACTIVE_TIER]) {
   try {
     const result = await fetchSitePage(payload.url, request.signal);
-    return jsonResponse(result, 200);
+    const text = String(result.text || stripHtmlToText(result.html || '')).slice(0, limits.sourceContextCharacters);
+    if (!text) throw siteReaderError('Пустой ответ сайта', 502, 'SITE_FETCH_FAILED');
+    return jsonResponse({ url: String(result.url || '').slice(0, SITE_READER_MAX_URL_LENGTH), text }, 200);
   } catch (error) {
     if (error.name === 'AbortError' && request.signal.aborted) {
       return jsonResponse({ error: 'Запрос отменён', code: 'ABORTED' }, 400);
@@ -353,14 +362,50 @@ async function webSearch(query, requestSignal) {
   return parseJinaSearchResults(text);
 }
 
-async function handleWebSearch(request, payload, jsonResponse) {
+function fitSearchResults(results, maxCharacters) {
+  const fitted = [];
+  for (const result of results) {
+    let url;
+    try {
+      url = parseSiteReaderUrl(String(result.url || '')).href;
+    } catch (error) {
+      continue;
+    }
+    fitted.push({
+      url,
+      title: String(result.title || '').slice(0, 300),
+      snippet: String(result.snippet || '').slice(0, 600)
+    });
+    while (fitted.length && JSON.stringify(fitted).length > maxCharacters) {
+      const last = fitted[fitted.length - 1];
+      const excess = JSON.stringify(fitted).length - maxCharacters;
+      let reduced = false;
+      for (const field of ['snippet', 'title', 'url']) {
+        if (last[field].length > excess) {
+          last[field] = last[field].slice(0, Math.max(0, last[field].length - excess));
+          reduced = true;
+          break;
+        }
+      }
+      if (!reduced) {
+        const nonEmptyField = ['snippet', 'title', 'url'].find((field) => last[field].length > 0);
+        if (nonEmptyField) last[nonEmptyField] = last[nonEmptyField].slice(0, -1);
+        else fitted.pop();
+      }
+    }
+    if (!fitted.length || JSON.stringify(fitted).length >= maxCharacters) break;
+  }
+  return fitted;
+}
+
+async function handleWebSearch(request, payload, jsonResponse, limits = TIER_LIMITS[ACTIVE_TIER]) {
   try {
     const query = String(payload.query || '').trim().slice(0, 500);
     if (!query) {
       return jsonResponse({ error: 'Пустой поисковый запрос', code: 'EMPTY_QUERY' }, 400);
     }
     const results = await webSearch(query, request.signal);
-    return jsonResponse({ results }, 200);
+    return jsonResponse({ results: fitSearchResults(results, limits.sourceContextCharacters) }, 200);
   } catch (error) {
     if (error.name === 'AbortError' && request.signal.aborted) {
       return jsonResponse({ error: 'Запрос отменён', code: 'ABORTED' }, 400);
@@ -422,9 +467,8 @@ function getCorsOrigin(request, allowedOrigins, strict) {
 }
 
 function getClientKey(request) {
-  const forwarded = request.headers.get('CF-Connecting-IP') || request.headers.get('x-forwarded-for');
-  const client = forwarded ? String(forwarded).split(',')[0].trim() : '';
-  return client || getRequestOrigin(request).origin || 'unknown';
+  const client = request.headers.get('CF-Connecting-IP');
+  return client ? client.trim() : 'unknown';
 }
 
 function consumeRateLimit(request) {
@@ -434,6 +478,11 @@ function consumeRateLimit(request) {
     const fresh = timestamps.filter((timestamp) => now - timestamp < RATE_LIMIT_WINDOW_MS);
     if (fresh.length) requestLog.set(client, fresh);
     else requestLog.delete(client);
+  }
+  if (!requestLog.has(key) && requestLog.size >= MAX_RATE_LIMIT_CLIENTS) {
+    const oldestKey = requestLog.keys().next().value;
+    if (oldestKey === undefined) return false;
+    requestLog.delete(oldestKey);
   }
   const timestamps = requestLog.get(key) || [];
   if (timestamps.length >= RATE_LIMIT_MAX_REQUESTS) return false;
@@ -461,18 +510,15 @@ function capDynamicContextMessage(content, limits) {
   return { role: 'system', content: `${DYNAMIC_CONTEXT_MARKER}\n${body.slice(0, limits.dynamicContextCharacters)}` };
 }
 
+function capSourceContextMessage(content, limits) {
+  const text = messageContentText(content);
+  const markerIndex = text.indexOf(SOURCE_CONTEXT_MARKER);
+  const body = markerIndex >= 0 ? text.slice(markerIndex + SOURCE_CONTEXT_MARKER.length) : text;
+  return { role: 'system', content: `${SOURCE_CONTEXT_MARKER}\n${body.slice(0, limits.sourceContextCharacters)}` };
+}
+
 function capUserMessageContent(content, limits) {
-  const dynamicIndex = content.indexOf(DYNAMIC_CONTEXT_MARKER);
-  const beforeDynamic = dynamicIndex >= 0 ? content.slice(0, dynamicIndex) : content;
-  const dynamic = dynamicIndex >= 0 ? content.slice(dynamicIndex) : '';
-  const sourceIndexes = [SITE_CONTEXT_MARKER, SEARCH_CONTEXT_MARKER]
-    .map((marker) => beforeDynamic.indexOf(marker))
-    .filter((index) => index >= 0);
-  const sourceIndex = sourceIndexes.length ? Math.min(...sourceIndexes) : -1;
-  const base = sourceIndex >= 0 ? beforeDynamic.slice(0, sourceIndex) : beforeDynamic;
-  const sources = sourceIndex >= 0 ? beforeDynamic.slice(sourceIndex) : '';
-  const cappedDynamic = dynamic.slice(0, DYNAMIC_CONTEXT_MARKER.length + limits.dynamicContextCharacters);
-  return `${base.slice(0, limits.userMessageCharacters)}${sources.slice(0, limits.sourceContextCharacters)}${cappedDynamic}`;
+  return content.slice(0, limits.userMessageCharacters);
 }
 
 function trimMessages(messages, limits) {
@@ -491,7 +537,8 @@ function trimMessages(messages, limits) {
     ? normalized[systemIndex]
     : { role: 'system', content: 'You are Quasar, a Russian AI assistant.' };
   const dynamicSource = normalized.find((message, index) => index !== systemIndex && message.role === 'system' && message.content.includes(DYNAMIC_CONTEXT_MARKER));
-  const remaining = normalized.filter((message, index) => index !== systemIndex && message !== dynamicSource && message.role !== 'system');
+  const sourceSource = normalized.find((message, index) => index !== systemIndex && message.role === 'system' && message.content.includes(SOURCE_CONTEXT_MARKER));
+  const remaining = normalized.filter((message, index) => index !== systemIndex && message !== dynamicSource && message !== sourceSource && message.role !== 'system');
   if (!remaining.length) return null;
   const lastMessage = remaining[remaining.length - 1];
   const lastUserMessage = [...remaining].reverse().find((message) => message.role === 'user') || null;
@@ -513,6 +560,13 @@ function trimMessages(messages, limits) {
       ? capUserMessageContent(message.content, limits)
       : message.content.slice(0, limits.contextCharacters);
   });
+  let sourceMessage = sourceSource ? capSourceContextMessage(sourceSource.content, limits) : null;
+  const systemSourceIndex = systemMessage.content.indexOf(SOURCE_CONTEXT_MARKER);
+  if (systemSourceIndex >= 0) {
+    const source = systemMessage.content.slice(systemSourceIndex);
+    systemMessage.content = systemMessage.content.slice(0, systemSourceIndex);
+    sourceMessage = capSourceContextMessage(sourceMessage ? `${sourceMessage.content}\n${source}` : source, limits);
+  }
   let dynamicMessage = dynamicSource ? capDynamicContextMessage(dynamicSource.content, limits) : null;
   const systemDynamicIndex = systemMessage.content.indexOf(DYNAMIC_CONTEXT_MARKER);
   if (systemDynamicIndex >= 0) {
@@ -523,15 +577,20 @@ function trimMessages(messages, limits) {
     systemMessage.content = systemMessage.content.slice(0, limits.systemPromptCharacters);
   }
   const result = [systemMessage, ...history, ...protectedCore];
+  if (sourceMessage) result.push(sourceMessage);
   if (dynamicMessage) result.push(dynamicMessage);
   const size = () => result.reduce((total, message) => total + message.content.length, 0);
-  const protectedMessages = 1 + protectedCore.length + (dynamicMessage ? 1 : 0);
+  const protectedMessages = 1 + protectedCore.length + (sourceMessage ? 1 : 0) + (dynamicMessage ? 1 : 0);
   while (result.length > protectedMessages && size() > limits.contextCharacters) {
     result.splice(1, 1);
   }
   if (size() > limits.contextCharacters) {
     const fixedSize = size() - lastMessage.content.length;
     lastMessage.content = lastMessage.content.slice(0, Math.max(0, limits.contextCharacters - fixedSize));
+  }
+  if (size() > limits.contextCharacters && sourceMessage) {
+    const fixedSize = size() - sourceMessage.content.length;
+    sourceMessage.content = sourceMessage.content.slice(0, Math.max(SOURCE_CONTEXT_MARKER.length + 1, limits.contextCharacters - fixedSize));
   }
   if (size() > limits.contextCharacters && dynamicMessage) {
     const fixedSize = size() - dynamicMessage.content.length;
@@ -555,7 +614,7 @@ function applyTierLimits(payload, limits) {
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
   const tokenLimit = isDeepThinkRequest ? limits.deepThinkMaxTokens : limits.maxTokens;
   const requestedTokens = Number(payload.max_tokens);
-  payload.max_tokens = Math.max(1, Math.min(Number.isFinite(requestedTokens) && requestedTokens > 0 ? requestedTokens : tokenLimit, tokenLimit));
+  payload.max_tokens = Math.max(1, Math.floor(Math.min(Number.isFinite(requestedTokens) && requestedTokens > 0 ? requestedTokens : tokenLimit, tokenLimit)));
   delete payload.coder;
   delete payload.selectedModel;
   delete payload.tier;
@@ -577,6 +636,25 @@ function applyReasoningCorridor(payload, limits, { isDeepThinkRequest, isCoderRe
   const markerIndex = dynamicMessage.content.indexOf(DYNAMIC_CONTEXT_MARKER);
   const body = markerIndex >= 0 ? dynamicMessage.content.slice(markerIndex + DYNAMIC_CONTEXT_MARKER.length) : dynamicMessage.content;
   dynamicMessage.content = `${DYNAMIC_CONTEXT_MARKER}\n${`${rule}\n\n${body}`.slice(0, limits.dynamicContextCharacters)}`;
+}
+
+function createUpstreamPayload(payload) {
+  const upstream = {};
+  for (const field of UPSTREAM_PAYLOAD_FIELDS) {
+    if (payload[field] !== undefined) upstream[field] = payload[field];
+  }
+  upstream.stream = true;
+  upstream.repetition_penalty = 1.08;
+  if (upstream.temperature !== undefined) {
+    const temperature = Number(upstream.temperature);
+    upstream.temperature = Number.isFinite(temperature) ? Math.max(0, Math.min(2, temperature)) : 0.65;
+  }
+  if (typeof upstream.reasoning_effort === 'string' && upstream.reasoning_effort.trim()) {
+    upstream.reasoning_effort = upstream.reasoning_effort.trim().slice(0, 32);
+  } else {
+    delete upstream.reasoning_effort;
+  }
+  return upstream;
 }
 
 export default {
@@ -700,7 +778,7 @@ export default {
           'Authorization': `Bearer ${env.NEURALDEEP_API_KEY}`,
           'User-Agent': UPSTREAM_USER_AGENT
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(createUpstreamPayload(payload)),
         signal: upstreamController.signal,
         cache: 'no-store'
       });
