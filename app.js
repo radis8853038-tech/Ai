@@ -135,6 +135,21 @@ ${SITE_READER_RULE_EN}`;
     settings: 'quasar_settings_v1',
     projects: 'quasar_projects_v1'
   };
+  const LEGACY_API_STORAGE_KEYS = [
+    'customApiKey',
+    'customApiUrl',
+    'quasar_custom_api_key',
+    'quasar_custom_api_url',
+    'quasar_customApiKey',
+    'quasar_customApiUrl',
+    'quasar_api_key',
+    'quasar_api_url',
+    'quasar_apiKey',
+    'quasar_apiUrl',
+    'quasar_base_url',
+    'quasar_baseUrl'
+  ];
+  const LEGACY_API_SETTING_KEYS = ['customApiKey', 'customApiUrl', 'customBaseUrl', 'apiKey', 'apiUrl', 'baseUrl'];
   const PROJECT_ICONS = ['📁', '📚', '💼', '💻', '🎓', '💡'];
   const PROJECT_COLORS = [
     { value: 'indigo', label: 'Индиго' },
@@ -389,6 +404,7 @@ ${SITE_READER_RULE_EN}`;
     'Поиск по диалогам': 'Search chats',
     'История диалогов': 'Chat history',
     'Пользователь': 'User',
+    'Свой промпт для ИИ (до {limit} симв.)': 'Custom AI prompt (up to {limit} characters)',
     'Тариф: Free (Бесплатный доступ)': 'Plan: Free (Free access)',
     'Сменить тему': 'Change theme',
     'Тёмная тема': 'Dark theme',
@@ -768,6 +784,7 @@ ${SITE_READER_RULE_EN}`;
     profileMoreButton: $('profile-more-button'),
     profileMenu: $('profile-menu'),
     profileMenuMemoryLabel: $('profile-menu-memory-label'),
+    profileMenuPromptLabel: $('profile-menu-prompt-label'),
     settingsTabs: $('settings-tabs'),
     settingsBody: $('settings-body'),
     projectsToggle: $('projects-toggle'),
@@ -799,6 +816,22 @@ ${SITE_READER_RULE_EN}`;
     } catch (error) {
       return fallback;
     }
+  }
+
+  function removeLegacyApiCredentials() {
+    try {
+      LEGACY_API_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+      const stored = readStorage(STORAGE.settings, null);
+      if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return;
+      let changed = false;
+      LEGACY_API_SETTING_KEYS.forEach((key) => {
+        if (Object.prototype.hasOwnProperty.call(stored, key)) {
+          delete stored[key];
+          changed = true;
+        }
+      });
+      if (changed) writeStorage(STORAGE.settings, stored);
+    } catch (error) {}
   }
 
   function writeStorage(key, value) {
@@ -2074,6 +2107,10 @@ ${SITE_READER_RULE_EN}`;
     updateUsageResetLabel();
     if (refs.profileMenuMemoryLabel) {
       refs.profileMenuMemoryLabel.textContent = `🧠 ${t('Память о пользователе')} (${userMemory.length})`;
+    }
+    if (refs.profileMenuPromptLabel) {
+      const promptLimit = plan.customPromptLimit.toLocaleString(currentLanguage === 'en' ? 'en-US' : 'ru-RU');
+      refs.profileMenuPromptLabel.textContent = t('Свой промпт для ИИ (до {limit} симв.)', { limit: promptLimit });
     }
   }
 
@@ -6311,6 +6348,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function init() {
+    removeLegacyApiCredentials();
     appSettings = loadSettings();
     projects = loadProjects();
     refs.brandName.textContent = APP_NAME;

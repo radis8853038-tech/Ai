@@ -6886,3 +6886,103 @@ html[data-glass="eco"] .profile-more-button {
     grid-template-columns: 1fr;
   }
 }
+
+.welcome h2 {
+  position: relative;
+  isolation: isolate;
+}
+
+.welcome h2::before {
+  position: absolute;
+  z-index: -1;
+  inset: -32px -64px;
+  background: radial-gradient(ellipse at center, rgba(186, 230, 253, 0.22) 0%, rgba(56, 189, 248, 0.08) 42%, transparent 72%);
+  filter: blur(18px);
+  content: "";
+  pointer-events: none;
+}
+
+html[data-theme="light"] .welcome h2::before {
+  opacity: 0.55;
+}
+
+.prompt-card,
+.composer-box {
+  border: 1px solid rgba(186, 230, 253, 0.14);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22), 0 8px 24px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.composer-box {
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.42), 0 12px 36px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html[data-theme="light"] .prompt-card,
+html[data-theme="light"] .composer-box {
+  border-color: rgba(186, 230, 253, 0.14);
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.1), 0 8px 24px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.model-dropdown {
+  border: 1px solid rgba(186, 230, 253, 0.14);
+  background: rgba(11, 15, 25, 0.95);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+}
+
+html[data-theme="light"] .model-dropdown {
+  border-color: rgba(15, 23, 42, 0.14);
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+}
+
+.activity-stats {
+  gap: 5px;
+  margin: 8px 0 6px;
+}
+
+.activity-stats > div {
+  gap: 1px;
+  padding: 6px 8px;
+}
+
+.settings-stats {
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.settings-stat-card {
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .model-dropdown {
+    position: fixed;
+    top: 72px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: none;
+  }
+
+  .model-option {
+    padding-right: 14px;
+  }
+
+  .model-option-copy small {
+    overflow: visible;
+    line-height: 1.35;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .model-option-check,
+  .model-option-clock {
+    flex: 0 0 auto;
+  }
+
+  .setting-control:has(.settings-stats) {
+    align-self: stretch;
+    width: 100%;
+  }
+}
