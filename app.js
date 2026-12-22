@@ -210,7 +210,7 @@ ${SITE_READER_RULE_EN}`;
     { cmd: '/перевод', label: '🌐 /перевод — переведи', insert: 'Переведи следующий текст на английский: ' },
     { cmd: '/идеи', label: '💡 /идеи — предложи идеи', insert: 'Предложи несколько творческих идей по теме. ' }
   ];
-  const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
+  const DEFAULT_MODEL = 'deepseek-v4-pro';
   const FIRST_BYTE_TIMEOUT_MS = 15000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
   const STREAM_RENDER_INTERVAL_MS = 50;
@@ -222,11 +222,11 @@ ${SITE_READER_RULE_EN}`;
   const MODE_CONFIG = {
     quick: {
       label: '⚡ Quasar Flash',
-      model: FLASH_MODEL
+      model: DEFAULT_MODEL
     },
     think: {
       label: '🧠 Quasar DeepThink',
-      model: 'qwen4-35b-a3b'
+      model: DEFAULT_MODEL
     }
   };
   const MODEL_CONFIG = {
@@ -4300,7 +4300,7 @@ ${SITE_READER_RULE_EN}`;
             mode: currentMode,
             selectedModel,
             language: currentLanguage,
-            model: currentMode === 'quick' ? FLASH_MODEL : MODE_CONFIG[currentMode].model,
+            model: DEFAULT_MODEL,
             continuationInThink: false,
             thinkingOpen: appSettings.autoOpenThoughts === true,
             siteStatus: 'idle',
@@ -4308,6 +4308,7 @@ ${SITE_READER_RULE_EN}`;
             variants: [],
             activeVariantIndex: 0
           };
+    assistantMessage.model = DEFAULT_MODEL;
     if (!isContinuation && !isRegeneration) chat.messages.push(assistantMessage);
     chat.updatedAt = Date.now();
     const state = createStreamState(chat, assistantMessage, isContinuation);
@@ -4318,10 +4319,7 @@ ${SITE_READER_RULE_EN}`;
     const initialReasoning = state.reasoning;
     const initialFinishReason = assistantMessage.finishReason;
     const controller = new AbortController();
-    const mode = MODE_CONFIG[requestMode] || MODE_CONFIG.think;
-    const requestModel = (isContinuation || isRegeneration) && assistantMessage.model
-      ? assistantMessage.model
-      : requestMode === 'quick' ? FLASH_MODEL : mode.model;
+    const requestModel = DEFAULT_MODEL;
     const systemPrompt = getSystemPrompt({ model: requestSelectedModel, language: requestLanguage, mode: requestMode });
     const requestContextOptions = { model: requestSelectedModel, language: requestLanguage, mode: requestMode };
     const initialRequestMessages = isContinuation
@@ -4412,6 +4410,8 @@ ${SITE_READER_RULE_EN}`;
           stream: true,
           max_tokens: requestMode === 'think' ? getPlan().deepThinkMaxTokens : getPlan().maxTokens,
           coder: requestSelectedModel === 'coder',
+          deep_thinking: requestMode === 'think',
+          reasoning_effort: requestMode === 'think' ? 'high' : undefined,
           temperature: getRequestTemperature(requestMode, requestSelectedModel)
         }),
         signal: controller.signal,
