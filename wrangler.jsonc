@@ -2,5 +2,9 @@
   "name": "yellow-disk-0bcc",
   "main": "worker.js",
   "compatibility_date": "2025-12-01",
+  "vars": {
+    "ALLOWED_ORIGINS": "https://radis8853038-tech.github.io,https://myquasar.ru,http://localhost",
+    "STRICT_ORIGIN_CHECK": "true"
+  },
   "previews": {}
 }
