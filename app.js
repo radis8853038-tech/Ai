@@ -303,6 +303,7 @@ ${SITE_READER_RULE_EN}`;
   const ACTIVE_PLAN = 'free';
   const ENABLE_VISION = false;
   const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
+  const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
   const REQUEST_LOCK_KEY = 'quasar_request_lock_v1';
   const REQUEST_LOCK_TTL_MS = 120000;
   const DAY_DURATION_MS = 24 * 60 * 60 * 1000;
@@ -1066,7 +1067,6 @@ ${SITE_READER_RULE_EN}`;
   let dangerArmedKey = null;
   let dangerArmedTimer = null;
   let slashPopupElement = null;
-  let autoRetryUsed = false;
   const webPageCache = new Map();
   let projects = [];
   let activeProjectId = null;
@@ -3554,20 +3554,23 @@ ${SITE_READER_RULE_EN}`;
     return block;
   }
 
-  function toApiMessage(message, includeSiteContext = false) {
-    const siteContext = includeSiteContext ? getSiteContextText(message) : '';
-    const searchContext = includeSiteContext ? getSearchContextText(message) : '';
-    const sourceContext = `${siteContext}${searchContext}`.slice(0, getPlan().siteBudgetCharacters);
+  function toApiMessage(message) {
     if (ENABLE_VISION && message.role === 'user' && message.attachment && message.attachment.type === 'image') {
       return {
         role: 'user',
         content: [
-          { type: 'text', text: `${getMessageText(message) || ''}${sourceContext}` },
+          { type: 'text', text: getMessageText(message) || '' },
           { type: 'image_url', image_url: { url: message.attachment.dataUrl } }
         ]
       };
     }
-    return { role: message.role, content: `${getMessageText(message) || ''}${sourceContext}` };
+    return { role: message.role, content: getMessageText(message) || '' };
+  }
+
+  function createSourceContextMessage(message) {
+    if (!message) return null;
+    const sourceContext = `${getSiteContextText(message)}${getSearchContextText(message)}`.slice(0, getPlan().siteBudgetCharacters);
+    return sourceContext ? { role: 'system', content: `${SOURCE_CONTEXT_MARKER}\n${sourceContext}` } : null;
   }
 
   function autoResizeInput() {
@@ -3665,8 +3668,13 @@ ${SITE_READER_RULE_EN}`;
       }, 30000);
       return true;
     } catch (error) {
-      requestLockOwner = CLIENT_ID;
-      return true;
+      if (requestLockHeartbeat) {
+        clearInterval(requestLockHeartbeat);
+        requestLockHeartbeat = null;
+      }
+      requestLockOwner = null;
+      showToast('localStorage заблокирован: отправка запроса запрещена для защиты лимитов.', 'error');
+      return false;
     }
   }
 
@@ -4017,15 +4025,8 @@ ${SITE_READER_RULE_EN}`;
     });
   }
 
-  async function fetchWithRetry(url, options, signal, attempt = 0) {
-    try {
-      return await fetch(url, options);
-    } catch (error) {
-      const transient = error instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(error.message || '');
-      if (signal.aborted || error.name === 'AbortError' || !transient || attempt >= 1) throw error;
-      await delayWithAbort(1000, signal);
-      return fetchWithRetry(url, options, signal, attempt + 1);
-    }
+  async function fetchWithRetry(url, options) {
+    return fetch(url, options);
   }
 
   function withStreamTimeout(promise, controller, milliseconds = STREAM_STALL_TIMEOUT_MS) {
@@ -4089,7 +4090,7 @@ ${SITE_READER_RULE_EN}`;
     });
     try {
       const response = await Promise.race([
-        fetchWithRetry(url, { ...options, signal }, signal),
+        fetchWithRetry(url, { ...options, signal }),
         timeout
       ]);
       if (response.status === 429 || !response.body) return response;
@@ -4111,7 +4112,7 @@ ${SITE_READER_RULE_EN}`;
   async function fetchWithBusyRetry(url, options, controller, onRetry) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const response = await fetchWithFirstByteTimeout(url, options, controller);
-      if (response.status !== 429 || attempt === 2) return response;
+      if (response.status !== 429 || attempt === 2 || !appSettings.autoRetry) return response;
       if (response.body) await response.body.cancel().catch(() => {});
       if (onRetry) onRetry(attempt + 1);
       await delayWithAbort(2500, controller.signal);
@@ -4204,17 +4205,18 @@ ${SITE_READER_RULE_EN}`;
   function buildRequestMessages(chat, assistantId, systemPrompt, contextOptions = {}) {
     const systemMessage = { role: 'system', content: systemPrompt };
     const eligibleMessages = chat.messages.filter((message) => message.id !== assistantId);
-    const messages = eligibleMessages.map((message, index) => toApiMessage(message, index === eligibleMessages.length - 1));
+    const messages = eligibleMessages.map((message) => toApiMessage(message));
     const newQuestion = messages.pop();
     if (!newQuestion) return null;
     const history = messages;
+    const sourceMessage = createSourceContextMessage(eligibleMessages[eligibleMessages.length - 1]);
     const dynamicMessage = createDynamicContextMessage(getDynamicContext(chat, contextOptions));
-    let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(newQuestion) + estimateMessageTokens(dynamicMessage) + history.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
+    let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(newQuestion) + estimateMessageTokens(sourceMessage) + estimateMessageTokens(dynamicMessage) + history.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
     while (history.length && total > getPlan().contextTokens) {
       total -= estimateMessageTokens(history.shift());
     }
     if (total > getPlan().contextTokens) return null;
-    return [systemMessage, ...history, newQuestion, dynamicMessage];
+    return [systemMessage, ...history, newQuestion, ...(sourceMessage ? [sourceMessage] : []), dynamicMessage];
   }
 
   function buildContinuationRequestMessages(chat, assistantMessage, systemPrompt, contextOptions = {}) {
@@ -4222,21 +4224,22 @@ ${SITE_READER_RULE_EN}`;
     if (messageIndex < 0) return null;
     const language = assistantMessage.language === 'en' ? 'en' : 'ru';
     const systemMessage = { role: 'system', content: systemPrompt };
-    const messages = chat.messages.slice(0, messageIndex + 1).map((message, index) => {
+    const messages = chat.messages.slice(0, messageIndex + 1).map((message) => {
       if (message.id === assistantMessage.id) {
         return { role: 'assistant', content: message.content || message.reasoning || '' };
       }
-      return toApiMessage(message, index === messageIndex - 1);
+      return toApiMessage(message);
     });
+    const sourceMessage = createSourceContextMessage([...chat.messages.slice(0, messageIndex)].reverse().find((message) => message.role === 'user'));
     const dynamicMessage = createDynamicContextMessage(getDynamicContext(chat, { ...contextOptions, language, continuation: true }));
-    let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(dynamicMessage) + messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
+    let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(sourceMessage) + estimateMessageTokens(dynamicMessage) + messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
     while (messages.length > 1 && total > getPlan().contextTokens) {
       const removed = messages.splice(1, 1)[0];
       total -= estimateMessageTokens(removed);
     }
     const lastMessage = messages[messages.length - 1];
     if (total > getPlan().contextTokens || !lastMessage || lastMessage.role !== 'assistant') return null;
-    return [systemMessage, ...messages, dynamicMessage];
+    return [systemMessage, ...messages, ...(sourceMessage ? [sourceMessage] : []), dynamicMessage];
   }
 
   function getRequestTemperature(mode = currentMode, model = selectedModel) {
@@ -4476,16 +4479,10 @@ ${SITE_READER_RULE_EN}`;
         const message = error.code === 'FIRST_BYTE_TIMEOUT'
           ? 'Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.'
           : 'Соединение прервалось во время ответа. Повторите запрос.';
-        if (appSettings.autoRetry && !autoRetryUsed) {
-          autoRetryUsed = true;
-          showToast('Нет ответа от сервера. Повторяю автоматически...', 'info');
-          setTimeout(() => retryAssistantRequest(chat, retryMessageId), 1500);
-        } else {
-          requestErrorToast = showToast(message, 'error', {
-            label: 'Повторить',
-            onClick: () => retryAssistantRequest(chat, retryMessageId)
-          });
-        }
+        requestErrorToast = showToast(message, 'error', {
+          label: 'Повторить',
+          onClick: () => retryAssistantRequest(chat, retryMessageId)
+        });
       } else if (error.name === 'AbortError' || controller.signal.aborted) {
         showToast('Генерация остановлена. Можно повторить запрос когда будет удобно.', 'info');
       } else {
@@ -4549,7 +4546,6 @@ ${SITE_READER_RULE_EN}`;
 
   async function sendMessage(textOverride, options = {}) {
     stopVoiceInput();
-    autoRetryUsed = false;
     if (appSettings.autoStopSpeech && 'speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
       window.speechSynthesis.cancel();
       if (activeSpeechButton) {
@@ -5969,7 +5965,7 @@ ${SITE_READER_RULE_EN}`;
       settingToggle('followUpChips', '💡 Умные кнопки-продолжения после ответа', 'Показывать 2–3 чипа продолжения под ответами'),
       settingToggle('autoReadLinks', '🌐 Авто-чтение ссылок при вставке URL', 'Автоматически включать чтение сайтов при вставке ссылки'),
       settingToggle('autoOpenThoughts', '🧩 Авто-раскрытие блока мыслей (DeepThink)', 'Автоматически раскрывать блок рассуждений'),
-      settingToggle('autoRetry', '🔄 Авто-повтор при сбое сети', 'Одна автоматическая повторная попытка при обрыве ответа'),
+      settingToggle('autoRetry', '🔄 Авто-повтор при HTTP 429', 'Две автоматические попытки только при временной занятости потока'),
       settingChoice('answerLength', '📏 Формат длины ответов', 'Желаемый объём ответов', [
         { value: 'compact', label: 'Компактно' },
         { value: 'balanced', label: 'Сбалансированно' },
@@ -6252,7 +6248,7 @@ ${SITE_READER_RULE_EN}`;
       armDangerAction('factory-reset', button, () => {
         try {
           Object.keys(localStorage)
-            .filter((key) => key.startsWith('quasar_'))
+            .filter((key) => key.startsWith('quasar_') && ![STORAGE.usage, STORAGE.rate, REQUEST_LOCK_KEY].includes(key))
             .forEach((key) => localStorage.removeItem(key));
         } catch (error) {}
         location.reload();
