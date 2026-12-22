@@ -1,4 +1,3 @@
-const DEFAULT_UPSTREAM_API_URL = 'https://api.neuraldeep.ru/v1';
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://radis8853038-tech.github.io',
   'https://myquasar.ru',
@@ -6,8 +5,8 @@ const DEFAULT_ALLOWED_ORIGINS = [
 ];
 const UPSTREAM_USER_AGENT = 'QuasarAI-Proxy/1.0';
 const UPSTREAM_HEADER_TIMEOUT_MS = 15000;
-const FLASH_MODEL = 'qwen4-35b-a3b-noreason';
-const ALLOWED_MODEL_IDS = new Set([FLASH_MODEL, 'qwen4-35b-a3b', 'qwen4-unlim', 'qwen4-unlim-noreason']);
+const DEFAULT_MODEL = 'deepseek-v4-pro';
+const ALLOWED_MODEL_IDS = new Set([DEFAULT_MODEL]);
 const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
 const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
@@ -58,11 +57,6 @@ function forwardAbortSignal(signal, controller) {
   else signal.addEventListener('abort', abort, { once: true });
   return () => signal.removeEventListener('abort', abort);
 }
-
-const MODEL_ALIASES = {
-  'qwen4-unlim-noreason': { model: FLASH_MODEL },
-  'qwen4-unlim': { model: 'qwen4-35b-a3b' }
-};
 
 const SITE_READER_TIMEOUT_MS = 12000;
 const SITE_READER_MAX_REDIRECTS = 5;
@@ -604,23 +598,23 @@ function trimMessages(messages, limits) {
 }
 
 function applyTierLimits(payload, limits) {
-  const requestedModel = payload.model;
-  const isFlashRequest = requestedModel === FLASH_MODEL || requestedModel === 'qwen4-unlim-noreason';
-  const isDeepThinkRequest = requestedModel === 'qwen4-unlim' || requestedModel === 'qwen4-35b-a3b';
-  const alias = MODEL_ALIASES[requestedModel];
-  if (alias) payload.model = alias.model;
+  const hasReasoningEffort = typeof payload.reasoning_effort === 'string' && payload.reasoning_effort.trim().length > 0;
+  const isDeepThinkRequest = payload.deep_thinking === true || (payload.deep_thinking === undefined && hasReasoningEffort);
+  if (isDeepThinkRequest && !hasReasoningEffort) payload.reasoning_effort = 'high';
   const isCoderRequest = payload.coder === true
     || payload.selectedModel === 'coder'
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
+  payload.model = DEFAULT_MODEL;
   const tokenLimit = isDeepThinkRequest ? limits.deepThinkMaxTokens : limits.maxTokens;
   const requestedTokens = Number(payload.max_tokens);
   payload.max_tokens = Math.max(1, Math.floor(Math.min(Number.isFinite(requestedTokens) && requestedTokens > 0 ? requestedTokens : tokenLimit, tokenLimit)));
   delete payload.coder;
   delete payload.selectedModel;
+  delete payload.deep_thinking;
   delete payload.tier;
   delete payload.max_completion_tokens;
   delete payload.reasoning_max_tokens;
-  return { isFlashRequest, isDeepThinkRequest, isCoderRequest };
+  return { isDeepThinkRequest, isCoderRequest };
 }
 
 function applyReasoningCorridor(payload, limits, { isDeepThinkRequest, isCoderRequest }) {
@@ -702,7 +696,7 @@ export default {
       return jsonResponse({ error: 'Too many requests', code: 'RATE_LIMITED' }, 429, { 'Retry-After': '3' });
     }
 
-    const baseUrl = (env.UPSTREAM_API_URL || DEFAULT_UPSTREAM_API_URL).replace(/\/+$/, '');
+    const baseUrl = String(env.UPSTREAM_API_URL || '').replace(/\/+$/, '');
     const contentLength = Number(request.headers.get('content-length'));
     if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BODY_BYTES) {
       return jsonResponse({ error: 'Request body too large' }, 413);
@@ -731,10 +725,14 @@ export default {
     if (!env.NEURALDEEP_API_KEY) {
       return jsonResponse({ error: 'Missing NEURALDEEP_API_KEY' }, 500);
     }
+    if (!baseUrl) {
+      return jsonResponse({ error: 'Missing UPSTREAM_API_URL' }, 500);
+    }
 
     if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) {
       return jsonResponse({ error: 'Field "messages" must be an array' }, 400);
     }
+    payload.model = payload.model || DEFAULT_MODEL;
     if (!ALLOWED_MODEL_IDS.has(payload.model)) {
       return jsonResponse({ error: 'Unsupported model' }, 400);
     }
@@ -747,12 +745,11 @@ export default {
     const tierResult = applyTierLimits(payload, limits);
     applyReasoningCorridor(payload, limits, tierResult);
     payload.messages = trimMessages(payload.messages, limits);
-    const { isFlashRequest } = tierResult;
+    const { isDeepThinkRequest } = tierResult;
 
     payload.stream = true;
     payload.repetition_penalty = 1.08;
-    if (isFlashRequest) {
-      payload.model = FLASH_MODEL;
+    if (!isDeepThinkRequest) {
       for (const field of ['reasoning', 'reasoning_content', 'include_reasoning', 'think', 'reasoning_effort']) {
         delete payload[field];
       }
