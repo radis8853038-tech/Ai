@@ -468,6 +468,7 @@ ${SITE_READER_RULE_EN}`;
     'Подключаюсь к ИИ-сервису...': 'Connecting to the AI service...',
     'Не удалось выполнить поиск': 'Search failed',
     'Загружено {loaded} из {total} источников': 'Loaded {loaded} of {total} sources',
+    'Загружено источников: {count}': 'Sources loaded: {count}',
     'Детали ошибки ({count})': 'Error details ({count})',
     'Поиск в интернете': 'Web search',
     'Источник': 'Source',
@@ -3827,14 +3828,15 @@ ${SITE_READER_RULE_EN}`;
   function createSiteStatusBlock(message) {
     const status = message.siteStatus || 'idle';
     const connectionError = message.connectionError && typeof message.connectionError === 'object' ? message.connectionError : null;
-    if (status === 'idle' && !connectionError) return null;
+    const hasConnectionError = Boolean(connectionError);
+    if (status === 'idle' && !hasConnectionError) return null;
     const block = document.createElement('div');
-    block.className = `site-status ${status}${connectionError ? ' has-connection-error' : ''}`;
-    block.setAttribute('role', 'status');
+    block.className = `site-status ${hasConnectionError ? 'error' : status}${hasConnectionError ? ' has-connection-error' : ''}`;
+    block.setAttribute('role', hasConnectionError || status === 'error' ? 'alert' : 'status');
     const requested = Array.isArray(message.siteRequested) ? message.siteRequested : [];
     const sources = Array.isArray(message.siteSources) ? message.siteSources : [];
     const errors = Array.isArray(message.siteErrors) ? message.siteErrors : [];
-    if (status === 'loading') {
+    if (status === 'loading' && !hasConnectionError) {
       const chip = document.createElement('span');
       chip.className = 'site-status-chip';
       const domain = requested[0] && requested[0].domain ? requested[0].domain : sources[0] && sources[0].domain ? sources[0].domain : '';
@@ -3856,6 +3858,8 @@ ${SITE_READER_RULE_EN}`;
         const loadedCount = sources.filter((source) => source.kind !== 'search').length + (sources.some((source) => source.kind === 'search') ? 1 : 0);
         const totalCount = requested.length || loadedCount + errors.length;
         label.textContent = `🌐 ${t('Загружено {loaded} из {total} источников', { loaded: loadedCount, total: totalCount })}`;
+      } else if (hasConnectionError) {
+        label.textContent = `🌐 ${t('Загружено источников: {count}', { count: sources.length })}`;
       } else {
         label.textContent = `🌐 ${t('Прочитано источников: {count}', { count: sources.length })}`;
       }
@@ -3881,12 +3885,19 @@ ${SITE_READER_RULE_EN}`;
       const connectionLabel = document.createElement('span');
       connectionLabel.className = 'site-status-label';
       connectionLabel.textContent = `⚠️ ${t('Не удалось подключиться к ИИ-сервису')}`;
-      connectionPlate.append(connectionLabel);
-      block.append(connectionPlate);
+      const connectionReason = document.createElement('span');
+      connectionReason.className = 'site-status-error-reason';
+      connectionReason.textContent = getConnectionErrorReason(connectionError);
+      const connectionCode = document.createElement('span');
+      connectionCode.className = 'site-status-error-code';
+      connectionCode.textContent = t('Код: {code}', { code: connectionError.code || 'UNKNOWN_ERROR' });
+      connectionPlate.append(connectionLabel, connectionReason, connectionCode);
+      block.prepend(connectionPlate);
     }
     if (errors.length || connectionError) {
       const details = document.createElement('details');
       details.className = 'site-status-details';
+      details.open = hasConnectionError || status === 'error';
       const summary = document.createElement('summary');
       summary.textContent = t('Детали ошибки ({count})', { count: errors.length + (connectionError ? 1 : 0) });
       details.append(summary);
