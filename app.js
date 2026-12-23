@@ -3568,10 +3568,16 @@ ${SITE_READER_RULE_EN}`;
 
   function serializeConnectionError(error) {
     const info = normalizeErrorInfo(error);
-    return { code: info.code, status: info.status };
+    const rawMessage = error && (error.serverMessage || error.message);
+    const message = rawMessage ? filterThirdPartyAiBrands(String(rawMessage)).slice(0, 600) : '';
+    return { code: info.code, status: info.status, ...(message ? { message } : {}) };
   }
 
   function getConnectionErrorReason(error) {
+    const detail = error && (error.serverMessage || error.message);
+    if (detail && !/^HTTP[ _]?\d{3}$/i.test(String(detail)) && !/^[A-Z][A-Z0-9_]+$/.test(String(detail))) {
+      return filterThirdPartyAiBrands(String(detail));
+    }
     const code = error && error.code ? String(error.code) : getErrorCode(error);
     const status = String((error && error.status) || code.replace(/^HTTP_/, ''));
     if (code === 'FIRST_BYTE_TIMEOUT') return t('Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.');
@@ -4254,25 +4260,14 @@ ${SITE_READER_RULE_EN}`;
     }
   }
 
-  const THIRD_PARTY_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer|polza(?:\.ai|\s+ai)?|neuraldeep|\u044f\u043d\u0434\u0435\u043a\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
   function sanitizeThirdPartyBrands(value) {
-    return String(value ?? '').replace(THIRD_PARTY_BRAND_RE, (match, prefix) => prefix + 'Quasar AI');
+    return String(value ?? '').replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => prefix + 'Quasar AI');
   }
   function sanitizeStreamPayloadBrands(payload) {
     if (!payload || typeof payload !== 'object') return payload;
-    for (const field of ['content', 'text', 'reasoning_content', 'reasoning']) {
-      if (typeof payload[field] === 'string') payload[field] = sanitizeThirdPartyBrands(payload[field]);
-    }
-    if (typeof payload.error === 'string') payload.error = sanitizeThirdPartyBrands(payload.error);
-    if (payload.delta) sanitizeStreamPayloadBrands(payload.delta);
-    if (payload.message) sanitizeStreamPayloadBrands(payload.message);
-    if (Array.isArray(payload.choices)) {
-      payload.choices.forEach((choice) => {
-        if (!choice || typeof choice !== 'object') return;
-        sanitizeStreamPayloadBrands(choice);
-        if (choice.delta) sanitizeStreamPayloadBrands(choice.delta);
-        if (choice.message) sanitizeStreamPayloadBrands(choice.message);
-      });
+    for (const [field, value] of Object.entries(payload)) {
+      if (typeof value === 'string') payload[field] = sanitizeThirdPartyBrands(value);
+      else if (value && typeof value === 'object') sanitizeStreamPayloadBrands(value);
     }
     return payload;
   }
@@ -4281,14 +4276,19 @@ ${SITE_READER_RULE_EN}`;
     sanitizeStreamPayloadBrands(payload);
     if (payload.error) {
       const message = typeof payload.error === 'string' ? payload.error : payload.error.message;
-      throw new Error(message || 'Сервер вернул ошибку');
+      const error = new Error(message || 'Сервер вернул ошибку');
+      error.serverMessage = message || 'Сервер вернул ошибку';
+      if (payload.error && typeof payload.error === 'object' && payload.error.code) error.code = payload.error.code;
+      throw error;
     }
     const choice = Array.isArray(payload.choices) ? payload.choices[0] : null;
     const finishReason = choice && choice.finish_reason ? choice.finish_reason : payload.finish_reason;
     if (finishReason) state.finishReason = finishReason;
     let delta = choice && choice.delta ? choice.delta : payload.delta ? payload.delta : choice && choice.message ? choice.message : {};
     if (typeof delta !== 'object' || delta === null) delta = {};
-    const reasoning = delta.reasoning_content ?? delta.reasoning ?? payload.reasoning_content ?? (choice && choice.reasoning_content);
+    const reasoning = delta.reasoning_content ?? delta.reasoning
+      ?? payload.reasoning_content ?? payload.reasoning
+      ?? (choice && (choice.reasoning_content ?? choice.reasoning));
     const content = delta.content ?? delta.text ?? (choice && choice.text) ?? payload.content;
     if (reasoning !== undefined && reasoning !== null) {
       if (state.continuation) state.inThink = false;
@@ -4436,15 +4436,20 @@ ${SITE_READER_RULE_EN}`;
 
   async function createHttpError(response, controller) {
     let data = null;
+    let rawText = '';
     try {
-      data = await withStreamTimeout(response.json(), controller);
+      rawText = await withStreamTimeout(response.text(), controller);
+      data = rawText ? JSON.parse(rawText) : null;
     } catch (error) {}
     const serverError = data && (data.error || data.details || data.detail || data.raw);
-    const serverMessage = typeof serverError === 'string'
+    const rawServerMessage = typeof serverError === 'string'
       ? serverError
       : serverError && typeof serverError.message === 'string'
         ? serverError.message
-        : serverError ? JSON.stringify(serverError) : '';
+        : serverError
+          ? JSON.stringify(serverError)
+          : rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    const serverMessage = rawServerMessage ? filterThirdPartyAiBrands(String(rawServerMessage)).slice(0, 600) : '';
     const error = new Error(`HTTP ${response.status}`);
     error.status = response.status;
     error.serverMessage = serverMessage;
