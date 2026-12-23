@@ -3532,8 +3532,39 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function getFollowUpSuggestions(message) {
+    const chat = getActiveChat();
+    const messageIndex = chat ? chat.messages.findIndex((item) => item.id === message.id) : -1;
+    const previousUser = messageIndex > 0
+      ? [...chat.messages.slice(0, messageIndex)].reverse().find((item) => item.role === 'user')
+      : null;
+    const displayContent = getDisplayMessageContent(message);
+    const requestKind = previousUser ? getMessageKind(previousUser.content) : 'simple';
+    const webIntent = previousUser ? getWebRequestIntent(previousUser.content) : { search: false };
     const mode = message.mode === 'think' ? 'think' : message.selectedModel === 'coder' ? 'coder' : 'quick';
-    return MODE_FOLLOW_UP_SUGGESTIONS[mode] || MODE_FOLLOW_UP_SUGGESTIONS.quick;
+
+    if (requestKind === 'greeting') {
+      return [FOLLOW_UP_SUGGESTIONS.conversation, FOLLOW_UP_SUGGESTIONS.joke, FOLLOW_UP_SUGGESTIONS.details];
+    }
+    if (requestKind === 'news') {
+      return [FOLLOW_UP_SUGGESTIONS.newsBrief, FOLLOW_UP_SUGGESTIONS.newsMore, FOLLOW_UP_SUGGESTIONS.sources];
+    }
+    if (webIntent.search) {
+      return [FOLLOW_UP_SUGGESTIONS.concise, FOLLOW_UP_SUGGESTIONS.details, FOLLOW_UP_SUGGESTIONS.sources];
+    }
+
+    const context = `${previousUser ? previousUser.content : ''}\n${displayContent}`.toLocaleLowerCase();
+    const isPlan = /план|plan|шаг|step|roadmap/i.test(context);
+    if (isPlan) return [FOLLOW_UP_SUGGESTIONS.plan, FOLLOW_UP_SUGGESTIONS.examples, FOLLOW_UP_SUGGESTIONS.concise];
+    const isCode = mode === 'coder' || /```|code|код|python|javascript|typescript|java|react|function|функц|алгорит|algorithm/i.test(context);
+    if (isCode) return MODE_FOLLOW_UP_SUGGESTIONS.coder;
+    if (mode === 'think') return MODE_FOLLOW_UP_SUGGESTIONS.think;
+
+    const keys = requestKind === 'complex'
+      ? ['concise', 'simple', 'plan']
+      : displayContent.length > 600
+        ? ['concise', 'simple', 'details']
+        : ['details', 'examples', 'conversation'];
+    return keys.map((key) => FOLLOW_UP_SUGGESTIONS[key]);
   }
 
   function createFollowUpChips(message) {
