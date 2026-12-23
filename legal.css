@@ -197,7 +197,65 @@ body.legal-page {
 }
 
 .site-footer-owner {
-  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: normal;
+}
+
+.site-footer-owner p {
+  margin: 0;
+}
+
+.site-footer {
+  flex-wrap: wrap;
+}
+
+.ai-disclaimer {
+  color: var(--muted, #6b7280);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.composer-disclaimer {
+  width: min(840px, calc(100% - 32px));
+  margin: 8px auto 0;
+  padding: 0 8px;
+  text-align: center;
+}
+
+.site-footer-disclaimer {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+}
+
+.consent-checkboxes {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.consent-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.consent-checkbox input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: #4f46e5;
+}
+
+.consent-checkbox a {
+  color: inherit;
+  text-decoration: underline;
 }
 
 @media (max-width: 640px) {
