@@ -16,6 +16,7 @@ const FAST_MODEL_CHAIN = [FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', DEFAULT
 const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN]);
 const NORMAL_MAX_TOKENS = 2048;
 const DEEP_THINK_MAX_TOKENS = 4000;
+const DEEP_THINK_MIN_ANSWER_TOKENS = 20;
 const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
 const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
@@ -589,21 +590,23 @@ async function captureUpstreamFailure(response, timeoutMs = UPSTREAM_ERROR_BODY_
   };
 }
 
-function filterBrandFields(target) {
+function filterBrandFields(target, allowReasoning = true) {
   if (!target || typeof target !== 'object') return;
   for (const [field, value] of Object.entries(target)) {
-    if (typeof value === 'string') target[field] = filterThirdPartyAiBrands(value);
-    else if (value && typeof value === 'object') filterBrandFields(value);
+    if (!allowReasoning && (field === 'reasoning_content' || field === 'reasoning')) {
+      delete target[field];
+    } else if (typeof value === 'string') target[field] = filterThirdPartyAiBrands(value);
+    else if (value && typeof value === 'object') filterBrandFields(value, allowReasoning);
   }
 }
 
-function filterStreamPayloadBrands(payload) {
+function filterStreamPayloadBrands(payload, allowReasoning = true) {
   if (!payload || typeof payload !== 'object') return payload;
-  filterBrandFields(payload);
+  filterBrandFields(payload, allowReasoning);
   return payload;
 }
 
-function filterSseBlockBrands(block) {
+function filterSseBlockBrands(block, allowReasoning = true) {
   const source = String(block || '');
   const lines = source.split(/\r\n|\n|\r/);
   const dataLines = [];
@@ -617,7 +620,7 @@ function filterSseBlockBrands(block) {
   if (data.trim() === '[DONE]') return filterThirdPartyAiBrands(source);
   try {
     const payload = JSON.parse(data);
-    const filtered = filterThirdPartyAiBrands(JSON.stringify(filterStreamPayloadBrands(payload)));
+    const filtered = filterThirdPartyAiBrands(JSON.stringify(filterStreamPayloadBrands(payload, allowReasoning)));
     return [...otherLines, `data: ${filtered}`].join('\n');
   } catch (error) {
     return filterThirdPartyAiBrands(source);
@@ -629,7 +632,7 @@ function findSseBoundary(buffer) {
   return match ? { index: match.index, length: match[0].length } : null;
 }
 
-function createBrandFilterTransform(onComplete) {
+function createBrandFilterTransform(onComplete, allowReasoning = true) {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = '';
@@ -640,10 +643,10 @@ function createBrandFilterTransform(onComplete) {
       const block = buffer.slice(0, boundary.index);
       const separator = buffer.slice(boundary.index, boundary.index + boundary.length);
       buffer = buffer.slice(boundary.index + boundary.length);
-      controller.enqueue(encoder.encode(`${filterSseBlockBrands(block)}${separator}`));
+      controller.enqueue(encoder.encode(`${filterSseBlockBrands(block, allowReasoning)}${separator}`));
     }
     if (flush && buffer) {
-      controller.enqueue(encoder.encode(filterSseBlockBrands(buffer)));
+      controller.enqueue(encoder.encode(filterSseBlockBrands(buffer, allowReasoning)));
       buffer = '';
     }
   };
@@ -774,7 +777,8 @@ function applyTierLimits(payload, limits) {
   payload.model = modelChain[0];
   const tokenLimit = isDeepThinkRequest ? DEEP_THINK_MAX_TOKENS : NORMAL_MAX_TOKENS;
   const requestedTokens = Number(payload.max_tokens);
-  payload.max_tokens = Math.max(1, Math.floor(Math.min(Number.isFinite(requestedTokens) && requestedTokens > 0 ? requestedTokens : tokenLimit, tokenLimit)));
+  const minimumTokens = isDeepThinkRequest ? DEEP_THINK_MIN_ANSWER_TOKENS : 1;
+  payload.max_tokens = Math.max(minimumTokens, Math.floor(Math.min(Number.isFinite(requestedTokens) && requestedTokens > 0 ? requestedTokens : tokenLimit, tokenLimit)));
   payload.thinking = { type: isDeepThinkRequest ? 'enabled' : 'disabled' };
   delete payload.coder;
   delete payload.selectedModel;
@@ -789,10 +793,12 @@ function applyTierLimits(payload, limits) {
 }
 
 function applyReasoningCorridor(payload, limits, { isDeepThinkRequest, isCoderRequest }) {
-  if (!isDeepThinkRequest || !isCoderRequest) return;
+  if (!isDeepThinkRequest) return;
   const reasoningMaximum = Math.floor(payload.max_tokens * MAX_REASONING_RATIO);
   const answerMinimum = payload.max_tokens - reasoningMaximum;
-  const rule = `Коридор DeepThink Coder: размышления не более ${reasoningMaximum} токенов (60% от max_tokens=${payload.max_tokens}); оставьте не менее ${answerMinimum} токенов (40%) на полный, завершённый программный код.`;
+  const rule = isCoderRequest
+    ? `Коридор DeepThink Coder: размышления не более ${reasoningMaximum} токенов (60% от max_tokens=${payload.max_tokens}); оставьте не менее ${answerMinimum} токенов (40%) на полный, завершённый программный код.`
+    : `Режим DeepThink: блок рассуждений и итоговый ответ должны содержать не менее ${DEEP_THINK_MIN_ANSWER_TOKENS} токенов даже при вопросе из одного слова. Итоговый ответ дай после анализа, не одним словом.`;
   let dynamicMessage = [...payload.messages].reverse().find((message) => message.role === 'system' && message.content.includes(DYNAMIC_CONTEXT_MARKER));
   if (!dynamicMessage) {
     dynamicMessage = { role: 'system', content: `${DYNAMIC_CONTEXT_MARKER}\n` };
@@ -1209,7 +1215,7 @@ export default {
       if (isEventStream && selected.body) {
         upstreamHeadersReceived = true;
         stopHeartbeat();
-        const filteredBody = selected.body.pipeThrough(createBrandFilterTransform(cleanupUpstream));
+        const filteredBody = selected.body.pipeThrough(createBrandFilterTransform(cleanupUpstream, tierResult.isDeepThinkRequest));
         const reader = filteredBody.getReader();
         activeReader = reader;
         while (true) {
@@ -1228,7 +1234,7 @@ export default {
       }
       let responsePayload;
       try {
-        responsePayload = filterStreamPayloadBrands(JSON.parse(text));
+        responsePayload = filterStreamPayloadBrands(JSON.parse(text), tierResult.isDeepThinkRequest);
       } catch (error) {
         responsePayload = { choices: [{ delta: { content: filterThirdPartyAiBrands(text) } }] };
       }
