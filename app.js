@@ -479,6 +479,19 @@ ${SITE_READER_RULE_EN}`;
     'Отредактируй текст, исправь ошибки и улучши стиль': 'Edit text, fix errors, and improve style',
     'Улучшать тексты': 'Improve texts',
     'Редактура, стиль и чистота текста': 'Editing, style, and clear writing',
+    '💻 Сделай мини-игру на HTML': '💻 Make a mini HTML game',
+    'HTML, CSS и JavaScript — готовый интерактивный прототип': 'HTML, CSS, and JavaScript — a ready interactive prototype',
+    '📚 Разбери сложную задачу по шагам': '📚 Break down a complex task step by step',
+    'Пошаговый разбор с проверкой каждого шага': 'Step-by-step analysis with verification of each step',
+    '✍️ Напиши продающий пост или текст': '✍️ Write a selling post or copy',
+    'Убедительный текст с сильным призывом к действию': 'Persuasive copy with a strong call to action',
+    '🔍 Объясни сложную тему простыми словами': '🔍 Explain a complex topic in simple words',
+    'Понятные объяснения, примеры и аналогии': 'Clear explanations, examples, and analogies',
+    'Развернуть полностью (ещё {count} симв.)': 'Expand fully ({count} more characters)',
+    'Свернуть': 'Collapse',
+    'Глубокий анализ задачи...': 'Deep analysis of the task...',
+    'Пишу и проверяю код...': 'Writing and checking code...',
+    'Quasar печатает...': 'Quasar is typing...',
     'Спросите что-нибудь у Quasar...': 'Ask Quasar anything...',
     'Сообщение для нейросети': 'Message for the AI',
     'Прикрепить фото или файл': 'Attach a photo or file',
@@ -1252,6 +1265,8 @@ ${SITE_READER_RULE_EN}`;
   let lastFocusedElement = null;
   let requestErrorToast = null;
   let messageElementCache = new WeakMap();
+  const expandedUserPrompts = new Set();
+  const USER_PROMPT_COLLAPSE_LIMIT = 500;
   let activePromptRole = readStorage(STORAGE.promptRole, '');
   if (!PROMPT_ROLES[activePromptRole]) activePromptRole = null;
   let previewDocument = '';
@@ -2404,7 +2419,7 @@ ${SITE_READER_RULE_EN}`;
       isProgrammaticScroll = false;
       programmaticScrollTimer = null;
       handleConversationScroll();
-    }, 900);
+    }, 1600);
   }
 
   function handleConversationScroll() {
@@ -2414,9 +2429,18 @@ ${SITE_READER_RULE_EN}`;
       refs.conversation.classList.remove('is-scrolling');
       scrollbarTimer = null;
     }, 550);
-    if (isProgrammaticScroll) return;
     const distance = refs.conversation.scrollHeight - refs.conversation.scrollTop - refs.conversation.clientHeight;
-    userScrolledUp = distance > 140;
+    if (isProgrammaticScroll) {
+      if (distance <= 80) {
+        if (programmaticScrollTimer) clearTimeout(programmaticScrollTimer);
+        isProgrammaticScroll = false;
+        programmaticScrollTimer = null;
+        userScrolledUp = false;
+        updateScrollControls();
+      }
+      return;
+    }
+    userScrolledUp = distance > 80;
     updateScrollControls();
   }
 
@@ -2699,13 +2723,10 @@ ${SITE_READER_RULE_EN}`;
     const state = activeGeneration.state;
     if (activeGeneration.retryStatus) return t(activeGeneration.retryStatus);
     if (state.message.siteStatus === 'loading') return t('Подключаюсь к источникам...');
-    if (state.reasoningStartedAt && !state.reasoningFinishedAt) {
-      return currentLanguage === 'en'
-        ? t('Глубоко размышляю...')
-        : t(THINKING_STATUSES[thinkingStatusIndex] || 'Глубоко размышляю...');
-    }
-    if (state.content || state.reasoning) return t(selectedModel === 'coder' ? 'Пишу код...' : 'Пишу ответ...');
-    return t('Подключаюсь к ИИ-сервису...');
+    const message = state.message;
+    if (message.mode === 'think') return t('Глубокий анализ задачи...');
+    if (message.selectedModel === 'coder') return t('Пишу и проверяю код...');
+    return t('Quasar печатает...');
   }
 
   function renderDynamicIsland() {
@@ -2728,6 +2749,12 @@ ${SITE_READER_RULE_EN}`;
           if (isGenerating && activeGeneration) island.classList.add('visible');
         });
       }
+      const message = activeGeneration.state.message;
+      const isThink = message.mode === 'think';
+      const isCoder = message.selectedModel === 'coder';
+      island.classList.toggle('is-thinking', isThink);
+      island.classList.toggle('is-coder', isCoder && !isThink);
+      island.classList.toggle('is-typing', !isThink && !isCoder);
       if (refs.dynamicIslandStatus) refs.dynamicIslandStatus.textContent = getDynamicIslandStage();
       if (refs.dynamicIslandTimer) {
         const startedAt = activeGeneration.startedAt || activeGeneration.state.message.createdAt || Date.now();
@@ -2737,6 +2764,7 @@ ${SITE_READER_RULE_EN}`;
       return;
     }
     island.classList.remove('visible');
+    island.classList.remove('is-thinking', 'is-coder', 'is-typing');
     if (!island.hidden && !dynamicIslandHideTimer) {
       dynamicIslandHideTimer = setTimeout(() => {
         island.hidden = true;
@@ -2872,6 +2900,19 @@ ${SITE_READER_RULE_EN}`;
   function getDisplayMessageContent(message) {
     const content = message.compressed && message.compressedContent ? message.compressedContent : message.content || '';
     return cleanStreamText(content);
+  }
+
+  function getUserPromptView(message) {
+    if (message.role !== 'user') return null;
+    const content = String(message.content || '');
+    const characters = Array.from(content);
+    if (characters.length <= USER_PROMPT_COLLAPSE_LIMIT) return null;
+    return {
+      content,
+      preview: characters.slice(0, USER_PROMPT_COLLAPSE_LIMIT).join(''),
+      remaining: characters.length - USER_PROMPT_COLLAPSE_LIMIT,
+      expanded: expandedUserPrompts.has(message.id)
+    };
   }
 
   function summarizeAnswer(text) {
@@ -3023,11 +3064,32 @@ ${SITE_READER_RULE_EN}`;
     if (message.role === 'user') {
       const bubble = document.createElement('div');
       bubble.className = 'user-bubble';
+      const promptView = getUserPromptView(message);
       if (message.content) {
         const text = document.createElement('span');
         text.className = 'user-text';
-        text.textContent = message.content;
-        bubble.append(text);
+        text.textContent = promptView && !promptView.expanded ? promptView.preview : message.content;
+        if (promptView) {
+          const promptContent = document.createElement('span');
+          promptContent.className = `user-prompt-content${promptView.expanded ? '' : ' is-collapsed'}`;
+          promptContent.append(text);
+          bubble.append(promptContent);
+        } else {
+          bubble.append(text);
+        }
+      }
+      if (promptView) {
+        const toggleButton = document.createElement('button');
+        toggleButton.className = 'user-prompt-toggle';
+        toggleButton.type = 'button';
+        toggleButton.dataset.action = 'toggle-user-prompt';
+        toggleButton.dataset.messageId = message.id;
+        toggleButton.setAttribute('aria-expanded', String(promptView.expanded));
+        toggleButton.innerHTML = `<i data-lucide="${promptView.expanded ? 'chevron-up' : 'chevron-down'}"></i><span></span>`;
+        toggleButton.querySelector('span').textContent = promptView.expanded
+          ? t('Свернуть')
+          : t('Развернуть полностью (ещё {count} симв.)', { count: promptView.remaining });
+        bubble.append(toggleButton);
       }
       if (message.attachment) {
         if (message.attachment.type === 'image') {
@@ -3298,7 +3360,7 @@ ${SITE_READER_RULE_EN}`;
           refs.welcomeScreen.classList.remove('welcome-leaving');
           welcomeExitPending = false;
           welcomeExitTimer = null;
-        }, 300);
+        }, 650);
       }
     } else {
       refs.welcomeScreen.hidden = true;
@@ -4190,10 +4252,11 @@ ${SITE_READER_RULE_EN}`;
 
   function autoResizeInput() {
     const input = refs.messageInput;
+    const maxHeight = 156;
     input.style.height = 'auto';
-    const nextHeight = Math.min(input.scrollHeight, 160);
+    const nextHeight = Math.min(input.scrollHeight, maxHeight);
     input.style.height = `${nextHeight}px`;
-    input.style.overflowY = input.scrollHeight > 160 ? 'auto' : 'hidden';
+    input.style.overflowY = input.scrollHeight > maxHeight ? 'auto' : 'hidden';
   }
 
   function setMode(mode) {
@@ -5718,9 +5781,12 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function syncViewportHeight() {
-    if (window.visualViewport) {
-      document.documentElement.style.setProperty('--app-height', `${Math.round(window.visualViewport.height)}px`);
+    const viewport = window.visualViewport;
+    const height = viewport && viewport.height ? viewport.height : window.innerHeight;
+    if (Number.isFinite(height) && height > 0) {
+      document.documentElement.style.setProperty('--app-height', `${Math.round(height)}px`);
     }
+    autoResizeInput();
     updateScrollControls();
   }
 
@@ -5908,6 +5974,22 @@ ${SITE_READER_RULE_EN}`;
     });
     document.querySelectorAll('[data-prompt]').forEach((card) => {
       card.addEventListener('click', () => {
+        const promptMode = card.dataset.promptMode;
+        if (promptMode === 'coder') {
+          selectedModel = 'coder';
+          currentMode = 'quick';
+          writeStorage(STORAGE.model, selectedModel);
+          writeStorage(STORAGE.mode, currentMode);
+        } else if (promptMode === 'think') {
+          selectedModel = 'v1';
+          currentMode = 'think';
+          writeStorage(STORAGE.model, selectedModel);
+          writeStorage(STORAGE.mode, currentMode);
+        }
+        if (promptMode) {
+          renderModelSelector();
+          renderMode();
+        }
         refs.messageInput.value = currentLanguage === 'en' && card.dataset.promptEn ? card.dataset.promptEn : card.dataset.prompt;
         autoResizeInput();
         renderComposerState();
@@ -5926,6 +6008,9 @@ ${SITE_READER_RULE_EN}`;
     refs.messageInput.addEventListener('input', () => {
       autoResizeInput();
       renderComposerState();
+    });
+    refs.messageInput.addEventListener('focus', () => {
+      requestAnimationFrame(syncViewportHeight);
     });
     refs.messageInput.addEventListener('keydown', (event) => {
       const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -6008,6 +6093,22 @@ ${SITE_READER_RULE_EN}`;
       const message = chat && chat.messages.find((item) => item.id === actionButton.dataset.messageId);
       if (!message) return;
       const action = actionButton.dataset.action;
+      if (action === 'toggle-user-prompt') {
+        if (expandedUserPrompts.has(message.id)) expandedUserPrompts.delete(message.id);
+        else expandedUserPrompts.add(message.id);
+        messageElementCache = new WeakMap();
+        const article = actionButton.closest('.message');
+        const isLast = chat.messages[chat.messages.length - 1].id === message.id;
+        const next = createMessageElement(message, isLast);
+        next.style.animation = 'none';
+        if (article) article.replaceWith(next);
+        else renderMessages();
+        refreshIcons();
+        const nextToggle = next.querySelector('[data-action="toggle-user-prompt"]');
+        if (nextToggle) nextToggle.focus({ preventScroll: true });
+        updateScrollControls();
+        return;
+      }
       if (action === 'view-image') {
         openImageLightbox(actionButton.dataset.imageSrc, actionButton.alt);
         return;
@@ -6197,7 +6298,11 @@ ${SITE_READER_RULE_EN}`;
       showToast('Интернет-соединение потеряно. Ответы будут доступны после восстановления сети.', 'warning');
     });
     window.addEventListener('beforeunload', saveChats);
-    if (window.visualViewport) window.visualViewport.addEventListener('resize', syncViewportHeight);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewportHeight);
+      window.visualViewport.addEventListener('scroll', syncViewportHeight);
+    }
+    window.addEventListener('resize', syncViewportHeight);
   }
 
   function loadProjects() {

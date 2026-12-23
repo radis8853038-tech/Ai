@@ -7080,3 +7080,186 @@ html[data-theme="light"] .model-dropdown {
     width: 100%;
   }
 }
+
+html {
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
+.prompt-card-copy strong {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.user-prompt-content {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.user-prompt-content .user-text {
+  display: block;
+}
+
+.user-prompt-content.is-collapsed {
+  padding-bottom: 10px;
+}
+
+.user-prompt-content.is-collapsed .user-text {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+}
+
+.user-prompt-toggle {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 34px;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 0 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--panel-raised);
+  color: var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.1);
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease, transform 0.18s var(--ease-spring);
+}
+
+.user-prompt-toggle:hover {
+  border-color: var(--accent);
+  background: var(--panel-hover);
+  color: var(--text);
+  transform: translateY(-1px);
+}
+
+.user-prompt-toggle:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.user-prompt-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+
+.dynamic-island.is-thinking {
+  border-color: rgba(196, 181, 253, 0.46);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.42), 0 0 30px rgba(167, 139, 250, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  animation: dynamicIslandThinkGlow 2.4s ease-in-out infinite;
+}
+
+.dynamic-island.is-thinking .dynamic-island-logo .qa-logo {
+  animation: dynamicIslandThinkPulse 1.8s ease-in-out infinite;
+}
+
+.dynamic-island.is-coder {
+  border-color: rgba(52, 211, 153, 0.38);
+}
+
+.dynamic-island.is-coder .dynamic-island-logo .qa-logo {
+  animation-duration: 1s;
+}
+
+.dynamic-island.is-typing .dynamic-island-logo .qa-logo {
+  animation-duration: 1.2s;
+}
+
+@keyframes dynamicIslandThinkGlow {
+  50% {
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.42), 0 0 42px rgba(167, 139, 250, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+}
+
+@keyframes dynamicIslandThinkPulse {
+  50% {
+    filter: drop-shadow(0 0 17px rgba(196, 181, 253, 0.85));
+    transform: scale(1.1);
+  }
+}
+
+.scroll-down-button {
+  background: rgba(15, 18, 28, 0.72);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme="light"] .scroll-down-button {
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--text-soft);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.scroll-down-button:active {
+  transform: scale(0.94);
+}
+
+@media (max-width: 640px) {
+  .composer-area {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .composer {
+    padding-right: max(10px, env(safe-area-inset-right));
+    padding-left: max(10px, env(safe-area-inset-left));
+  }
+
+  .composer-toolbar,
+  .composer-actions {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .composer-modes {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .composer-actions {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  .send-button {
+    width: 46px;
+    min-width: 46px;
+    height: 46px;
+  }
+
+  .composer textarea {
+    max-height: 156px;
+    font-size: 16px;
+    transition: height 180ms var(--ease-spring);
+  }
+
+  .dynamic-island-status {
+    max-width: 190px;
+  }
+
+  .user-prompt-toggle {
+    min-height: 38px;
+  }
+}
+
+@media (max-width: 360px) {
+  .send-button {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dynamic-island.is-thinking,
+  .dynamic-island.is-thinking .dynamic-island-logo .qa-logo {
+    animation: none;
+  }
+
+  .composer textarea {
+    transition: none;
+  }
+}
