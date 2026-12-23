@@ -8,7 +8,10 @@ const UPSTREAM_HEADER_TIMEOUT_MS = 15000;
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const FALLBACK_MODEL = 'deepseek-v4-1-flash';
 const MODEL_CHAIN = ['deepseek-v4-pro', 'deepseek-v4-pro-route-2', 'deepseek-v4-1-flash', 'deepseek-v4-1-flash-route-2'];
-const ALLOWED_MODEL_IDS = new Set(MODEL_CHAIN);
+const FAST_MODEL_CHAIN = [FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', DEFAULT_MODEL, 'deepseek-v4-pro-route-2'];
+const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN]);
+const NORMAL_MAX_TOKENS = 2048;
+const DEEP_THINK_MAX_TOKENS = 4000;
 const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
 const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
@@ -18,7 +21,7 @@ const RATE_LIMIT_MAX_REQUESTS = 12;
 const MAX_RATE_LIMIT_CLIENTS = 1000;
 const MAX_REQUEST_BODY_BYTES = 200000;
 const ALLOWED_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'thinking'];
-const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer|polza(?:\.ai|\s+ai)?|neuraldeep|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
+const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
 function buildUpstreamChatUrl(rawUrl) {
   const base = String(rawUrl || '').replace(/\s+/g, '').replace(/\/+$/, '');
   if (!base) return '';
@@ -595,7 +598,7 @@ function filterSseBlockBrands(block) {
   if (data.trim() === '[DONE]') return filterThirdPartyAiBrands(source);
   try {
     const payload = JSON.parse(data);
-    const filtered = JSON.stringify(filterStreamPayloadBrands(payload));
+    const filtered = filterThirdPartyAiBrands(JSON.stringify(filterStreamPayloadBrands(payload)));
     return [...otherLines, `data: ${filtered}`].join('\n');
   } catch (error) {
     return filterThirdPartyAiBrands(source);
@@ -748,8 +751,9 @@ function applyTierLimits(payload, limits) {
   const isCoderRequest = payload.coder === true
     || payload.selectedModel === 'coder'
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
-  payload.model = ALLOWED_MODEL_IDS.has(payload.model) ? payload.model : DEFAULT_MODEL;
-  const tokenLimit = isDeepThinkRequest ? limits.deepThinkMaxTokens : limits.maxTokens;
+  const modelChain = isDeepThinkRequest || isCoderRequest ? MODEL_CHAIN : FAST_MODEL_CHAIN;
+  payload.model = modelChain[0];
+  const tokenLimit = isDeepThinkRequest ? DEEP_THINK_MAX_TOKENS : NORMAL_MAX_TOKENS;
   const requestedTokens = Number(payload.max_tokens);
   payload.max_tokens = Math.max(1, Math.floor(Math.min(Number.isFinite(requestedTokens) && requestedTokens > 0 ? requestedTokens : tokenLimit, tokenLimit)));
   payload.thinking = { type: isDeepThinkRequest ? 'enabled' : 'disabled' };
@@ -762,7 +766,7 @@ function applyTierLimits(payload, limits) {
   delete payload.max_output_tokens;
   delete payload.reasoning_max_tokens;
   delete payload.reasoning_effort;
-  return { isDeepThinkRequest, isCoderRequest };
+  return { isDeepThinkRequest, isCoderRequest, modelChain };
 }
 
 function applyReasoningCorridor(payload, limits, { isDeepThinkRequest, isCoderRequest }) {
@@ -920,7 +924,7 @@ export default {
     const primaryChatUrl = buildUpstreamChatUrl(rawUpstreamBase);
     const apiChatUrl = withApiSubdomain(primaryChatUrl);
     const chatUrls = apiChatUrl && apiChatUrl !== primaryChatUrl ? [primaryChatUrl, apiChatUrl] : [primaryChatUrl];
-    const modelChain = [upstreamPayload.model, ...MODEL_CHAIN.filter((model) => model !== upstreamPayload.model)];
+    const modelChain = tierResult.modelChain;
     const fetchUpstreamAt = (chatUrl, requestBody) => fetch(chatUrl, {
       method: 'POST',
       headers: {
@@ -1064,7 +1068,7 @@ export default {
     } else if (responseBody) {
       const text = await responseBody.text().catch(() => '');
       try {
-        responseBody = JSON.stringify(filterStreamPayloadBrands(JSON.parse(text)));
+        responseBody = filterThirdPartyAiBrands(JSON.stringify(filterStreamPayloadBrands(JSON.parse(text))));
       } catch (error) {
         responseBody = filterThirdPartyAiBrands(text);
       }
