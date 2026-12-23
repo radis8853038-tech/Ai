@@ -29,9 +29,9 @@
   </script>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=36">
+  <link rel="stylesheet" href="style.css?v=37">
   <link rel="stylesheet" href="legal.css">
 </head>
 <body>
@@ -204,6 +204,10 @@
             <i data-lucide="info"></i>
             <span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span>
           </button>
+          <button class="settings-button" id="scratchpad-toggle" type="button">
+            <i data-lucide="notebook-pen"></i>
+            <span data-i18n="📝 Блокнот">📝 Блокнот</span>
+          </button>
           <button class="settings-button legal-sidebar-button" id="legal-info-button" type="button">
             <i data-lucide="scale"></i>
             <span data-i18n="О сервисе и правовая информация">О сервисе и правовая информация</span>
@@ -211,6 +215,21 @@
         </div>
       </div>
     </aside>
+
+    <aside class="scratchpad-panel" id="scratchpad-panel" aria-label="Блокнот" hidden>
+      <div class="scratchpad-head">
+        <div><span class="modal-eyebrow">Quasar</span><h2>📝 Блокнот</h2></div>
+        <button class="icon-button" id="scratchpad-close" type="button" aria-label="Закрыть блокнот" data-i18n-aria-label="Закрыть блокнот"><i data-lucide="x"></i></button>
+      </div>
+      <p class="scratchpad-hint">Фрагменты сохраняются в этом браузере. Их можно редактировать и скачать одним файлом.</p>
+      <div class="scratchpad-items" id="scratchpad-items"></div>
+      <div class="scratchpad-actions">
+        <button class="secondary-button" id="scratchpad-download-md" type="button">Скачать .md</button>
+        <button class="secondary-button" id="scratchpad-download-txt" type="button">Скачать .txt</button>
+        <button class="secondary-button danger-button" id="scratchpad-clear" type="button">Очистить</button>
+      </div>
+    </aside>
+    <div class="scratchpad-overlay" id="scratchpad-overlay" hidden></div>
 
     <button class="sidebar-overlay" id="sidebar-overlay" type="button" aria-label="Закрыть меню" data-i18n-aria-label="Закрыть меню" hidden></button>
 
@@ -244,6 +263,7 @@
               </svg>
               <span class="model-code-icon" id="model-code-icon" hidden>&lt;/&gt;</span>
               <span id="model-selector-label">Quasar v1.0</span>
+              <span class="gateway-status" id="gateway-status" data-status="online" role="status" aria-label="Шлюз онлайн" title="Шлюз онлайн"><span class="gateway-status-dot" aria-hidden="true"></span><span class="gateway-status-text">Шлюз</span></span>
               <i class="model-selector-chevron" data-lucide="chevron-down"></i>
             </button>
             <div class="model-dropdown" id="model-dropdown" role="menu" aria-label="Выбор модели" data-i18n-aria-label="Выбор модели" hidden>
@@ -270,6 +290,7 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <button class="focus-mode-button" id="focus-mode-toggle" type="button" aria-pressed="false" aria-label="Включить фокус-режим" data-i18n-aria-label="Включить фокус-режим" title="Фокус-режим"><span aria-hidden="true">⛶</span><span data-i18n="Фокус">Фокус</span></button>
           <span class="model-pill" id="top-model-pill">⚡ Quasar Flash</span>
           <button class="language-toggle" id="language-toggle" type="button" aria-label="Переключить язык" data-i18n-aria-label="Переключить язык">
             <span data-lang="ru" class="active">RU</span><span class="language-divider">/</span><span data-lang="en">EN</span>
@@ -575,6 +596,7 @@
       <div class="export-options">
         <button type="button" data-export-format="md"><span><i data-lucide="file-text"></i></span><div><strong>Markdown (.md)</strong><small data-i18n="С сохранением форматирования">С сохранением форматирования</small></div><i data-lucide="download"></i></button>
         <button type="button" data-export-format="txt"><span><i data-lucide="file"></i></span><div><strong data-i18n="Текст (.txt)">Текст (.txt)</strong><small data-i18n="Простой текст без разметки">Простой текст без разметки</small></div><i data-lucide="download"></i></button>
+        <button type="button" data-export-format="html"><span><i data-lucide="globe"></i></span><div><strong data-i18n="Сохранить чат в HTML">Сохранить чат в HTML</strong><small data-i18n="Автономный файл для чтения офлайн">Автономный файл для чтения офлайн</small></div><i data-lucide="download"></i></button>
       </div>
     </section>
   </div>
@@ -611,6 +633,7 @@
   </div>
 
   <button class="ask-selection-pill" id="ask-selection-pill" type="button" hidden>💬 <span data-i18n="Спросить об этом">Спросить об этом</span></button>
+  <button class="ask-selection-pill selection-quote-button" id="insert-selection-quote" type="button" hidden>❝ <span data-i18n="Вставить цитату">Вставить цитату</span></button>
 
   <div class="modal" id="project-modal" hidden>
     <div class="modal-backdrop" data-close-modal="project-modal"></div>
@@ -649,9 +672,9 @@
 
   <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/common.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=40"></script>
+  <script defer src="app.js?v=41"></script>
 </body>
 </html>

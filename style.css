@@ -7757,6 +7757,276 @@ button:not(:disabled):active {
   }
 }
 
+.focus-mode-button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text-soft);
+  font-size: 11px;
+  white-space: nowrap;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.focus-mode-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.gateway-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--faint);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.gateway-status-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.1), 0 0 9px rgba(52, 211, 153, 0.45);
+}
+
+.gateway-status[data-status="degraded"] .gateway-status-dot {
+  background: var(--warning);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.1), 0 0 9px rgba(251, 191, 36, 0.45);
+}
+
+.gateway-status[data-status="error"] .gateway-status-dot {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.1), 0 0 9px rgba(251, 113, 133, 0.45);
+}
+
+.app-shell.focus-mode .sidebar,
+.app-shell.focus-mode .sidebar-overlay,
+.app-shell.focus-mode .topbar-left,
+.app-shell.focus-mode .topbar-actions .model-pill,
+.app-shell.focus-mode .topbar-actions .language-toggle,
+.app-shell.focus-mode .topbar-actions #theme-toggle,
+.app-shell.focus-mode .dynamic-island,
+.app-shell.focus-mode .prompt-studio,
+.app-shell.focus-mode .composer-disclaimer,
+.app-shell.focus-mode .message-avatar,
+.app-shell.focus-mode .message-meta,
+.app-shell.focus-mode .message-actions,
+.app-shell.focus-mode .follow-up-chips,
+.app-shell.focus-mode .generation-metadata,
+.app-shell.focus-mode .scroll-down-button,
+.app-shell.focus-mode .composer-modes,
+.app-shell.focus-mode .prompt-templates-picker,
+.app-shell.focus-mode .attachment-picker,
+.app-shell.focus-mode .voice-button {
+  display: none !important;
+}
+
+.app-shell.focus-mode .main-panel {
+  width: 100%;
+}
+
+.app-shell.focus-mode .topbar {
+  justify-content: flex-end;
+  padding-right: 18px;
+  padding-left: 18px;
+}
+
+.app-shell.focus-mode .topbar-actions {
+  margin-left: auto;
+}
+
+.app-shell.focus-mode .message-list,
+.app-shell.focus-mode .composer {
+  max-width: 1100px;
+}
+
+.scratchpad-overlay {
+  position: fixed;
+  z-index: 135;
+  inset: 0;
+  background: rgba(3, 7, 18, 0.42);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.scratchpad-panel {
+  position: fixed;
+  z-index: 140;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  width: min(380px, calc(100vw - 32px));
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 22px;
+  background: var(--panel-solid);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transform: translateX(110%);
+  transition: transform 0.18s var(--ease-spring);
+  backdrop-filter: blur(30px) saturate(180%);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+}
+
+.scratchpad-panel.open {
+  transform: translateX(0);
+}
+
+.scratchpad-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.scratchpad-head h2 {
+  margin: 3px 0 0;
+  font-size: 20px;
+}
+
+.scratchpad-hint,
+.scratchpad-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.scratchpad-items {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  gap: 10px;
+  overflow-y: auto;
+  align-content: start;
+}
+
+.scratchpad-item {
+  display: grid;
+  gap: 8px;
+  padding: 11px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+}
+
+.scratchpad-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.scratchpad-item-head strong {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scratchpad-remove {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  flex: 0 0 auto;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.scratchpad-remove:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.scratchpad-textarea {
+  width: 100%;
+  min-height: 100px;
+  resize: vertical;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: 0;
+  background: var(--bg-soft);
+  color: var(--text-soft);
+  font: 12px/1.55 inherit;
+}
+
+.scratchpad-textarea:focus {
+  border-color: var(--accent);
+}
+
+.scratchpad-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-top: 4px;
+}
+
+.scratchpad-actions .secondary-button {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 10px;
+}
+
+.math-fallback {
+  font-family: "STIX Two Math", "Cambria Math", "Times New Roman", serif;
+  white-space: nowrap;
+}
+
+.selection-quote-button {
+  transform: none;
+}
+
+@media (max-width: 640px) {
+  .focus-mode-button {
+    width: 34px;
+    min-width: 34px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .focus-mode-button span:last-child,
+  .gateway-status-text {
+    display: none;
+  }
+
+  .app-shell.focus-mode .topbar {
+    min-height: 60px;
+  }
+
+  .scratchpad-panel {
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: calc(100vw - 16px);
+    padding: 14px;
+    border-radius: 18px;
+  }
+
+  .scratchpad-actions .secondary-button {
+    flex-basis: calc(50% - 4px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .message,
   .modal-card,
@@ -7764,6 +8034,10 @@ button:not(:disabled):active {
   .toast,
   .thinking-content:not([hidden]) {
     animation: none !important;
+  }
+
+  .scratchpad-panel {
+    transition: none !important;
   }
 
   button:not(:disabled):active {
