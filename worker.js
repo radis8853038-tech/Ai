@@ -15,7 +15,7 @@ const RATE_LIMIT_WINDOW_MS = 60000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
 const MAX_RATE_LIMIT_CLIENTS = 1000;
 const MAX_REQUEST_BODY_BYTES = 200000;
-const UPSTREAM_PAYLOAD_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'repetition_penalty', 'reasoning_effort'];
+const UPSTREAM_PAYLOAD_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens'];
 const requestLog = new Map();
 
 const TIER_LIMITS = {
@@ -598,8 +598,8 @@ function trimMessages(messages, limits) {
 }
 
 function applyTierLimits(payload, limits) {
+  const isDeepThinkRequest = payload.deep_thinking === true;
   const hasReasoningEffort = typeof payload.reasoning_effort === 'string' && payload.reasoning_effort.trim().length > 0;
-  const isDeepThinkRequest = payload.deep_thinking === true || (payload.deep_thinking === undefined && hasReasoningEffort);
   if (isDeepThinkRequest && !hasReasoningEffort) payload.reasoning_effort = 'high';
   const isCoderRequest = payload.coder === true
     || payload.selectedModel === 'coder'
@@ -632,21 +632,18 @@ function applyReasoningCorridor(payload, limits, { isDeepThinkRequest, isCoderRe
   dynamicMessage.content = `${DYNAMIC_CONTEXT_MARKER}\n${`${rule}\n\n${body}`.slice(0, limits.dynamicContextCharacters)}`;
 }
 
-function createUpstreamPayload(payload) {
+function createUpstreamPayload(payload, { isDeepThinkRequest = false } = {}) {
   const upstream = {};
   for (const field of UPSTREAM_PAYLOAD_FIELDS) {
     if (payload[field] !== undefined) upstream[field] = payload[field];
   }
   upstream.stream = true;
-  upstream.repetition_penalty = 1.08;
   if (upstream.temperature !== undefined) {
     const temperature = Number(upstream.temperature);
     upstream.temperature = Number.isFinite(temperature) ? Math.max(0, Math.min(2, temperature)) : 0.65;
   }
-  if (typeof upstream.reasoning_effort === 'string' && upstream.reasoning_effort.trim()) {
-    upstream.reasoning_effort = upstream.reasoning_effort.trim().slice(0, 32);
-  } else {
-    delete upstream.reasoning_effort;
+  if (isDeepThinkRequest && typeof payload.reasoning_effort === 'string' && payload.reasoning_effort.trim()) {
+    upstream.reasoning_effort = payload.reasoning_effort.trim().slice(0, 32);
   }
   return upstream;
 }
@@ -748,13 +745,13 @@ export default {
     const { isDeepThinkRequest } = tierResult;
 
     payload.stream = true;
-    payload.repetition_penalty = 1.08;
     if (!isDeepThinkRequest) {
       for (const field of ['reasoning', 'reasoning_content', 'include_reasoning', 'think', 'reasoning_effort']) {
         delete payload[field];
       }
     }
 
+    const upstreamPayload = createUpstreamPayload(payload, tierResult);
     const upstreamController = new AbortController();
     const removeAbortListener = forwardAbortSignal(request.signal, upstreamController);
     let upstreamTimedOut = false;
@@ -765,20 +762,28 @@ export default {
       upstreamController.abort(error);
     }, UPSTREAM_HEADER_TIMEOUT_MS);
 
+    const fetchUpstream = (body) => fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream',
+        'Authorization': `Bearer ${env.NEURALDEEP_API_KEY}`,
+        'User-Agent': UPSTREAM_USER_AGENT
+      },
+      body: JSON.stringify(body),
+      signal: upstreamController.signal,
+      cache: 'no-store'
+    });
+
     let upstream;
     try {
-      upstream = await fetch(`${baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'text/event-stream',
-          'Authorization': `Bearer ${env.NEURALDEEP_API_KEY}`,
-          'User-Agent': UPSTREAM_USER_AGENT
-        },
-        body: JSON.stringify(createUpstreamPayload(payload)),
-        signal: upstreamController.signal,
-        cache: 'no-store'
-      });
+      upstream = await fetchUpstream(upstreamPayload);
+      if (isDeepThinkRequest && upstream.status === 400 && upstreamPayload.reasoning_effort) {
+        if (upstream.body) await upstream.body.cancel().catch(() => {});
+        const retryPayload = { ...upstreamPayload };
+        delete retryPayload.reasoning_effort;
+        upstream = await fetchUpstream(retryPayload);
+      }
     } catch (error) {
       clearTimeout(upstreamTimeout);
       removeAbortListener();
