@@ -167,22 +167,22 @@
               <button type="button" role="menuitem" data-profile-action="stats"><span aria-hidden="true">📊</span><span data-i18n="Статистика">Статистика</span></button>
               <button type="button" role="menuitem" data-profile-action="all-settings"><span aria-hidden="true">⚙️</span><span data-i18n="Все настройки (45 функций)">Все настройки (45 функций)</span></button>
             </div>
-            <div class="usage-reset" id="usage-reset">Обновление через 00:00</div>
+            <div class="usage-reset" id="usage-reset" hidden></div>
             <button class="share-button" id="share-button" type="button"><i data-lucide="share-2"></i><span data-i18n="Поделиться ссылкой">Поделиться ссылкой</span></button>
             <div class="usage-block">
               <div class="usage-label">
-                <span id="quick-usage-label">Обычные (v1.0 + Flash): 10 / 10</span>
-                <span id="quick-usage-value">10</span>
+                <span id="quick-usage-label">Обычные (v1.0 + Flash): 100 / 100</span>
+                <span id="quick-usage-value">100</span>
               </div>
               <div class="progress-track"><div class="progress-fill quick-fill" id="quick-usage-bar"></div></div>
               <div class="usage-label">
-                <span id="coder-usage-label">Quasar Coder: 2 / 2</span>
-                <span id="coder-usage-value">2</span>
+                <span id="coder-usage-label">Quasar Coder: 15 / 15</span>
+                <span id="coder-usage-value">15</span>
               </div>
               <div class="progress-track"><div class="progress-fill coder-fill" id="coder-usage-bar"></div></div>
               <div class="usage-label">
-                <span id="think-usage-label">DeepThink: 1 / 1</span>
-                <span id="think-usage-value">1</span>
+                <span id="think-usage-label">DeepThink: 8 / 8</span>
+                <span id="think-usage-value">8</span>
               </div>
               <div class="progress-track"><div class="progress-fill think-fill" id="think-usage-bar"></div></div>
               <div class="usage-label">
@@ -459,7 +459,7 @@
       <div class="plan-comparison">
         <article class="plan-card active">
           <div class="plan-card-head"><strong>Free</strong><span>0 ₽</span></div>
-          <p>10 обычных запросов · 2 Coder · 1 DeepThink в день</p>
+          <p>100 обычных запросов · 15 Quasar Coder · 8 DeepThink навсегда после регистрации</p>
           <small>Свой промпт: 1 000 символов · Reader/поиск: 6 000 символов</small>
           <em>Текущий тариф</em>
         </article>
@@ -630,6 +630,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=35"></script>
+  <script defer src="app.js?v=36"></script>
 </body>
 </html>

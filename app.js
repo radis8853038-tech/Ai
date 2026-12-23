@@ -226,6 +226,7 @@ ${SITE_READER_RULE_EN}`;
     { cmd: '/идеи', label: '💡 /идеи — предложи идеи', insert: 'Предложи несколько творческих идей по теме. ' }
   ];
   const DEFAULT_MODEL = 'deepseek-v4-pro';
+  const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer|polza(?:\.ai|\s+ai)?|neuraldeep|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
   const FIRST_BYTE_TIMEOUT_MS = 15000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
   const STREAM_RENDER_INTERVAL_MS = 50;
@@ -262,10 +263,10 @@ ${SITE_READER_RULE_EN}`;
       name: 'Free',
       label: 'Free (Бесплатный доступ)',
       price: '0 ₽',
-      durationMs: 24 * 60 * 60 * 1000,
-      quickLimit: 10,
-      coderLimit: 2,
-      thinkLimit: 1,
+      durationMs: null,
+      quickLimit: 100,
+      coderLimit: 15,
+      thinkLimit: 8,
       uploadLimit: 0,
       customPromptLimit: 1000,
       siteBudgetCharacters: 6000,
@@ -572,7 +573,7 @@ ${SITE_READER_RULE_EN}`;
     'Проверяю полноту ответа...': 'Checking answer completeness...',
     'Завершаю рассуждение...': 'Completing reasoning...',
     'Формирую итог...': 'Forming the conclusion...',
-    'Бесплатный доступ с автоматическим обновлением счётчиков каждый день.': 'Free access with counters automatically reset every day.',
+    'Бесплатный доступ с разовым стартовым пакетом навсегда.': 'Free access with a one-time lifetime starter pack.',
     'Ежедневные запросы': 'Daily requests',
     'Quasar Coder + DeepThink списывает оба лимита одновременно.': 'Quasar Coder + DeepThink uses both limits at the same time.',
     'Защита от спама': 'Spam protection',
@@ -598,7 +599,7 @@ ${SITE_READER_RULE_EN}`;
     'Изображение имеет нулевой размер.': 'The image has zero dimensions.',
     'Браузер не смог подготовить изображение.': 'The browser could not prepare the image.',
     'Не удалось прочитать текстовый файл.': 'Could not read the text file.',
-    'Дневной лимит исчерпан на сегодня: {details}.': 'Daily limit reached: {details}.',
+    'Лимит тарифа исчерпан: {details}.': 'Plan limit reached: {details}.',
     'Превышен лимит: не более 12 запросов в минуту. Подождите немного': 'Rate limit exceeded: no more than 12 requests per minute. Please wait a little.',
     'Подождите ещё {seconds} сек перед следующим запросом': 'Wait {seconds}s before the next request',
     'Доступ по этому домену запрещён сервером. Проверьте адрес Worker или настройки доступа.': 'Access to this domain is forbidden by the server. Check the Worker URL or access settings.',
@@ -970,6 +971,18 @@ ${SITE_READER_RULE_EN}`;
     return `${year}-${month}-${day}`;
   }
 
+  function createUsageState(plan, now = Date.now()) {
+    return {
+      date: getDayKey(),
+      plan: plan.id,
+      resetAt: plan.durationMs ? now + plan.durationMs : null,
+      general: 0,
+      coder: 0,
+      think: 0,
+      uploads: 0
+    };
+  }
+
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
   const MAX_TEXT_FILE_SIZE = 2 * 1024 * 1024;
   const IMAGE_FILE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
@@ -1131,8 +1144,8 @@ ${SITE_READER_RULE_EN}`;
   let siteReaderEnabled = readStorage(STORAGE.siteReader, false) === true;
   let currentLanguage = readStorage(STORAGE.language, 'ru') === 'en' ? 'en' : 'ru';
   let selectedModel = readStorage(STORAGE.model, 'v1') === 'coder' ? 'coder' : 'v1';
-  let usage = readStorage(STORAGE.usage, { date: getDayKey(), plan: ACTIVE_PLAN, resetAt: Date.now() + QUASAR_PLANS[ACTIVE_PLAN].durationMs, general: 0, coder: 0, think: 0, uploads: 0 });
-  if (!usage || typeof usage !== 'object') usage = { date: getDayKey(), plan: ACTIVE_PLAN, resetAt: Date.now() + QUASAR_PLANS[ACTIVE_PLAN].durationMs, general: 0, coder: 0, think: 0, uploads: 0 };
+  let usage = readStorage(STORAGE.usage, createUsageState(QUASAR_PLANS[ACTIVE_PLAN]));
+  if (!usage || typeof usage !== 'object') usage = createUsageState(QUASAR_PLANS[ACTIVE_PLAN]);
   usage.general = Number(usage.general ?? usage.quick) || 0;
   usage.coder = Number(usage.coder) || 0;
   usage.think = Number(usage.think) || 0;
@@ -1400,20 +1413,27 @@ ${SITE_READER_RULE_EN}`;
     const now = Date.now();
     const today = getDayKey();
     const plan = getPlan();
-    const duration = plan.durationMs || DAY_DURATION_MS;
-    const dateExpired = plan.id !== 'pro' && usage.date !== today;
+    const isLifetime = !plan.durationMs;
+    const dateExpired = !isLifetime && plan.id !== 'pro' && usage.date !== today;
     if (usage.plan !== plan.id || dateExpired) {
-      usage = { date: today, plan: plan.id, resetAt: now + duration, general: 0, coder: 0, think: 0, uploads: 0 };
+      usage = createUsageState(plan, now);
       saveUsage();
       return;
     }
+    if (isLifetime) {
+      if (usage.resetAt !== null) {
+        usage.resetAt = null;
+        saveUsage();
+      }
+      return;
+    }
     if (!usage.resetAt) {
-      usage.resetAt = now + duration;
+      usage.resetAt = now + (plan.durationMs || DAY_DURATION_MS);
       saveUsage();
       return;
     }
     if (now >= Number(usage.resetAt)) {
-      usage = { date: today, plan: plan.id, resetAt: now + duration, general: 0, coder: 0, think: 0, uploads: 0 };
+      usage = createUsageState(plan, now);
       saveUsage();
     }
   }
@@ -2171,7 +2191,14 @@ ${SITE_READER_RULE_EN}`;
 
   function updateUsageResetLabel() {
     if (!refs.usageReset) return;
-    const resetAt = Number(usage.resetAt) || Date.now() + DAY_DURATION_MS;
+    const plan = getPlan();
+    const resetAt = Number(usage.resetAt);
+    if (plan.id !== 'pro' || !resetAt) {
+      refs.usageReset.hidden = true;
+      refs.usageReset.textContent = '';
+      return;
+    }
+    refs.usageReset.hidden = false;
     const remaining = Math.max(0, resetAt - Date.now());
     const hours = Math.floor(remaining / 3600000);
     const minutes = Math.floor((remaining % 3600000) / 60000);
@@ -4052,7 +4079,7 @@ ${SITE_READER_RULE_EN}`;
       ru: exhausted.map((item) => `${item.label} (${Number(usage[item.key]) || 0} / ${item.limit})`).join(', '),
       en: exhausted.map((item) => `${I18N_EN[item.label] || item.label} (${Number(usage[item.key]) || 0} / ${item.limit})`).join(', ')
     };
-    showToast('Дневной лимит исчерпан на сегодня: {details}.', 'warning', {
+    showToast('Лимит тарифа исчерпан: {details}.', 'warning', {
       label: 'Лимиты Free',
       onClick: openFreeLimits
     }, { details });
@@ -4136,12 +4163,16 @@ ${SITE_READER_RULE_EN}`;
     writeStorage(STORAGE.rate, requestTimestamps);
   }
 
+  function filterThirdPartyAiBrands(text) {
+    return String(text ?? '').replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}Quasar AI`);
+  }
+
   function cleanStreamText(text) {
-    return String(text || '').replace(/[ \t]*[\u4e00-\u9fff\u3400-\u4dbf]+[ \t]*/g, (match) => {
+    return filterThirdPartyAiBrands(String(text || '').replace(/[ \t]*[\u4e00-\u9fff\u3400-\u4dbf]+[ \t]*/g, (match) => {
       const leadingSpace = /^[ \t]/.test(match);
       const trailingSpace = /[ \t]$/.test(match);
       return leadingSpace && trailingSpace ? ' ' : '';
-    });
+    }));
   }
 
   function partialTagSuffix(text, tag) {
@@ -4865,6 +4896,7 @@ ${SITE_READER_RULE_EN}`;
           messages: requestMessages,
           stream: true,
           max_tokens: requestMode === 'think' ? getPlan().deepThinkMaxTokens : getPlan().maxTokens,
+          thinking: { type: requestMode === 'think' ? 'enabled' : 'disabled' },
           temperature: getRequestTemperature(requestMode, requestSelectedModel),
           ...(requestSelectedModel === 'coder' ? { coder: true } : {}),
           ...(requestMode === 'think' ? { deep_thinking: true, reasoning_effort: 'high' } : {})
