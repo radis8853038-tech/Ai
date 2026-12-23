@@ -7,6 +7,7 @@ const UPSTREAM_USER_AGENT = 'QuasarAI-Proxy/1.0';
 const UPSTREAM_HEADER_TIMEOUT_MS = 15000;
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const FALLBACK_MODEL = 'deepseek-v4-1-flash';
+const MODEL_CHAIN = ['deepseek-v4-pro', 'deepseek-v4-pro-route-2', 'deepseek-v4-1-flash', 'deepseek-v4-1-flash-route-2'];
 const ALLOWED_MODEL_IDS = new Set([DEFAULT_MODEL]);
 const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
@@ -688,8 +689,6 @@ function trimMessages(messages, limits) {
 
 function applyTierLimits(payload, limits) {
   const isDeepThinkRequest = payload.deep_thinking === true;
-  const hasReasoningEffort = typeof payload.reasoning_effort === 'string' && payload.reasoning_effort.trim().length > 0;
-  if (isDeepThinkRequest && !hasReasoningEffort) payload.reasoning_effort = 'high';
   const isCoderRequest = payload.coder === true
     || payload.selectedModel === 'coder'
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
@@ -704,6 +703,7 @@ function applyTierLimits(payload, limits) {
   delete payload.tier;
   delete payload.max_completion_tokens;
   delete payload.reasoning_max_tokens;
+  delete payload.reasoning_effort;
   return { isDeepThinkRequest, isCoderRequest };
 }
 
@@ -732,12 +732,11 @@ function createUpstreamPayload(payload, { isDeepThinkRequest = false } = {}) {
     const temperature = Number(upstream.temperature);
     upstream.temperature = Number.isFinite(temperature) ? Math.max(0, Math.min(2, temperature)) : 0.65;
   }
-  if (isDeepThinkRequest && typeof payload.reasoning_effort === 'string' && payload.reasoning_effort.trim()) {
-    upstream.reasoning_effort = payload.reasoning_effort.trim().slice(0, 32);
-  }
   return upstream;
 }
 
+// POST принимается на ЛЮБОМ пути (/), /v1/chat/completions, /chat/completions, /api/chat и т.д.,
+  // чтобы воркер никогда не отдавал собственный 404 из-за лишнего или недостающего слеша.
 export default {
   async fetch(request, env, ctx) {
     const allowedOrigins = getAllowedOrigins(env);
@@ -747,14 +746,23 @@ export default {
       'Access-Control-Allow-Origin': corsOrigin,
       'Vary': 'Origin'
     };
-    const jsonResponse = (data, status, headers = {}) => new Response(JSON.stringify(data), {
-      status,
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        ...corsHeaders,
-        ...headers
+    const jsonResponse = (data, status, headers = {}) => {
+      let body = data;
+      if (body && typeof body === 'object' && body.error !== undefined && status >= 400) {
+        const err = body.error;
+        const rawMessage = typeof err === 'string' ? err : (err && err.message) || 'Ошибка запроса';
+        const code = typeof err === 'object' && err && err.code ? err.code : body.code;
+        body = { ...body, error: { message: filterThirdPartyAiBrands(String(rawMessage)).slice(0, 600), ...(code ? { code } : {}) } };
       }
-    });
+      return new Response(JSON.stringify(body), {
+        status,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          ...corsHeaders,
+          ...headers
+        }
+      });
+    };
 
     if (request.method === 'OPTIONS') {
       if (!isRequestOriginAllowed(request, allowedOrigins, strictOriginCheck)) {
@@ -783,7 +791,7 @@ export default {
       return jsonResponse({ error: 'Too many requests', code: 'RATE_LIMITED' }, 429, { 'Retry-After': '3' });
     }
 
-    const baseUrl = String(env.UPSTREAM_API_URL || '').replace(/\/+$/, '');
+    const rawUpstreamBase = String(env.UPSTREAM_API_URL || '').trim();
     const contentLength = Number(request.headers.get('content-length'));
     if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BODY_BYTES) {
       return jsonResponse({ error: 'Request body too large' }, 413);
@@ -812,7 +820,7 @@ export default {
     if (!env.NEURALDEEP_API_KEY) {
       return jsonResponse({ error: 'Missing NEURALDEEP_API_KEY' }, 500);
     }
-    if (!baseUrl) {
+    if (!rawUpstreamBase) {
       return jsonResponse({ error: 'Missing UPSTREAM_API_URL' }, 500);
     }
 
@@ -852,31 +860,82 @@ export default {
       upstreamController.abort(error);
     }, UPSTREAM_HEADER_TIMEOUT_MS);
 
-    const fetchUpstream = (body) => fetch(`${baseUrl}/chat/completions`, {
+    const buildUpstreamChatUrl = (raw) => {
+      let base = String(raw || '').trim().replace(/\/+$/, '');
+      if (!base) return '';
+      if (/\/chat\/completions$/i.test(base)) return base;
+      if (/\/v1$/i.test(base)) return base + '/chat/completions';
+      return base + '/v1/chat/completions';
+    };
+    const withApiSubdomain = (url) => {
+      try {
+        const parsed = new URL(url);
+        if (parsed.hostname.startsWith('api.')) return '';
+        parsed.hostname = 'api.' + parsed.hostname;
+        return parsed.href;
+      } catch (error) { return ''; }
+    };
+    const buildUpstreamModelsUrl = (raw) => {
+      let base = String(raw || '').trim().replace(/\/+$/, '');
+      if (!base) return '';
+      base = base.replace(/\/chat\/completions$/i, '');
+      if (/\/v1$/i.test(base)) return base + '/models';
+      return base + '/v1/models';
+    };
+    const primaryChatUrl = buildUpstreamChatUrl(env.UPSTREAM_API_URL);
+    const apiChatUrl = withApiSubdomain(primaryChatUrl);
+    const chatUrls = apiChatUrl && apiChatUrl !== primaryChatUrl ? [primaryChatUrl, apiChatUrl] : [primaryChatUrl];
+    const fetchUpstreamAt = (chatUrl, requestBody) => fetch(chatUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'text/event-stream',
-        'Authorization': `Bearer ${env.NEURALDEEP_API_KEY}`,
+        'Authorization': 'Bearer ' + env.NEURALDEEP_API_KEY,
         'User-Agent': UPSTREAM_USER_AGENT
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(requestBody),
       signal: upstreamController.signal,
       cache: 'no-store'
     });
-
-    let upstream;
+    const fetchUpstream = (requestBody) => fetchUpstreamAt(chatUrls[0], requestBody);
+    const RETRY_STATUSES = [404, 429, 503];
+    let upstream = null;
+    let lastUpstream = null;
     try {
-      upstream = await fetchUpstream(upstreamPayload);
-      if (isDeepThinkRequest && upstream.status === 400 && upstreamPayload.reasoning_effort) {
+      for (const chatUrl of chatUrls) {
+        for (const chainModel of MODEL_CHAIN) {
+          const attempt = await fetchUpstreamAt(chatUrl, { ...upstreamPayload, model: chainModel });
+          const attemptType = (attempt.headers.get('content-type') || '').toLowerCase();
+          const attemptFailed = RETRY_STATUSES.includes(attempt.status) || attemptType.includes('text/html');
+          if (!attemptFailed) { upstream = attempt; break; }
+          if (attempt.body) await attempt.body.cancel().catch(() => {});
+          lastUpstream = attempt;
+        }
+        if (upstream) break;
+      }
+      if (!upstream && lastUpstream) {
+        try {
+          const modelsResponse = await fetch(buildUpstreamModelsUrl(env.UPSTREAM_API_URL), {
+            headers: { 'Authorization': 'Bearer ' + env.NEURALDEEP_API_KEY, 'User-Agent': UPSTREAM_USER_AGENT },
+            signal: upstreamController.signal,
+            cache: 'no-store'
+          });
+          if (modelsResponse.ok) {
+            const modelsData = await modelsResponse.json().catch(() => null);
+            const list = modelsData && Array.isArray(modelsData.data) ? modelsData.data : (Array.isArray(modelsData) ? modelsData : []);
+            const preferred = list.map((item) => String((item && item.id) || '')).find((id) => /deepseek|qwen|glm/i.test(id));
+            if (preferred) {
+              upstream = await fetchUpstreamAt(chatUrls[0], { ...upstreamPayload, model: preferred });
+            }
+          }
+        } catch (discoveryError) {}
+      }
+      if (!upstream) upstream = lastUpstream;
+      if (upstream && upstream.status === 400 && upstreamPayload.thinking) {
         if (upstream.body) await upstream.body.cancel().catch(() => {});
         const retryPayload = { ...upstreamPayload };
-        delete retryPayload.reasoning_effort;
+        delete retryPayload.thinking;
         upstream = await fetchUpstream(retryPayload);
-      }
-      if ([429, 503].includes(upstream.status) && upstreamPayload.model === DEFAULT_MODEL) {
-        if (upstream.body) await upstream.body.cancel().catch(() => {});
-        upstream = await fetchUpstream({ ...upstreamPayload, model: FALLBACK_MODEL });
       }
     } catch (error) {
       clearTimeout(upstreamTimeout);
@@ -885,6 +944,7 @@ export default {
       return jsonResponse({ error: 'Upstream request failed' }, 502);
     }
     clearTimeout(upstreamTimeout);
+
 
     const contentType = upstream.headers.get('Content-Type') || 'application/json';
     const isEventStream = contentType.toLowerCase().includes('text/event-stream');
@@ -897,6 +957,15 @@ export default {
       'X-Accel-Buffering': 'no'
     });
     let responseBody = upstream.body;
+    if (responseBody && !isEventStream && upstream.status >= 400) {
+      const upstreamErrorText = await responseBody.text().catch(() => '');
+      responseBody = null;
+      removeAbortListener();
+      return new Response(JSON.stringify({ error: { message: filterThirdPartyAiBrands(upstreamErrorText || ('Upstream HTTP ' + upstream.status)).slice(0, 600) } }), {
+        status: upstream.status,
+        headers: responseHeaders
+      });
+    }
     if (responseBody) {
       const transform = isEventStream
         ? createBrandFilterTransform(removeAbortListener)

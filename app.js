@@ -1,4 +1,4 @@
-const PROXY_URL = "https://yellow-disk-0bcc.radis8853038.workers.dev";
+const PROXY_URL = "https://yellow-disk-0bcc.radis8853038.workers.dev/v1/chat/completions";
 const APP_NAME = "Quasar";
 const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" class="qa-logo" aria-hidden="true"><path d="M56 60L65 68L60 74L68 80L75 76L82 82L73 89L64 83L69 77L59 70L64 65Z" fill="url(#qa-glass)" stroke="url(#qa-ring)" stroke-width="1.4" stroke-linejoin="round"/> <circle cx="42" cy="45" r="25" stroke="url(#qa-glass)" stroke-width="11" opacity="0.34"/> <circle cx="42" cy="45" r="28" stroke="url(#qa-ring)" stroke-width="1.5"/> <circle cx="42" cy="45" r="22" stroke="url(#qa-ring)" stroke-width="1.2" opacity="0.9"/> <circle cx="42" cy="45" r="25" stroke="#e0f2fe" stroke-width="0.8" opacity="0.42"/> <circle class="qa-shimmer" cx="42" cy="45" r="25" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-dasharray="26 131.1" opacity="0.42"/> <path d="M17 45A25 25 0 0 1 42 20" stroke="#ffffff" stroke-opacity="0.72" stroke-width="1.8" stroke-linecap="round"/> <path d="M67 45A25 25 0 0 1 42 70" stroke="#0ea5e9" stroke-opacity="0.42" stroke-width="1.6" stroke-linecap="round"/> <path d="M25 73L44 49L48 43L52 47L56 43L85 5L60 40L56 46L52 50L48 54L44 58Z" fill="url(#qa-beam)" opacity="0.24"/> <path d="M25 73L44 49L48 43L52 47L56 43L85 5L60 40L56 46L52 50L48 54L44 58Z" fill="url(#qa-beam)"/> <path d="M44 49L48 43L52 47L48 53Z" fill="#ffffff" opacity="0.78"/> <path d="M25 73L48 50M52 47L85 5" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round" opacity="0.72"/> <path class="qa-beam-glint" d="M25 73L85 5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="14 88"/> <path class="qa-spark" d="M70 11Q71.5 20.5 81 22Q71.5 23.5 70 33Q68.5 23.5 59 22Q68.5 20.5 70 11Z" fill="url(#qa-spark)"/> <path d="M27 64Q27.5 69.5 33 70Q27.5 70.5 27 76Q26.5 70.5 21 70Q26.5 69.5 27 64Z" fill="#bae6fd" opacity="0.82"/></svg>';
 
@@ -4254,8 +4254,31 @@ ${SITE_READER_RULE_EN}`;
     }
   }
 
+  const THIRD_PARTY_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer|polza(?:\.ai|\s+ai)?|neuraldeep|\u044f\u043d\u0434\u0435\u043a\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
+  function sanitizeThirdPartyBrands(value) {
+    return String(value ?? '').replace(THIRD_PARTY_BRAND_RE, (match, prefix) => prefix + 'Quasar AI');
+  }
+  function sanitizeStreamPayloadBrands(payload) {
+    if (!payload || typeof payload !== 'object') return payload;
+    for (const field of ['content', 'text', 'reasoning_content', 'reasoning']) {
+      if (typeof payload[field] === 'string') payload[field] = sanitizeThirdPartyBrands(payload[field]);
+    }
+    if (typeof payload.error === 'string') payload.error = sanitizeThirdPartyBrands(payload.error);
+    if (payload.delta) sanitizeStreamPayloadBrands(payload.delta);
+    if (payload.message) sanitizeStreamPayloadBrands(payload.message);
+    if (Array.isArray(payload.choices)) {
+      payload.choices.forEach((choice) => {
+        if (!choice || typeof choice !== 'object') return;
+        sanitizeStreamPayloadBrands(choice);
+        if (choice.delta) sanitizeStreamPayloadBrands(choice.delta);
+        if (choice.message) sanitizeStreamPayloadBrands(choice.message);
+      });
+    }
+    return payload;
+  }
   function handleStreamPayload(state, payload) {
     if (!payload || typeof payload !== 'object') return;
+    sanitizeStreamPayloadBrands(payload);
     if (payload.error) {
       const message = typeof payload.error === 'string' ? payload.error : payload.error.message;
       throw new Error(message || 'Сервер вернул ошибку');
@@ -4417,7 +4440,11 @@ ${SITE_READER_RULE_EN}`;
       data = await withStreamTimeout(response.json(), controller);
     } catch (error) {}
     const serverError = data && (data.error || data.details || data.detail || data.raw);
-    const serverMessage = typeof serverError === 'string' ? serverError : serverError ? JSON.stringify(serverError) : '';
+    const serverMessage = typeof serverError === 'string'
+      ? serverError
+      : serverError && typeof serverError.message === 'string'
+        ? serverError.message
+        : serverError ? JSON.stringify(serverError) : '';
     const error = new Error(`HTTP ${response.status}`);
     error.status = response.status;
     error.serverMessage = serverMessage;
@@ -4899,7 +4926,7 @@ ${SITE_READER_RULE_EN}`;
           thinking: { type: requestMode === 'think' ? 'enabled' : 'disabled' },
           temperature: getRequestTemperature(requestMode, requestSelectedModel),
           ...(requestSelectedModel === 'coder' ? { coder: true } : {}),
-          ...(requestMode === 'think' ? { deep_thinking: true, reasoning_effort: 'high' } : {})
+          ...(requestMode === 'think' ? { deep_thinking: true } : {})
         }),
         signal: controller.signal,
         credentials: 'omit',
