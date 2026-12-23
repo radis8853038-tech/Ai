@@ -191,7 +191,7 @@ ${SITE_READER_RULE_EN}`;
     imageCompression: 'high',
     voiceSpeed: '1.0',
     voicePitch: '0.90',
-    completionSound: false,
+    completionSound: true,
     autoStopSpeech: true,
     autoSendVoice: false
   };
@@ -581,6 +581,12 @@ ${SITE_READER_RULE_EN}`;
     'Вы': 'You',
     'Копировать весь ответ': 'Copy full answer',
     'Копировать ответ': 'Copy answer',
+    'Скачать ответ .md': 'Download answer .md',
+    'Скачать ответ .txt': 'Download answer .txt',
+    'Ответ подготовлен к скачиванию.': 'Answer prepared for download.',
+    'Очистить поле': 'Clear input',
+    'Уверен? ×': 'Sure? ×',
+    'Подтвердите очистку поля': 'Confirm clearing the input',
     'Повторить генерацию': 'Repeat answer',
     'Повторить ответ': 'Repeat answer',
     'Продолжить': 'Continue',
@@ -814,6 +820,7 @@ ${SITE_READER_RULE_EN}`;
     messageList: $('message-list'),
     chatForm: $('chat-form'),
     messageInput: $('message-input'),
+    clearInputButton: $('clear-input-button'),
     sendButton: $('send-button'),
     attachButton: $('attach-button'),
     voiceInputButton: $('voice-input-button'),
@@ -1172,6 +1179,7 @@ ${SITE_READER_RULE_EN}`;
       .map((chat) => ({
         id: String(chat.id || createId()),
         title: String(chat.title || 'Новый диалог'),
+        titleManual: chat.titleManual === true,
         createdAt: Number(chat.createdAt) || Date.now(),
         updatedAt: Number(chat.updatedAt) || Date.now(),
         pinned: chat.pinned === true,
@@ -1259,6 +1267,9 @@ ${SITE_READER_RULE_EN}`;
   let deleteConfirmTimer = null;
   let clearMemoryConfirm = false;
   let clearMemoryTimer = null;
+  let clearInputArmed = false;
+  let clearInputTimer = null;
+  let completionAudioContext = null;
   let sidebarTouchStart = null;
   let scrollbarTimer = null;
   let pendingAttachment = null;
@@ -1471,6 +1482,7 @@ ${SITE_READER_RULE_EN}`;
     return {
       id: createId(),
       title: t('Новый диалог'),
+      titleManual: false,
       createdAt: now,
       updatedAt: now,
       pinned: false,
@@ -1749,6 +1761,10 @@ ${SITE_READER_RULE_EN}`;
     });
   }
 
+  function isDefaultChatTitle(title) {
+    return !title || ['Новый диалог', 'Новый чат', 'New chat'].includes(title);
+  }
+
   function makeTitle(text, attachment = null) {
     const source = String(text || '').replace(/\s+/g, ' ').trim();
     if (!source) {
@@ -1759,17 +1775,28 @@ ${SITE_READER_RULE_EN}`;
     const lower = source.toLocaleLowerCase(locale);
     if (locale === 'ru' && /бизнес[- ]план/.test(lower) && /(анализ|проанализ|состав)/.test(lower)) return 'Анализ бизнес-плана';
     if (locale === 'ru' && /python/.test(lower) && /(код|программ)/.test(lower)) return 'Код на Python';
-    const stopWords = new Set(locale === 'en'
-      ? ['hi', 'hello', 'hey', 'help', 'please', 'write', 'tell', 'say', 'make', 'create', 'can', 'you', 'what', 'how', 'about']
-      : ['привет', 'здравствуй', 'помоги', 'пожалуйста', 'напиши', 'скажи', 'расскажи', 'объясни', 'сделай', 'дай', 'создай', 'как', 'что', 'почему', 'дела', 'дело']);
-    const words = source.split(' ').filter((word) => {
-      const normalized = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-      return normalized && !stopWords.has(normalized.toLocaleLowerCase(locale));
+    const introWords = new Set(locale === 'en'
+      ? ['hi', 'hello', 'hey', 'help', 'please', 'write', 'tell', 'say', 'make', 'create', 'explain']
+      : ['привет', 'здравствуй', 'здравствуйте', 'помоги', 'пожалуйста', 'сделай', 'сделайте', 'напиши', 'напишите', 'скажи', 'скажите', 'объясни', 'объясните', 'расскажи', 'расскажите', 'дай', 'дайте', 'создай', 'создайте']);
+    const stopWords = new Set([...introWords, ...(locale === 'en'
+      ? ['what', 'why', 'how', 'about', 'the', 'a', 'an', 'with', 'for', 'of', 'in', 'on', 'to', 'and', 'or', 'is', 'are', 'be', 'this', 'that']
+      : ['как', 'что', 'почему', 'дела', 'дело', 'с', 'по', 'для', 'о', 'об', 'на', 'в', 'во', 'и', 'а', 'но', 'или', 'же', 'бы', 'ли', 'не', 'ни', 'у', 'к', 'ко', 'из', 'через', 'над', 'под', 'между'])]);
+    const normalizeWord = (word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLocaleLowerCase(locale);
+    const words = source.split(' ').filter(Boolean);
+    while (words.length && introWords.has(normalizeWord(words[0]))) words.shift();
+    const meaningfulWords = words.filter((word) => {
+      const normalized = normalizeWord(word);
+      return normalized && !stopWords.has(normalized);
     });
-    const selected = (words.length ? words : source.split(' ')).slice(0, 4);
+    const selected = (meaningfulWords.length ? meaningfulWords : words).slice(0, 8);
+    while (selected.length && stopWords.has(normalizeWord(selected[selected.length - 1]))) selected.pop();
     let title = selected.join(' ').replace(/[.!?;,]+$/g, '').trim();
-    if (title.length > 44) title = `${title.slice(0, 44).trim()}…`;
     if (!title) return t('Новый диалог');
+    if (title.length > 42) {
+      const shortened = title.slice(0, 41);
+      const lastSpace = shortened.lastIndexOf(' ');
+      title = `${(lastSpace > 18 ? shortened.slice(0, lastSpace) : shortened).trim()}…`;
+    }
     return title.charAt(0).toLocaleUpperCase(locale) + title.slice(1);
   }
 
@@ -2006,6 +2033,17 @@ ${SITE_READER_RULE_EN}`;
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function downloadAssistantMessage(message, format) {
+    const chat = getActiveChat();
+    const text = getDisplayMessageContent(message) || message.content || '';
+    if (!text) return;
+    const title = (chat && chat.title ? chat.title : APP_NAME).replace(/[\\/:*?"<>|]/g, '_').slice(0, 60) || 'quasar-answer';
+    const messageId = String(message.id || Date.now()).replace(/[\\/:*?"<>|]/g, '_').slice(0, 40);
+    const content = format === 'md' ? `# ${title}\n\n${text}` : text;
+    downloadFile(`${title}-${messageId}.${format}`, content, format === 'md' ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8');
+    showToast('Ответ подготовлен к скачиванию.', 'success');
   }
 
   function buildQuasarPreviewDocument(messageId) {
@@ -2400,6 +2438,7 @@ ${SITE_READER_RULE_EN}`;
     if (isGenerating) closeAttachmentMenu();
     updateVoiceButton();
     updateSlashPopup();
+    updateClearInputButton();
     refreshIcons();
   }
 
@@ -3209,6 +3248,10 @@ ${SITE_READER_RULE_EN}`;
       addAction('like', 'thumbs-up', 'Нравится ответ');
       addAction('dislike', 'thumbs-down', 'Не нравится ответ');
       addAction('copy-message', 'copy', 'Копировать ответ');
+      if (!streaming && displayContent.trim()) {
+        addAction('download-message-md', 'file-text', 'Скачать ответ .md');
+        addAction('download-message-txt', 'file', 'Скачать ответ .txt');
+      }
       addAction('compress-message', message.compressed ? 'chevrons-down' : 'chevrons-up', message.compressed ? 'Развернуть ответ' : 'Сжать текст');
       addAction('regenerate', 'rotate-cw', 'Повторить ответ');
       addAction('tts-message', 'volume-2', 'Озвучить текст');
@@ -4259,6 +4302,77 @@ ${SITE_READER_RULE_EN}`;
     input.style.overflowY = input.scrollHeight > maxHeight ? 'auto' : 'hidden';
   }
 
+  function resetClearInputConfirmation() {
+    clearInputArmed = false;
+    if (clearInputTimer) clearTimeout(clearInputTimer);
+    clearInputTimer = null;
+    const button = refs.clearInputButton;
+    if (!button) return;
+    button.classList.remove('confirming');
+    const row = button.closest('.composer-input-row');
+    if (row) row.classList.remove('clear-confirming');
+    const label = button.querySelector('span');
+    if (label) label.textContent = '×';
+    button.setAttribute('aria-label', t('Очистить поле'));
+    button.title = t('Очистить поле');
+  }
+
+  function updateClearInputButton() {
+    const button = refs.clearInputButton;
+    if (!button) return;
+    const visible = Array.from(refs.messageInput.value).length > 15;
+    button.hidden = !visible;
+    const row = button.closest('.composer-input-row');
+    if (row) row.classList.toggle('has-clear-action', visible);
+    if (!visible) {
+      resetClearInputConfirmation();
+      return;
+    }
+    if (!clearInputArmed) {
+      button.classList.remove('confirming');
+      if (row) row.classList.remove('clear-confirming');
+      const label = button.querySelector('span');
+      if (label) label.textContent = '×';
+      button.setAttribute('aria-label', t('Очистить поле'));
+      button.title = t('Очистить поле');
+    } else {
+      button.classList.add('confirming');
+      if (row) row.classList.add('clear-confirming');
+      const label = button.querySelector('span');
+      if (label) label.textContent = t('Уверен? ×');
+      button.setAttribute('aria-label', t('Подтвердите очистку поля'));
+      button.title = t('Подтвердите очистку поля');
+    }
+  }
+
+  function handleClearInputClick() {
+    const input = refs.messageInput;
+    const button = refs.clearInputButton;
+    if (!input.value) {
+      resetClearInputConfirmation();
+      updateClearInputButton();
+      return;
+    }
+    if (!clearInputArmed) {
+      clearInputArmed = true;
+      button.classList.add('confirming');
+      const row = button.closest('.composer-input-row');
+      if (row) row.classList.add('clear-confirming');
+      const label = button.querySelector('span');
+      if (label) label.textContent = t('Уверен? ×');
+      button.setAttribute('aria-label', t('Подтвердите очистку поля'));
+      button.title = t('Подтвердите очистку поля');
+      if (clearInputTimer) clearTimeout(clearInputTimer);
+      clearInputTimer = setTimeout(resetClearInputConfirmation, 3000);
+      return;
+    }
+    resetClearInputConfirmation();
+    input.value = '';
+    autoResizeInput();
+    renderComposerState();
+    input.focus();
+  }
+
   function setMode(mode) {
     if (isGenerating || !MODE_CONFIG[mode]) return;
     currentMode = mode;
@@ -5200,7 +5314,6 @@ ${SITE_READER_RULE_EN}`;
       }
       if (!response.ok) throw await createHttpError(response, controller);
       await consumeResponse(response, state, controller);
-      playCompletionSound();
       if (isRegeneration) {
         regenerationMessage.variants.push({
           content: state.content,
@@ -5214,6 +5327,7 @@ ${SITE_READER_RULE_EN}`;
         const error = new Error('EMPTY_RESPONSE');
         throw error;
       }
+      playCompletionSound();
       chat.feedbackSignal = null;
       chat.updatedAt = Date.now();
       saveChats();
@@ -5348,6 +5462,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   async function sendMessage(textOverride, options = {}) {
+    primeCompletionAudio();
     stopVoiceInput();
     if (appSettings.autoStopSpeech && 'speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
       window.speechSynthesis.cancel();
@@ -5409,7 +5524,7 @@ ${SITE_READER_RULE_EN}`;
     if (options.siteContext) setSiteContext(userMessage, options.siteContext);
     chat.messages.push(userMessage);
     if (appSettings.autoMemory) saveUserMemoryFacts(extractUserMemoryFacts(text));
-    if (firstUserMessage) chat.title = makeTitle(text, attachment);
+    if (firstUserMessage && !chat.titleManual && isDefaultChatTitle(chat.title)) chat.title = makeTitle(text, attachment);
     chat.updatedAt = Date.now();
     if (!hasOverride) {
       refs.messageInput.value = '';
@@ -5583,6 +5698,7 @@ ${SITE_READER_RULE_EN}`;
     const copy = {
       id: createId(),
       title: `${chat.title} (копия)`.slice(0, 80),
+      titleManual: chat.titleManual === true,
       createdAt: now,
       updatedAt: now,
       pinned: false,
@@ -5657,6 +5773,7 @@ ${SITE_READER_RULE_EN}`;
     }
     chat.messages = [];
     chat.title = t('Новый диалог');
+    chat.titleManual = false;
     chat.feedbackSignal = null;
     chat.updatedAt = Date.now();
     activeChatId = chatId;
@@ -6006,9 +6123,11 @@ ${SITE_READER_RULE_EN}`;
       sendMessage();
     });
     refs.messageInput.addEventListener('input', () => {
+      resetClearInputConfirmation();
       autoResizeInput();
       renderComposerState();
     });
+    refs.clearInputButton.addEventListener('click', handleClearInputClick);
     refs.messageInput.addEventListener('focus', () => {
       requestAnimationFrame(syncViewportHeight);
     });
@@ -6136,6 +6255,10 @@ ${SITE_READER_RULE_EN}`;
         if (copied) showCopiedAction(actionButton);
         return;
       }
+      if (action === 'download-message-md' || action === 'download-message-txt') {
+        downloadAssistantMessage(message, action === 'download-message-md' ? 'md' : 'txt');
+        return;
+      }
       if (action === 'copy-message') {
         const copied = await copyText(getDisplayMessageContent(message) || message.reasoning || '');
         if (copied) showCopiedAction(actionButton);
@@ -6260,6 +6383,7 @@ ${SITE_READER_RULE_EN}`;
       const title = refs.renameInput.value.trim();
       if (!chat || !title) return;
       chat.title = title.slice(0, 80);
+      chat.titleManual = true;
       chat.updatedAt = Date.now();
       renameChatId = null;
       saveChats();
@@ -6899,7 +7023,7 @@ ${SITE_READER_RULE_EN}`;
         { value: '1.0', label: 'Стандартный (1.0)' }
       ]),
       settingButton('▶️ Проверить мужской голос сейчас', 'Тестовая фраза без озвучивания символов разметки', 'Проверить', 'test-voice'),
-      settingToggle('completionSound', '🔔 Звуковой сигнал завершения ответа', 'Мягкий звук через Web Audio API'),
+      settingToggle('completionSound', '🔔 Звук завершения ответа', 'Мягкий двухтоновый сигнал через Web Audio API'),
       settingToggle('autoStopSpeech', '🔇 Авто-остановка озвучки при отправке нового вопроса', 'Останавливать чтение при новом сообщении'),
       settingToggle('autoSendVoice', '🎙 Авто-отправка после завершения голосовой диктовки', 'Отправлять текст сразу после диктовки')
     ];
@@ -6976,22 +7100,48 @@ ${SITE_READER_RULE_EN}`;
     showToast('Настройки ИИ сброшены к стандартным.', 'success');
   }
 
+  function primeCompletionAudio() {
+    if (!appSettings.completionSound) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!completionAudioContext || completionAudioContext.state === 'closed') completionAudioContext = new AudioCtx();
+      if (completionAudioContext.state === 'suspended') Promise.resolve(completionAudioContext.resume()).catch(() => {});
+    } catch (error) {}
+  }
+
   function playCompletionSound() {
     if (!appSettings.completionSound) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const oscillator = ctx.createOscillator();
-      const gain = ctx.createGain();
-      oscillator.connect(gain);
-      gain.connect(ctx.destination);
-      oscillator.frequency.value = 660;
-      gain.gain.setValueAtTime(0.08, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.4);
-      oscillator.start();
-      oscillator.stop(ctx.currentTime + 0.4);
-      oscillator.onended = () => ctx.close();
+      if (!completionAudioContext || completionAudioContext.state === 'closed') completionAudioContext = new AudioCtx();
+      const ctx = completionAudioContext;
+      const play = () => {
+        const now = ctx.currentTime;
+        [
+          { frequency: 659.25, delay: 0, duration: 0.24, volume: 0.045 },
+          { frequency: 987.77, delay: 0.12, duration: 0.38, volume: 0.035 }
+        ].forEach(({ frequency, delay, duration, volume }) => {
+          const oscillator = ctx.createOscillator();
+          const gain = ctx.createGain();
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(frequency, now + delay);
+          gain.gain.setValueAtTime(0.0001, now + delay);
+          gain.gain.exponentialRampToValueAtTime(volume, now + delay + 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + duration);
+          oscillator.connect(gain);
+          gain.connect(ctx.destination);
+          oscillator.start(now + delay);
+          oscillator.stop(now + delay + duration + 0.02);
+          oscillator.onended = () => {
+            oscillator.disconnect();
+            gain.disconnect();
+          };
+        });
+      };
+      if (ctx.state === 'suspended') Promise.resolve(ctx.resume()).then(play).catch(() => {});
+      else play();
     } catch (error) {}
   }
 
