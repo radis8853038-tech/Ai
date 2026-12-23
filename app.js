@@ -63,7 +63,7 @@ ${SITE_READER_RULE}`;
     en: 'Respond strictly in fluent English. Do not use Russian except for code syntax.'
   };
   function getDeepThinkTokenRule(language = 'ru') {
-    const total = getPlan().deepThinkMaxTokens;
+    const total = DEEP_THINK_MAX_TOKENS;
     const reasoningMaximum = Math.floor(total * 0.6);
     const answerMinimum = total - reasoningMaximum;
     if (language === 'en') {
@@ -226,7 +226,10 @@ ${SITE_READER_RULE_EN}`;
     { cmd: '/идеи', label: '💡 /идеи — предложи идеи', insert: 'Предложи несколько творческих идей по теме. ' }
   ];
   const DEFAULT_MODEL = 'deepseek-v4-pro';
-  const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer|polza(?:\.ai|\s+ai)?|neuraldeep|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
+  const FLASH_MODEL = 'deepseek-v4-1-flash';
+  const NORMAL_MAX_TOKENS = 2048;
+  const DEEP_THINK_MAX_TOKENS = 4000;
+  const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
   const FIRST_BYTE_TIMEOUT_MS = 15000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
   const STREAM_RENDER_INTERVAL_MS = 50;
@@ -237,6 +240,7 @@ ${SITE_READER_RULE_EN}`;
   const SITE_PER_SITE_CHARACTERS = 16000;
   const SITE_MAX_HTML_CHARACTERS = 1500000;
   const SEARCH_MAX_RESULTS = 4;
+  const SEARCH_CANDIDATE_RESULTS = 10;
   const SEARCH_READ_MAX_SOURCES = 3;
   const SITE_QUERY_STOPWORDS = new Set([
     'что', 'как', 'где', 'когда', 'почему', 'зачем', 'этот', 'этой', 'этом', 'эту', 'этого',
@@ -246,7 +250,7 @@ ${SITE_READER_RULE_EN}`;
   const MODE_CONFIG = {
     quick: {
       label: '⚡ Quasar Flash',
-      model: DEFAULT_MODEL
+      model: FLASH_MODEL
     },
     think: {
       label: '🧠 Quasar DeepThink',
@@ -385,6 +389,30 @@ ${SITE_READER_RULE_EN}`;
     risks: {
       label: { ru: '⚠️ Укажи нюансы', en: '⚠️ Point out nuances' },
       prompt: { ru: 'Укажи важные нюансы, ограничения и подводные камни предыдущего ответа.', en: 'Point out important nuances, limitations, and potential pitfalls of the previous answer.' }
+    },
+    conversation: {
+      label: { ru: '💬 Давай пообщаемся', en: '💬 Let’s chat' },
+      prompt: { ru: 'Давай просто пообщаемся без задач и планов.', en: 'Let’s just chat without tasks or plans.' }
+    },
+    joke: {
+      label: { ru: '😄 Расскажи анекдот', en: '😄 Tell a joke' },
+      prompt: { ru: 'Расскажи короткий анекдот.', en: 'Tell a short joke.' }
+    },
+    details: {
+      label: { ru: '📏 Подробнее', en: '📏 More detail' },
+      prompt: { ru: 'Расскажи подробнее о предыдущем ответе.', en: 'Tell me more about the previous answer.' }
+    },
+    newsBrief: {
+      label: { ru: '✂️ Главное коротко', en: '✂️ Key points' },
+      prompt: { ru: 'Сожми предыдущий пересказ новостей до главного.', en: 'Summarize the previous news roundup to the key points.' }
+    },
+    newsMore: {
+      label: { ru: '📰 Ещё важные новости', en: '📰 More news' },
+      prompt: { ru: 'Поищи и перескажи другие важные новости по этой теме.', en: 'Search for and summarize other important news on this topic.' }
+    },
+    sources: {
+      label: { ru: '🔗 Источники', en: '🔗 Sources' },
+      prompt: { ru: 'Перечисли источники из предыдущего ответа.', en: 'List the sources from the previous answer.' }
     }
   };
   const PROMPT_ROLES = {
@@ -941,7 +969,7 @@ ${SITE_READER_RULE_EN}`;
     renderMessages();
   }
 
-  function getCustomSettingsInstruction(language) {
+  function getCustomSettingsInstruction(language, requestKind = 'simple') {
     const ru = language !== 'en';
     const parts = [];
     if (appSettings.customPromptEnabled && appSettings.customPrompt.trim()) {
@@ -954,12 +982,31 @@ ${SITE_READER_RULE_EN}`;
       detailed: { ru: 'Отвечай максимально подробно, с примерами и пояснениями.', en: 'Answer in maximum detail, with examples and explanations.' }
     }[appSettings.answerLength];
     if (lengthInstruction) parts.push(ru ? lengthInstruction.ru : lengthInstruction.en);
+    const automaticLengthInstruction = {
+      greeting: {
+        ru: 'Отвечай дружелюбно и очень коротко: 1–2 предложения, без планов и инструкций.',
+        en: 'Reply friendly and very briefly: 1–2 sentences, without plans or instructions.'
+      },
+      simple: {
+        ru: 'Отвечай коротко: 1–3 предложения, без лишних списков.',
+        en: 'Answer briefly: 1–3 sentences, without unnecessary lists.'
+      },
+      complex: {
+        ru: 'Сначала дай главный вывод, затем короткие ключевые пункты; без воды.',
+        en: 'Give the main conclusion first, then short key points; no filler.'
+      },
+      news: {
+        ru: 'Отвечай кратким пересказом главных событий: 3–5 пунктов с датами и ссылками на источники. Если актуальных данных нет, прямо скажи об этом.',
+        en: 'Summarize the main events briefly: 3–5 points with dates and source links. If current data is unavailable, say so directly.'
+      }
+    }[requestKind];
+    if (!lengthInstruction && automaticLengthInstruction) parts.push(ru ? automaticLengthInstruction.ru : automaticLengthInstruction.en);
     const creativityInstruction = {
       precise: { ru: 'Отвечай строго на фактах, не додумывай.', en: 'Answer strictly based on facts, do not speculate.' },
       creative: { ru: 'Подходи к ответу творчески, предлагай нестандартные идеи.', en: 'Approach the answer creatively, suggest non-standard ideas.' }
     }[appSettings.creativity];
     if (creativityInstruction) parts.push(ru ? creativityInstruction.ru : creativityInstruction.en);
-    if (appSettings.autoStructure) {
+    if (appSettings.autoStructure && requestKind !== 'greeting' && requestKind !== 'simple') {
       parts.push(ru ? 'Структурируй длинные ответы заголовками и списками.' : 'Structure long answers with headings and lists.');
     }
     return parts.length ? `\n\n${parts.join('\n')}` : '';
@@ -2900,16 +2947,29 @@ ${SITE_READER_RULE_EN}`;
       ? [...chat.messages.slice(0, messageIndex)].reverse().find((item) => item.role === 'user')
       : null;
     const displayContent = getDisplayMessageContent(message);
+    const requestKind = previousUser ? getMessageKind(previousUser.content) : 'simple';
+    const webIntent = previousUser ? getWebRequestIntent(previousUser.content) : { search: false };
+    if (requestKind === 'greeting') {
+      return [FOLLOW_UP_SUGGESTIONS.conversation, FOLLOW_UP_SUGGESTIONS.joke];
+    }
+    if (requestKind === 'news') {
+      return [FOLLOW_UP_SUGGESTIONS.newsBrief, FOLLOW_UP_SUGGESTIONS.newsMore, FOLLOW_UP_SUGGESTIONS.sources];
+    }
+    if (webIntent.search) {
+      return [FOLLOW_UP_SUGGESTIONS.concise, FOLLOW_UP_SUGGESTIONS.details, FOLLOW_UP_SUGGESTIONS.sources];
+    }
     const context = `${previousUser ? previousUser.content : ''}\n${displayContent}`.toLocaleLowerCase();
     const isCode = /```|code|код|python|javascript|typescript|java|react|function|функц|алгорит|algorithm/i.test(context);
     const isPlan = /план|plan|шаг|step|roadmap/i.test(context);
-    const keys = isCode
-      ? ['simple', 'examples', 'risks']
-      : isPlan
-        ? ['plan', 'examples', 'concise']
-        : displayContent.length > 600
-          ? ['simple', 'concise', 'examples']
-          : ['simple', 'plan', 'examples'];
+    const keys = requestKind === 'complex'
+      ? isCode
+        ? ['simple', 'examples', 'risks']
+        : isPlan
+          ? ['plan', 'examples', 'concise']
+          : ['concise', 'simple', 'plan']
+      : displayContent.length > 600
+        ? ['concise', 'simple', 'details']
+        : ['details', 'examples', 'conversation'];
     return keys.map((key) => FOLLOW_UP_SUGGESTIONS[key]);
   }
 
@@ -3441,9 +3501,29 @@ ${SITE_READER_RULE_EN}`;
     return urls;
   }
 
+  function isCurrentEventsRequest(text) {
+    const source = String(text || '').toLowerCase();
+    return /(?:что\s+(?:сейчас\s+)?происходит|что\s+случилось|что\s+нового|последние\s+новости|актуальные\s+новости|свежие\s+новости|новости\s+(?:сегодня|в\s+[\p{L}]+|о\s+[\p{L}]+|по\s+[\p{L}]+)|сегодня\s+в|погода|происшеств|авари|отключен|задержан|трафик|breaking news|current news|what.s happening)/iu.test(source);
+  }
+
+  function getMessageKind(text) {
+    const source = String(text || '').trim();
+    const normalized = source.toLowerCase().replace(/[.,!?…]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (isCurrentEventsRequest(source)) return 'news';
+    const isComplex = source.length > 240
+      || /```|напиши\s+код|разбери|проанализируй|составь\s+план|пошагов|алгоритм|архитектур|реши\s+задач|сравни|объясни\s+подробно|python|javascript|typescript|algorithm|code|math|plan/iu.test(source);
+    if (isComplex) return 'complex';
+    const isGreeting = source.length <= 120 && (
+      /^(?:привет(?:ствую)?|здравствуй(?:те)?|добрый\s+(?:день|вечер|утро)|hi|hello|hey|прив)(?:\s|$)/iu.test(normalized)
+      || /^(?:как\s+дела|как\s+ты|что\s+делаешь)$/iu.test(normalized)
+    );
+    return isGreeting ? 'greeting' : 'simple';
+  }
+
   function getWebRequestIntent(text) {
     const source = String(text || '').toLowerCase();
-    const search = /(?:поищи|пнайди|найди|найти|поиск|погугли|актуальные новости|последние новости|свежие новости|что нового|search the web|search for|look up)/iu.test(source);
+    const search = isCurrentEventsRequest(source)
+      || /(?:поищи|пнайди|найди|найти|поиск|погугли|актуальные новости|последние новости|свежие новости|что нового|search the web|search for|look up)/iu.test(source);
     const read = /(?:прочитай|прочитать|открой|открыть|изучи|изучить|посмотри|посмотреть|загляни|заглянуть|read|open|browse)/iu.test(source)
       && /(?:сайт|ссылк|страниц|интернет|новост|web|site|page|internet)/iu.test(source);
     return { search, read };
@@ -3815,6 +3895,27 @@ ${SITE_READER_RULE_EN}`;
     };
   }
 
+  function rankSearchResultsByRelevance(results, query) {
+    return results
+      .map((result, index) => ({
+        result,
+        index,
+        score: scoreSiteRelevance(result.url, query, `${result.title || ''} ${result.snippet || ''}`)
+      }))
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .map((item) => item.result);
+  }
+
+  function selectRelevantSearchResults(results, query) {
+    const ranked = rankSearchResultsByRelevance(results, query);
+    const relevant = ranked.filter((result) => scoreSiteRelevance(
+      result.url,
+      query,
+      `${result.title || ''} ${result.snippet || ''}`
+    ) > 0);
+    return (relevant.length ? relevant : ranked).slice(0, SEARCH_MAX_RESULTS);
+  }
+
   function parseGoogleNewsMarkdown(text) {
     const source = String(text || '');
     const results = [];
@@ -3831,7 +3932,7 @@ ${SITE_READER_RULE_EN}`;
         .trim();
       const result = normalizeSearchResult({ url: match[2], title: match[1], snippet });
       if (result) results.push(result);
-      if (results.length >= SEARCH_MAX_RESULTS) break;
+      if (results.length >= SEARCH_CANDIDATE_RESULTS) break;
     }
     return results;
   }
@@ -3840,7 +3941,7 @@ ${SITE_READER_RULE_EN}`;
     const feed = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=ru&gl=RU&ceid=RU:ru`;
     const data = JSON.parse(await fetchPublicGatewayText(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed)}`, controller));
     if (!data || data.status !== 'ok' || !Array.isArray(data.items)) throw new Error('EMPTY_SEARCH_RESULTS');
-    const results = data.items.slice(0, SEARCH_MAX_RESULTS).map((item) => {
+    const results = data.items.slice(0, SEARCH_CANDIDATE_RESULTS).map((item) => {
       const description = String(item.description || '').replace(/<[^>]*>/g, ' ');
       const date = item.pubDate ? ` Дата: ${item.pubDate}.` : '';
       return normalizeSearchResult({ url: item.link, title: item.title, snippet: `${description} ${date}` });
@@ -3863,7 +3964,7 @@ ${SITE_READER_RULE_EN}`;
     const items = data && data.query && Array.isArray(data.query.search) ? data.query.search : [];
     const results = items
       .filter((item) => item && item.title)
-      .slice(0, SEARCH_MAX_RESULTS)
+      .slice(0, SEARCH_CANDIDATE_RESULTS)
       .map((item) => normalizeSearchResult({
         url: `https://ru.wikipedia.org/wiki/${encodeURIComponent(String(item.title).replaceAll(' ', '_'))}`,
         title: item.title,
@@ -3890,7 +3991,7 @@ ${SITE_READER_RULE_EN}`;
       }
       try {
         const results = await channels[index]();
-        if (results.length) return { results: results.slice(0, SEARCH_MAX_RESULTS), errors: [] };
+        if (results.length) return { results: selectRelevantSearchResults(results, query), errors: [] };
         lastError = new Error('EMPTY_SEARCH_RESULTS');
         channelErrors.push({ channel: index + 1, error: lastError });
       } catch (error) {
@@ -4344,9 +4445,7 @@ ${SITE_READER_RULE_EN}`;
     if (finishReason) state.finishReason = finishReason;
     let delta = choice && choice.delta ? choice.delta : payload.delta ? payload.delta : choice && choice.message ? choice.message : {};
     if (typeof delta !== 'object' || delta === null) delta = {};
-    const reasoning = delta.reasoning_content ?? delta.reasoning
-      ?? payload.reasoning_content ?? payload.reasoning
-      ?? (choice && (choice.reasoning_content ?? choice.reasoning));
+    const reasoning = choice && choice.delta ? choice.delta.reasoning_content : undefined;
     const content = delta.content ?? delta.text ?? (choice && choice.text) ?? payload.content;
     if (reasoning !== undefined && reasoning !== null) {
       if (state.continuation) state.inThink = false;
@@ -4727,11 +4826,15 @@ ${SITE_READER_RULE_EN}`;
     const role = activePromptRole && PROMPT_ROLES[activePromptRole];
     const roleInstruction = role ? (language === 'en' ? role.instruction.en : role.instruction.ru) : '';
     const thinkInstruction = mode === 'think' ? getDeepThinkTokenRule(language) : '';
+    const lastUserMessage = chat && Array.isArray(chat.messages)
+      ? [...chat.messages].reverse().find((message) => message.role === 'user')
+      : null;
+    const requestKind = getMessageKind(lastUserMessage ? lastUserMessage.content : '');
     const parts = [
       LANGUAGE_RULES[language] || LANGUAGE_RULES.ru,
       roleInstruction,
       thinkInstruction,
-      getCustomSettingsInstruction(language),
+      getCustomSettingsInstruction(language, requestKind),
       continuation ? '' : getFeedbackContext(chat),
       getProjectContext(chat),
       getUserMemoryContext(),
@@ -4854,7 +4957,7 @@ ${SITE_READER_RULE_EN}`;
             variants: [],
             activeVariantIndex: 0
           };
-    assistantMessage.model = DEFAULT_MODEL;
+    assistantMessage.model = requestMode === 'think' || requestSelectedModel === 'coder' ? DEFAULT_MODEL : FLASH_MODEL;
     assistantMessage.connectionError = null;
     if (!isContinuation && !isRegeneration) chat.messages.push(assistantMessage);
     chat.updatedAt = Date.now();
@@ -4866,7 +4969,7 @@ ${SITE_READER_RULE_EN}`;
     const initialReasoning = state.reasoning;
     const initialFinishReason = assistantMessage.finishReason;
     const controller = new AbortController();
-    const requestModel = DEFAULT_MODEL;
+    const requestModel = assistantMessage.model;
     const systemPrompt = getSystemPrompt({ model: requestSelectedModel, language: requestLanguage, mode: requestMode });
     const requestContextOptions = { model: requestSelectedModel, language: requestLanguage, mode: requestMode };
     const initialRequestMessages = isContinuation
@@ -5005,7 +5108,7 @@ ${SITE_READER_RULE_EN}`;
           model: requestModel,
           messages: requestMessages,
           stream: true,
-          max_tokens: requestMode === 'think' ? getPlan().deepThinkMaxTokens : getPlan().maxTokens,
+          max_tokens: requestMode === 'think' ? DEEP_THINK_MAX_TOKENS : NORMAL_MAX_TOKENS,
           thinking: { type: requestMode === 'think' ? 'enabled' : 'disabled' },
           temperature: getRequestTemperature(requestMode, requestSelectedModel),
           ...(requestSelectedModel === 'coder' ? { coder: true } : {}),
