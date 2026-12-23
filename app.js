@@ -213,7 +213,8 @@ ${SITE_READER_RULE_EN}`;
     { id: 'appearance', label: '🎨 Внешний вид и дизайн' },
     { id: 'input', label: '⌨️ Ввод и управление' },
     { id: 'voice', label: '🔊 Голос и звуки' },
-    { id: 'data', label: '📦 Данные, память и статистика' }
+    { id: 'data', label: '📦 Данные, память и статистика' },
+    { id: 'legal', label: '⚖️ Правовая информация' }
   ];
   const FONT_SIZE_VALUES = { small: '14px', normal: '15.5px', large: '17.5px', xlarge: '19px' };
   const COLUMN_WIDTH_VALUES = { narrow: '740px', standard: '840px', wide: '1040px' };
@@ -850,6 +851,7 @@ ${SITE_READER_RULE_EN}`;
     memoryList: $('memory-list'),
     memoryClearButton: $('memory-clear-button'),
     limitsButton: $('limits-button'),
+    legalInfoButton: $('legal-info-button'),
     toastRegion: $('toast-region'),
     renameModal: $('rename-modal'),
     renameForm: $('rename-form'),
@@ -3830,16 +3832,16 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function getConnectionErrorReason(error) {
+    const code = error && error.code ? String(error.code) : getErrorCode(error);
+    if (code === 'NETWORK_ERROR') return t('Сбой сетевого соединения. Если вы используете мобильный интернет (4G), попробуйте обновить страницу или переключиться на Wi-Fi');
     const detail = error && (error.serverMessage || error.message);
     if (detail && !/^HTTP[ _]?\d{3}$/i.test(String(detail)) && !/^[A-Z][A-Z0-9_]+$/.test(String(detail))) {
       return filterThirdPartyAiBrands(String(detail));
     }
-    const code = error && error.code ? String(error.code) : getErrorCode(error);
     const status = String((error && error.status) || code.replace(/^HTTP_/, ''));
     if (code === 'FIRST_BYTE_TIMEOUT') return t('Сервер не начал отвечать вовремя. Проверьте соединение и повторите запрос.');
     if (code === 'STREAM_TIMEOUT') return t('Соединение прервалось во время ответа. Повторите запрос.');
     if (code === 'INTERRUPTED') return t('Запрос к ИИ-сервису прерван из-за перезагрузки страницы.');
-    if (code === 'NETWORK_ERROR') return t('Не удалось подключиться к ИИ-сервису. Проверьте интернет-соединение.');
     if (code === 'HTTP_403') return t('Доступ по этому домену запрещён сервером. Проверьте адрес Worker или настройки доступа.');
     if (code === 'HTTP_429') return t('Все потоки сейчас заняты. Повторите запрос через 3 секунды.');
     if (/^HTTP_\d{3}$/.test(code)) return t('ИИ-сервис вернул HTTP {status}.', { status });
@@ -4806,8 +4808,8 @@ ${SITE_READER_RULE_EN}`;
       });
       return;
     }
-    if (!navigator.onLine || error instanceof TypeError) {
-      showToast('Похоже, пропало интернет-соединение. Проверьте сеть и попробуйте снова.', 'error');
+    if (!navigator.onLine || error instanceof TypeError || getErrorCode(error) === 'NETWORK_ERROR') {
+      showToast('Сбой сетевого соединения. Если вы используете мобильный интернет (4G), попробуйте обновить страницу или переключиться на Wi-Fi', 'error');
       return;
     }
     if (error.message === 'Сервер передал повреждённый SSE-поток. Попробуйте повторить запрос.') {
@@ -5286,6 +5288,7 @@ ${SITE_READER_RULE_EN}`;
         : FIRST_BYTE_TIMEOUT_MS;
       const response = await fetchWithBusyRetry(PROXY_URL, {
         method: 'POST',
+        mode: 'cors',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: requestModel,
@@ -5381,7 +5384,11 @@ ${SITE_READER_RULE_EN}`;
         requestErrorToast = showToast(message, 'error', retryAction, { reason });
       } else if (assistantMessage.connectionError) {
         const reason = getConnectionErrorReason(assistantMessage.connectionError);
-        requestErrorToast = showToast('Не удалось подключиться к ИИ-сервису: {reason}', 'error', retryAction, { reason });
+        if (assistantMessage.connectionError.code === 'NETWORK_ERROR') {
+          requestErrorToast = showToast(reason, 'error', retryAction);
+        } else {
+          requestErrorToast = showToast('Не удалось подключиться к ИИ-сервису: {reason}', 'error', retryAction, { reason });
+        }
       } else {
         showRequestError(error);
       }
@@ -6033,6 +6040,7 @@ ${SITE_READER_RULE_EN}`;
     if (refs.previewDownload) refs.previewDownload.addEventListener('click', downloadQuasarPreview);
     refs.themeToggle.addEventListener('click', toggleTheme);
     refs.sidebarThemeToggle.addEventListener('click', toggleTheme);
+    if (refs.legalInfoButton) refs.legalInfoButton.addEventListener('click', () => openSettings('legal'));
     refs.languageToggle.addEventListener('click', toggleLanguage);
     refs.attachButton.addEventListener('click', toggleAttachmentMenu);
     if (refs.voiceInputButton) refs.voiceInputButton.addEventListener('click', toggleVoiceInput);
@@ -7029,6 +7037,38 @@ ${SITE_READER_RULE_EN}`;
     ];
   }
 
+  function buildLegalTab() {
+    const section = document.createElement('section');
+    section.className = 'settings-legal';
+    section.setAttribute('aria-labelledby', 'legal-settings-title');
+    const title = document.createElement('h3');
+    title.id = 'legal-settings-title';
+    title.textContent = 'Юридическая информация и реквизиты';
+    const owner = document.createElement('p');
+    owner.className = 'settings-legal-owner';
+    owner.textContent = 'Вахитов Радис Ренатович · Самозанятый (НПД) · ИНН 165130804891 · г. Нижнекамск · vakhitov.radisik@mail.ru';
+    const disclaimer = document.createElement('p');
+    disclaimer.className = 'settings-legal-disclaimer';
+    disclaimer.textContent = 'Ответы ИИ носят справочный характер и не являются медицинской, юридической или финансовой консультацией.';
+    const links = document.createElement('nav');
+    links.className = 'settings-legal-links';
+    links.setAttribute('aria-label', 'Правовые документы');
+    [
+      ['Публичная оферта', 'offer.html'],
+      ['Политика конфиденциальности', 'privacy.html'],
+      ['Согласие на обработку ПДн', 'consent.html']
+    ].forEach(([label, href]) => {
+      const link = document.createElement('a');
+      link.href = href;
+      link.textContent = label;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      links.append(link);
+    });
+    section.append(title, owner, disclaimer, links);
+    return [section];
+  }
+
   function buildDataTab() {
     const info = document.createElement('div');
     info.className = 'settings-info';
@@ -7064,7 +7104,8 @@ ${SITE_READER_RULE_EN}`;
       appearance: buildAppearanceTab,
       input: buildInputTab,
       voice: buildVoiceTab,
-      data: buildDataTab
+      data: buildDataTab,
+      legal: buildLegalTab
     };
     const build = builders[activeSettingsTab] || buildAiTab;
     refs.settingsBody.replaceChildren(...build());
