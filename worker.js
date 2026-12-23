@@ -4,7 +4,10 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'http://localhost'
 ];
 const UPSTREAM_USER_AGENT = 'QuasarAI-Proxy/1.0';
-const UPSTREAM_HEADER_TIMEOUT_MS = 15000;
+const UPSTREAM_HEADER_TIMEOUT_MS = 45000;
+const COMPLEX_UPSTREAM_HEADER_TIMEOUT_MS = 60000;
+const UPSTREAM_ATTEMPT_TIMEOUT_MS = 8000;
+const COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS = 12000;
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const FALLBACK_MODEL = 'deepseek-v4-1-flash';
 const MODEL_CHAIN = ['deepseek-v4-pro', 'deepseek-v4-pro-route-2', 'deepseek-v4-1-flash', 'deepseek-v4-1-flash-route-2'];
@@ -911,21 +914,45 @@ export default {
     }
 
     const upstreamPayload = createUpstreamPayload(payload, tierResult);
-    const upstreamController = new AbortController();
-    const removeAbortListener = forwardAbortSignal(request.signal, upstreamController);
+    let upstreamController = null;
+    let removeAbortListener = () => {};
     let upstreamTimedOut = false;
-    const upstreamTimeout = setTimeout(() => {
-      upstreamTimedOut = true;
-      const error = new Error('UPSTREAM_TIMEOUT');
-      error.code = 'UPSTREAM_TIMEOUT';
-      upstreamController.abort(error);
-    }, UPSTREAM_HEADER_TIMEOUT_MS);
+    let upstreamTimeout = null;
+    const isComplexUpstreamRequest = tierResult.isDeepThinkRequest || tierResult.isCoderRequest;
+    const upstreamDeadline = Date.now() + (isComplexUpstreamRequest ? COMPLEX_UPSTREAM_HEADER_TIMEOUT_MS : UPSTREAM_HEADER_TIMEOUT_MS);
+    const cleanupUpstream = () => {
+      if (upstreamTimeout) clearTimeout(upstreamTimeout);
+      upstreamTimeout = null;
+      if (upstreamController && !upstreamController.signal.aborted) upstreamController.abort();
+      removeAbortListener();
+      removeAbortListener = () => {};
+    };
+    const startUpstreamAttempt = (timeoutMs) => {
+      const remainingMs = upstreamDeadline - Date.now();
+      if (remainingMs <= 0) {
+        upstreamTimedOut = true;
+        const error = new Error('UPSTREAM_TIMEOUT');
+        error.code = 'UPSTREAM_TIMEOUT';
+        throw error;
+      }
+      cleanupUpstream();
+      upstreamController = new AbortController();
+      removeAbortListener = forwardAbortSignal(request.signal, upstreamController);
+      upstreamTimedOut = false;
+      upstreamTimeout = setTimeout(() => {
+        upstreamTimedOut = true;
+        const error = new Error('UPSTREAM_TIMEOUT');
+        error.code = 'UPSTREAM_TIMEOUT';
+        upstreamController.abort(error);
+      }, Math.min(timeoutMs, remainingMs));
+      return upstreamController.signal;
+    };
 
     const primaryChatUrl = buildUpstreamChatUrl(rawUpstreamBase);
     const apiChatUrl = withApiSubdomain(primaryChatUrl);
     const chatUrls = apiChatUrl && apiChatUrl !== primaryChatUrl ? [primaryChatUrl, apiChatUrl] : [primaryChatUrl];
     const modelChain = tierResult.modelChain;
-    const fetchUpstreamAt = (chatUrl, requestBody) => fetch(chatUrl, {
+    const fetchUpstreamAt = (chatUrl, requestBody, signal = upstreamController ? upstreamController.signal : request.signal) => fetch(chatUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -934,7 +961,7 @@ export default {
         'User-Agent': UPSTREAM_USER_AGENT
       },
       body: JSON.stringify(requestBody),
-      signal: upstreamController.signal,
+      signal,
       cache: 'no-store'
     });
     let upstream = null;
@@ -948,11 +975,22 @@ export default {
       if (response.body) await response.body.cancel().catch(() => {});
     };
     const fetchAttempt = async (chatUrl, model) => {
+      const signal = startUpstreamAttempt(
+        isComplexUpstreamRequest ? COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS : UPSTREAM_ATTEMPT_TIMEOUT_MS
+      );
       try {
-        return await fetchUpstreamAt(chatUrl, { ...upstreamPayload, model });
+        const response = await fetchUpstreamAt(chatUrl, { ...upstreamPayload, model }, signal);
+        if (upstreamTimeout) clearTimeout(upstreamTimeout);
+        upstreamTimeout = null;
+        upstreamTimedOut = false;
+        return response;
       } catch (error) {
-        if (upstreamController.signal.aborted) throw error;
-        lastNetworkError = error;
+        if (request.signal.aborted) throw error;
+        if (upstreamTimedOut && upstreamController.signal.aborted) {
+          lastFailure = { status: 504, message: 'Upstream attempt timed out', retryAfter: null, html: false };
+        } else {
+          lastNetworkError = error;
+        }
         return null;
       }
     };
@@ -982,6 +1020,9 @@ export default {
           : [primaryModelsUrl];
         for (const modelsUrl of modelsUrls) {
           let modelsResponse;
+          const modelsSignal = startUpstreamAttempt(
+            isComplexUpstreamRequest ? COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS : UPSTREAM_ATTEMPT_TIMEOUT_MS
+          );
           try {
             modelsResponse = await fetch(modelsUrl, {
               method: 'GET',
@@ -990,12 +1031,19 @@ export default {
                 'Authorization': 'Bearer ' + env.NEURALDEEP_API_KEY,
                 'User-Agent': UPSTREAM_USER_AGENT
               },
-              signal: upstreamController.signal,
+              signal: modelsSignal,
               cache: 'no-store'
             });
+            if (upstreamTimeout) clearTimeout(upstreamTimeout);
+            upstreamTimeout = null;
+            upstreamTimedOut = false;
           } catch (error) {
-            if (upstreamController.signal.aborted) throw error;
-            lastNetworkError = error;
+            if (request.signal.aborted) throw error;
+            if (upstreamTimedOut && upstreamController.signal.aborted) {
+              lastFailure = { status: 504, message: 'Upstream models request timed out', retryAfter: null, html: false };
+            } else {
+              lastNetworkError = error;
+            }
             continue;
           }
           if (!modelsResponse.ok || isHtmlUpstreamResponse(modelsResponse)) {
@@ -1022,8 +1070,7 @@ export default {
         }
       }
     } catch (error) {
-      clearTimeout(upstreamTimeout);
-      removeAbortListener();
+      cleanupUpstream();
       if (upstreamTimedOut) {
         return jsonResponse({ error: { message: 'Upstream HTTP 504: Upstream request timed out', code: 'UPSTREAM_TIMEOUT' } }, 504);
       }
@@ -1043,12 +1090,12 @@ export default {
       }, status, headers);
     };
     if (!upstream) {
-      removeAbortListener();
+      cleanupUpstream();
       return failUpstream(lastFailure || (lastNetworkError ? { message: 'Network error' } : null));
     }
     if (!upstream.ok) {
       const failure = await captureUpstreamFailure(upstream);
-      removeAbortListener();
+      cleanupUpstream();
       return failUpstream(failure);
     }
 
@@ -1064,7 +1111,7 @@ export default {
     });
     let responseBody = upstream.body;
     if (responseBody && isEventStream) {
-      responseBody = responseBody.pipeThrough(createBrandFilterTransform(removeAbortListener));
+      responseBody = responseBody.pipeThrough(createBrandFilterTransform(cleanupUpstream));
     } else if (responseBody) {
       const text = await responseBody.text().catch(() => '');
       try {
@@ -1072,9 +1119,9 @@ export default {
       } catch (error) {
         responseBody = filterThirdPartyAiBrands(text);
       }
-      removeAbortListener();
+      cleanupUpstream();
     } else {
-      removeAbortListener();
+      cleanupUpstream();
     }
     return new Response(responseBody, {
       status: upstream.status,
