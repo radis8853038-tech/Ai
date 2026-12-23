@@ -163,6 +163,7 @@ ${SITE_READER_RULE_EN}`;
     customPromptEnabled: false,
     customPrompt: '',
     personality: 'standard',
+    responseStyle: 'balanced',
     autoMemory: true,
     followUpChips: true,
     autoReadLinks: true,
@@ -196,7 +197,7 @@ ${SITE_READER_RULE_EN}`;
     autoSendVoice: false
   };
   const AI_SETTING_KEYS = [
-    'customPromptEnabled', 'customPrompt', 'personality', 'autoMemory', 'followUpChips',
+    'customPromptEnabled', 'customPrompt', 'personality', 'responseStyle', 'autoMemory', 'followUpChips',
     'autoReadLinks', 'autoOpenThoughts', 'autoRetry', 'answerLength', 'creativity', 'autoStructure'
   ];
   const PERSONALITY_PRESETS = {
@@ -207,6 +208,20 @@ ${SITE_READER_RULE_EN}`;
     humor: { label: { ru: 'С юмором', en: 'With humor' }, instruction: { ru: 'Добавляй лёгкий юмор в ответ, сохраняя точность.', en: 'Add light humor to the answer while keeping accuracy.' } },
     teacher: { label: { ru: 'Учитель для учёбы', en: 'Study teacher' }, instruction: { ru: 'Объясняй как учитель: пошагово, с проверкой понимания.', en: 'Explain like a teacher: step by step, with understanding checks.' } },
     business: { label: { ru: 'Бизнес-стратег', en: 'Business strategist' }, instruction: { ru: 'Мысли как бизнес-стратег: метрики, риски, результат.', en: 'Think like a business strategist: metrics, risks, results.' } }
+  };
+  const RESPONSE_STYLE_PRESETS = {
+    balanced: {
+      label: { ru: 'Сбалансированный', en: 'Balanced' },
+      instruction: { ru: 'Отвечай сбалансированно: ясно, по существу, с нужным количеством деталей.', en: 'Answer in a balanced way: clear, to the point, with the right amount of detail.' }
+    },
+    concise: {
+      label: { ru: 'Кратко и по делу', en: 'Concise and to the point' },
+      instruction: { ru: 'Отвечай кратко и по делу: без воды, используй списки и выноси суть в начало.', en: 'Answer concisely and to the point: no filler, use lists and put the essence first.' }
+    },
+    detailed: {
+      label: { ru: 'Подробный наставник', en: 'Detailed mentor' },
+      instruction: { ru: 'Отвечай как подробный наставник: разжёвывай каждый шаг простыми словами, добавляй примеры и проверяй понимание.', en: 'Answer like a detailed mentor: explain every step in simple words, add examples, and check understanding.' }
+    }
   };
   const SETTINGS_TABS = [
     { id: 'ai', label: '🧠 ИИ и свой промпт' },
@@ -226,6 +241,23 @@ ${SITE_READER_RULE_EN}`;
     { cmd: '/перевод', label: '🌐 /перевод — переведи', insert: 'Переведи следующий текст на английский: ' },
     { cmd: '/идеи', label: '💡 /идеи — предложи идеи', insert: 'Предложи несколько творческих идей по теме. ' }
   ];
+  const CODE_LANGUAGE_LABELS = {
+    html: 'HTML', htm: 'HTML', js: 'JS', javascript: 'JS', jsx: 'JSX', ts: 'TS', typescript: 'TS',
+    python: 'PYTHON', py: 'PYTHON', css: 'CSS', json: 'JSON', bash: 'BASH', shell: 'BASH',
+    sql: 'SQL', xml: 'XML', yaml: 'YAML', yml: 'YAML', md: 'Markdown', markdown: 'Markdown'
+  };
+  const PROMPT_TEMPLATE_TOKEN = '{{topic}}';
+  const PROMPT_TEMPLATES = {
+    solve: 'Реши задачу с объяснением по шагам. Условие: {{topic}}',
+    'essay-plan': 'Составь подробный план реферата на тему: {{topic}}',
+    'paragraph-retell': 'Перескажи параграф простыми словами, сохранив главные мысли. Текст: {{topic}}',
+    website: 'Создай одностраничный сайт на HTML, CSS и JavaScript по теме: {{topic}}. Добавь адаптивную вёрстку и интерактивность.',
+    bug: 'Найди ошибку в этом коде, объясни причину и предложи исправленный вариант:\n\n{{topic}}',
+    script: 'Напиши скрипт для задачи: {{topic}}. Добавь краткое пояснение и пример запуска.',
+    'telegram-post': 'Напиши пост для Telegram на тему: {{topic}}. Сделай его увлекательным и добавь призыв к действию.',
+    'improve-text': 'Улучши текст, сделай его ясным и убедительным, сохранив смысл:\n\n{{topic}}',
+    'translate-en': 'Переведи текст на естественный английский, сохранив смысл и стиль:\n\n{{topic}}'
+  };
   const DEFAULT_MODEL = 'deepseek-v4-pro';
   const FLASH_MODEL = 'deepseek-v4-1-flash';
   const NORMAL_MAX_TOKENS = 2048;
@@ -417,6 +449,23 @@ ${SITE_READER_RULE_EN}`;
       prompt: { ru: 'Перечисли источники из предыдущего ответа.', en: 'List the sources from the previous answer.' }
     }
   };
+  const MODE_FOLLOW_UP_SUGGESTIONS = {
+    quick: [
+      { label: { ru: '✨ Объясни проще', en: '✨ Explain simply' }, prompt: { ru: 'Объясни предыдущий ответ проще и понятнее, без лишних терминов.', en: 'Explain the previous answer more simply and clearly, without unnecessary jargon.' } },
+      { label: { ru: '📝 Сделай краткий вывод', en: '📝 Make a brief conclusion' }, prompt: { ru: 'Сделай краткий вывод по предыдущему ответу, оставив только главное.', en: 'Make a brief conclusion from the previous answer, keeping only the key points.' } },
+      { label: { ru: '➡️ Продолжи дальше', en: '➡️ Continue further' }, prompt: { ru: 'Продолжи предыдущий ответ дальше, раскрыв следующую важную мысль.', en: 'Continue the previous answer by exploring the next important idea.' } }
+    ],
+    coder: [
+      { label: { ru: '🛠 Объясни как работает код', en: '🛠 Explain how the code works' }, prompt: { ru: 'Объясни, как работает предыдущий код, по шагам и простыми словами.', en: 'Explain how the previous code works step by step in simple words.' } },
+      { label: { ru: '🚀 Оптимизируй и улучшить', en: '🚀 Optimize and improve' }, prompt: { ru: 'Оптимизируй и улучши предыдущий код, сохранив его функциональность.', en: 'Optimize and improve the previous code while preserving its functionality.' } },
+      { label: { ru: '🐛 Проверь на ошибки', en: '🐛 Check for errors' }, prompt: { ru: 'Проверь предыдущий код на ошибки, уязвимости и граничные случаи.', en: 'Check the previous code for bugs, vulnerabilities, and edge cases.' } }
+    ],
+    think: [
+      { label: { ru: '🔍 Проверь решение ещё раз', en: '🔍 Check the solution again' }, prompt: { ru: 'Ещё раз проверь решение из предыдущего ответа, найди возможные ошибки и подтверждения.', en: 'Check the solution from the previous answer again, looking for possible errors and confirmations.' } },
+      { label: { ru: '📌 Дай только итоговый ответ', en: '📌 Give only the final answer' }, prompt: { ru: 'Дай только итоговый ответ по предыдущему вопросу, без рассуждений и лишних пояснений.', en: 'Give only the final answer to the previous question, without reasoning or extra explanations.' } },
+      { label: { ru: '➡️ Продолжи дальше', en: '➡️ Continue further' }, prompt: { ru: 'Продолжи предыдущий ответ, добавив следующий важный шаг или вывод.', en: 'Continue the previous answer by adding the next important step or conclusion.' } }
+    ]
+  };
   const PROMPT_ROLES = {
     tutor: {
       label: { ru: '🎓 Репетитор и учёба', en: '🎓 Tutor & learning' },
@@ -597,7 +646,7 @@ ${SITE_READER_RULE_EN}`;
     'Скопировано в буфер обмена': 'Copied to clipboard',
     'Не удалось скопировать. Попробуйте ещё раз.': 'Could not copy. Try again.',
     'Думал {seconds} сек': 'Thought for {seconds}s',
-    'Мыслительный процесс завершён за {seconds} сек (нажмите, чтобы скрыть/показать ход мыслей)': 'Thinking completed in {seconds}s (click to show/hide reasoning)',
+    '💡 Размышления завершены за {seconds}с (нажмите, чтобы раскрыть)': 'Thinking completed in {seconds}s (click to show/hide reasoning)',
     'Процесс размышления (нажмите, чтобы развернуть)': 'Reasoning process (click to expand)',
     'Анализирую контекст и формирую ответ…': 'Analyzing context and forming an answer…',
     'Анализирую запрос...': 'Analyzing your request...',
@@ -795,6 +844,7 @@ ${SITE_READER_RULE_EN}`;
     newChatButton: $('new-chat-button'),
     topbarNewChat: $('topbar-new-chat'),
     chatSearch: $('chat-search'),
+    chatSearchClear: $('chat-search-clear'),
     chatList: $('chat-list'),
     chatCount: $('chat-count'),
     brandName: $('brand-name'),
@@ -824,6 +874,8 @@ ${SITE_READER_RULE_EN}`;
     clearInputButton: $('clear-input-button'),
     sendButton: $('send-button'),
     attachButton: $('attach-button'),
+    promptTemplatesButton: $('prompt-templates-button'),
+    promptTemplatesMenu: $('prompt-templates-menu'),
     voiceInputButton: $('voice-input-button'),
     attachmentMenu: $('attachment-menu'),
     fileInput: $('file-input'),
@@ -851,6 +903,7 @@ ${SITE_READER_RULE_EN}`;
     memoryList: $('memory-list'),
     memoryClearButton: $('memory-clear-button'),
     limitsButton: $('limits-button'),
+    limitsModal: $('limits-modal'),
     legalInfoButton: $('legal-info-button'),
     toastRegion: $('toast-region'),
     renameModal: $('rename-modal'),
@@ -868,6 +921,8 @@ ${SITE_READER_RULE_EN}`;
     previewModal: $('quasar-preview-modal'),
     previewCard: $('preview-card'),
     previewFrame: $('quasar-preview-frame'),
+    previewReload: $('preview-reload'),
+    previewFullscreen: $('preview-fullscreen'),
     previewDownload: $('preview-download'),
     promptStudio: $('prompt-studio'),
     activeRoleBadge: $('active-role-badge'),
@@ -949,6 +1004,7 @@ ${SITE_READER_RULE_EN}`;
     settings.language = currentLanguage;
     settings.customPrompt = String(settings.customPrompt || '').slice(0, getPlan().customPromptLimit);
     if (!PERSONALITY_PRESETS[settings.personality]) settings.personality = 'standard';
+    if (!RESPONSE_STYLE_PRESETS[settings.responseStyle]) settings.responseStyle = 'balanced';
     return settings;
   }
 
@@ -1089,6 +1145,9 @@ ${SITE_READER_RULE_EN}`;
         content: String(variant.content || ''),
         reasoning: String(variant.reasoning || ''),
         reasoningDuration: Number(variant.reasoningDuration) || 0,
+        generationMode: String(variant.generationMode || ''),
+        generationStartedAt: Number(variant.generationStartedAt) || 0,
+        generationDuration: Number(variant.generationDuration) || 0,
         createdAt: Number(variant.createdAt) || Date.now()
       }));
   }
@@ -1101,6 +1160,9 @@ ${SITE_READER_RULE_EN}`;
       message.content = variant.content;
       message.reasoning = variant.reasoning;
       message.reasoningDuration = variant.reasoningDuration;
+      message.generationMode = variant.generationMode || message.generationMode || '';
+      message.generationStartedAt = variant.generationStartedAt || message.generationStartedAt || 0;
+      message.generationDuration = variant.generationDuration || message.generationDuration || 0;
     } else {
       message.activeVariantIndex = 0;
     }
@@ -1196,6 +1258,9 @@ ${SITE_READER_RULE_EN}`;
             reasoning: String(message.reasoning || ''),
             createdAt: Number(message.createdAt) || Date.now(),
             reasoningDuration: Number(message.reasoningDuration) || 0,
+            generationMode: String(message.generationMode || ''),
+            generationStartedAt: Number(message.generationStartedAt) || 0,
+            generationDuration: Number(message.generationDuration) || 0,
             feedback: message.feedback === 'like' || message.feedback === 'dislike' ? message.feedback : null,
             compressed: message.compressed === true,
             compressedContent: String(message.compressedContent || ''),
@@ -1283,6 +1348,7 @@ ${SITE_READER_RULE_EN}`;
   let activePromptRole = readStorage(STORAGE.promptRole, '');
   if (!PROMPT_ROLES[activePromptRole]) activePromptRole = null;
   let previewDocument = '';
+  let previewReloadCounter = 0;
   let previewDevice = 'desktop';
   let activityTimer = null;
   let edgeSwipeStart = null;
@@ -2113,6 +2179,42 @@ ${SITE_READER_RULE_EN}`;
     downloadFile('quasar-preview.html', previewDocument, 'text/html;charset=utf-8');
   }
 
+  function reloadQuasarPreview() {
+    if (!previewDocument || !refs.previewFrame) {
+      showToast('Предпросмотр не найден', 'warning');
+      return;
+    }
+    previewReloadCounter += 1;
+    refs.previewFrame.srcdoc = `${previewDocument}\n<!-- quasar-reload-${previewReloadCounter} -->`;
+    showToast('Превью перезагружено', 'success');
+  }
+
+  function updatePreviewFullscreenButton() {
+    if (!refs.previewFullscreen || !refs.previewCard) return;
+    const active = document.fullscreenElement === refs.previewCard || refs.previewCard.classList.contains('preview-fullscreen-fallback');
+    const label = refs.previewFullscreen.querySelector('span:last-child');
+    if (label) label.textContent = active ? 'Свернуть превью' : 'На весь экран';
+    refs.previewFullscreen.setAttribute('aria-pressed', String(active));
+  }
+
+  async function togglePreviewFullscreen() {
+    const card = refs.previewCard;
+    if (!card) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (typeof card.requestFullscreen === 'function') {
+        await card.requestFullscreen();
+      } else {
+        card.classList.toggle('preview-fullscreen-fallback');
+      }
+    } catch (error) {
+      card.classList.toggle('preview-fullscreen-fallback');
+      showToast('Браузер открыл компактный полноэкранный режим', 'info');
+    }
+    updatePreviewFullscreenButton();
+  }
+
   function openModal(id) {
     const modal = $(id);
     if (!modal) return;
@@ -2126,7 +2228,14 @@ ${SITE_READER_RULE_EN}`;
     const modal = $(id);
     if (!modal) return;
     modal.hidden = true;
-    if (id === 'quasar-preview-modal' && refs.previewFrame) refs.previewFrame.srcdoc = '';
+    if (id === 'quasar-preview-modal') {
+      if (refs.previewFrame) refs.previewFrame.srcdoc = '';
+      if (refs.previewCard) refs.previewCard.classList.remove('preview-fullscreen-fallback');
+      if (document.fullscreenElement === refs.previewCard && document.exitFullscreen) {
+        Promise.resolve(document.exitFullscreen()).catch(() => {});
+      }
+      updatePreviewFullscreenButton();
+    }
     if (id === 'memory-modal') resetClearMemoryConfirmation();
     if (id === 'edit-message-modal') editingMessageId = null;
     if (lastFocusedElement && lastFocusedElement.isConnected) {
@@ -2164,12 +2273,14 @@ ${SITE_READER_RULE_EN}`;
   function getChatSearchSnippet(chat, query) {
     const needle = query.toLocaleLowerCase();
     for (const message of chat.messages) {
-      const content = String(message.content || '');
-      const index = content.toLocaleLowerCase().indexOf(needle);
-      if (index < 0) continue;
-      const start = Math.max(0, index - 28);
-      const end = Math.min(content.length, index + needle.length + 60);
-      return `${start > 0 ? '…' : ''}${content.slice(start, end)}${end < content.length ? '…' : ''}`;
+      for (const value of [message.content, message.reasoning]) {
+        const content = String(value || '');
+        const index = content.toLocaleLowerCase().indexOf(needle);
+        if (index < 0) continue;
+        const start = Math.max(0, index - 28);
+        const end = Math.min(content.length, index + needle.length + 60);
+        return `${start > 0 ? '…' : ''}${content.slice(start, end)}${end < content.length ? '…' : ''}`;
+      }
     }
     return '';
   }
@@ -2257,12 +2368,13 @@ ${SITE_READER_RULE_EN}`;
 
   function renderChatList() {
     const query = refs.chatSearch.value.trim().toLocaleLowerCase(currentLanguage === 'en' ? 'en' : 'ru');
+    if (refs.chatSearchClear) refs.chatSearchClear.hidden = !refs.chatSearch.value.trim();
     const filtered = chats
       .filter((chat) => {
         if (activeProjectId && chat.projectId !== activeProjectId) return false;
         if (!query) return true;
         const inTitle = chat.title.toLocaleLowerCase().includes(query);
-        const inMessages = chat.messages.some((message) => String(message.content).toLocaleLowerCase().includes(query));
+        const inMessages = chat.messages.some((message) => `${message.content || ''}\n${message.reasoning || ''}`.toLocaleLowerCase().includes(query));
         return inTitle || inMessages;
       })
       .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
@@ -2432,12 +2544,19 @@ ${SITE_READER_RULE_EN}`;
       modeButton.disabled = isGenerating;
     });
     refs.attachButton.disabled = isGenerating || !ENABLE_VISION;
+    if (refs.promptTemplatesButton) refs.promptTemplatesButton.disabled = isGenerating;
+    if (refs.promptTemplatesMenu) refs.promptTemplatesMenu.querySelectorAll('button').forEach((item) => {
+      item.disabled = isGenerating;
+    });
     refs.fileInput.disabled = isGenerating || !ENABLE_VISION;
     refs.cameraInput.disabled = isGenerating || !ENABLE_VISION;
     refs.attachmentMenu.querySelectorAll('button').forEach((item) => {
       item.disabled = isGenerating;
     });
-    if (isGenerating) closeAttachmentMenu();
+    if (isGenerating) {
+      closeAttachmentMenu();
+      closePromptTemplates();
+    }
     updateVoiceButton();
     updateSlashPopup();
     updateClearInputButton();
@@ -2608,6 +2727,8 @@ ${SITE_READER_RULE_EN}`;
       }
       const languageClass = code ? Array.from(code.classList).find((name) => name.startsWith('language-')) : null;
       const language = (languageClass ? languageClass.replace('language-', '') : 'code').toLowerCase();
+      const displayLanguage = CODE_LANGUAGE_LABELS[language] || language.toUpperCase();
+      const lineCount = code && code.textContent ? code.textContent.replace(/\n$/, '').split('\n').length : 0;
       const key = codeBlockStateKey(messageId, index);
       const state = key
         ? codeBlockStates.get(key) || { expanded: false, scrollTop: 0, autoScroll: true }
@@ -2618,14 +2739,20 @@ ${SITE_READER_RULE_EN}`;
       wrapper.dataset.codeBlockKey = key;
       const header = document.createElement('div');
       header.className = 'code-head';
+      const codeMeta = document.createElement('span');
+      codeMeta.className = 'code-meta';
       const languageLabel = document.createElement('span');
       languageLabel.className = 'code-language';
-      languageLabel.textContent = language;
+      languageLabel.textContent = displayLanguage;
+      const linesLabel = document.createElement('span');
+      linesLabel.className = 'code-lines';
+      linesLabel.textContent = `${lineCount} ${t('строк')}`;
+      codeMeta.append(languageLabel, linesLabel);
       const toggleButton = document.createElement('button');
       toggleButton.className = 'code-toggle';
       toggleButton.type = 'button';
       toggleButton.dataset.codeToggle = 'true';
-      header.append(languageLabel, toggleButton);
+      header.append(codeMeta, toggleButton);
       if (language === 'html' || language === 'htm') {
         const previewButton = document.createElement('button');
         previewButton.className = 'code-preview-button';
@@ -2824,7 +2951,9 @@ ${SITE_READER_RULE_EN}`;
       const startedAt = active ? active.reasoningStartedAt : null;
       const finishedAt = active ? active.reasoningFinishedAt : null;
       const duration = startedAt ? (finishedAt || Date.now()) - startedAt : Number(message.reasoningDuration) || 0;
-      if (duration > 0) {
+      const live = Boolean(active && startedAt && !finishedAt);
+      timer.hidden = !live;
+      if (live) {
         timer.textContent = t('Думал {seconds} сек', { seconds: (duration / 1000).toFixed(1) });
       }
     });
@@ -2857,10 +2986,10 @@ ${SITE_READER_RULE_EN}`;
           void title.offsetWidth;
           title.classList.add('status-fade');
         }
-        title.textContent = t(THINKING_STATUSES[thinkingStatusIndex]);
+        title.textContent = `${t('Мысли Quasar')} · ${t(THINKING_STATUSES[thinkingStatusIndex])}`;
       } else {
         const duration = state.reasoningStartedAt ? (state.reasoningFinishedAt || Date.now()) - state.reasoningStartedAt : Number(message.reasoningDuration) || 0;
-        title.textContent = t('Мыслительный процесс завершён за {seconds} сек (нажмите, чтобы скрыть/показать ход мыслей)', { seconds: (duration / 1000).toFixed(1) });
+        title.textContent = t('💡 Размышления завершены за {seconds}с (нажмите, чтобы раскрыть)', { seconds: (duration / 1000).toFixed(1) });
       }
     });
   }
@@ -2914,9 +3043,9 @@ ${SITE_READER_RULE_EN}`;
     `;
     const duration = startedAt ? (finishedAt || Date.now()) - startedAt : Number(message.reasoningDuration) || 0;
     const title = isThinking
-      ? t(THINKING_STATUSES[thinkingStatusIndex])
+      ? `${t('Мысли Quasar')} · ${t(THINKING_STATUSES[thinkingStatusIndex])}`
       : duration > 0
-        ? t('Мыслительный процесс завершён за {seconds} сек (нажмите, чтобы скрыть/показать ход мыслей)', { seconds: (duration / 1000).toFixed(1) })
+        ? t('💡 Размышления завершены за {seconds}с (нажмите, чтобы раскрыть)', { seconds: (duration / 1000).toFixed(1) })
         : t('Процесс размышления (нажмите, чтобы развернуть)');
     toggle.querySelector('.thinking-title').textContent = title;
     const content = document.createElement('div');
@@ -3024,36 +3153,8 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function getFollowUpSuggestions(message) {
-    const chat = getActiveChat();
-    const messageIndex = chat ? chat.messages.findIndex((item) => item.id === message.id) : -1;
-    const previousUser = messageIndex > 0
-      ? [...chat.messages.slice(0, messageIndex)].reverse().find((item) => item.role === 'user')
-      : null;
-    const displayContent = getDisplayMessageContent(message);
-    const requestKind = previousUser ? getMessageKind(previousUser.content) : 'simple';
-    const webIntent = previousUser ? getWebRequestIntent(previousUser.content) : { search: false };
-    if (requestKind === 'greeting') {
-      return [FOLLOW_UP_SUGGESTIONS.conversation, FOLLOW_UP_SUGGESTIONS.joke];
-    }
-    if (requestKind === 'news') {
-      return [FOLLOW_UP_SUGGESTIONS.newsBrief, FOLLOW_UP_SUGGESTIONS.newsMore, FOLLOW_UP_SUGGESTIONS.sources];
-    }
-    if (webIntent.search) {
-      return [FOLLOW_UP_SUGGESTIONS.concise, FOLLOW_UP_SUGGESTIONS.details, FOLLOW_UP_SUGGESTIONS.sources];
-    }
-    const context = `${previousUser ? previousUser.content : ''}\n${displayContent}`.toLocaleLowerCase();
-    const isCode = /```|code|код|python|javascript|typescript|java|react|function|функц|алгорит|algorithm/i.test(context);
-    const isPlan = /план|plan|шаг|step|roadmap/i.test(context);
-    const keys = requestKind === 'complex'
-      ? isCode
-        ? ['simple', 'examples', 'risks']
-        : isPlan
-          ? ['plan', 'examples', 'concise']
-          : ['concise', 'simple', 'plan']
-      : displayContent.length > 600
-        ? ['concise', 'simple', 'details']
-        : ['details', 'examples', 'conversation'];
-    return keys.map((key) => FOLLOW_UP_SUGGESTIONS[key]);
+    const mode = message.mode === 'think' ? 'think' : message.selectedModel === 'coder' ? 'coder' : 'quick';
+    return MODE_FOLLOW_UP_SUGGESTIONS[mode] || MODE_FOLLOW_UP_SUGGESTIONS.quick;
   }
 
   function createFollowUpChips(message) {
@@ -3077,6 +3178,33 @@ ${SITE_READER_RULE_EN}`;
       container.append(button);
     });
     return container;
+  }
+
+  function getGenerationModeLabel(message) {
+    if (message.generationMode) return message.generationMode;
+    if (message.mode === 'think') return 'DeepThink';
+    if (message.selectedModel === 'coder') return 'Coder';
+    if (message.model === DEFAULT_MODEL) return 'Quasar Pro';
+    return 'Quasar Flash';
+  }
+
+  function createGenerationMetadata(message) {
+    const content = getDisplayMessageContent(message) || '';
+    const words = content.trim() ? content.trim().split(/\s+/).filter(Boolean).length : 0;
+    const characters = Array.from(content).length;
+    const duration = Number(message.generationDuration) || Number(message.reasoningDuration) || 0;
+    const badge = document.createElement('div');
+    badge.className = 'generation-metadata';
+    badge.title = t('Режим, время генерации и приблизительный объём ответа');
+    const mode = document.createElement('span');
+    mode.className = 'generation-mode';
+    mode.textContent = getGenerationModeLabel(message);
+    const stats = document.createElement('span');
+    stats.className = 'generation-stats';
+    const seconds = duration > 0 ? `${(duration / 1000).toFixed(1)}${currentLanguage === 'en' ? 's' : 'с'}` : '—';
+    stats.textContent = `${seconds} · ≈${words} ${t('слов')} · ${characters} ${t('симв.')}`;
+    badge.append(mode, stats);
+    return badge;
   }
 
   function createMessageElement(message, isLast) {
@@ -3257,6 +3385,7 @@ ${SITE_READER_RULE_EN}`;
       addAction('compress-message', message.compressed ? 'chevrons-down' : 'chevrons-up', message.compressed ? 'Развернуть ответ' : 'Сжать текст');
       addAction('regenerate', 'rotate-cw', 'Повторить ответ');
       addAction('tts-message', 'volume-2', 'Озвучить текст');
+      if (!streaming && displayContent.trim()) actions.append(createGenerationMetadata(message));
       content.append(actions);
       if (!streaming && isLast && message.finishReason === 'length') {
         const continueButton = document.createElement('button');
@@ -4397,9 +4526,41 @@ ${SITE_READER_RULE_EN}`;
     refs.attachButton.setAttribute('aria-expanded', 'false');
   }
 
+  function closePromptTemplates() {
+    if (!refs.promptTemplatesMenu || !refs.promptTemplatesButton) return;
+    refs.promptTemplatesMenu.hidden = true;
+    refs.promptTemplatesButton.setAttribute('aria-expanded', 'false');
+  }
+
+  function togglePromptTemplates() {
+    if (!refs.promptTemplatesMenu || !refs.promptTemplatesButton || isGenerating) return;
+    const willOpen = refs.promptTemplatesMenu.hidden;
+    closeAttachmentMenu();
+    refs.promptTemplatesMenu.hidden = !willOpen;
+    refs.promptTemplatesButton.setAttribute('aria-expanded', String(willOpen));
+  }
+
+  function insertPromptTemplate(key) {
+    const template = PROMPT_TEMPLATES[key];
+    if (!template || isGenerating) return;
+    const input = refs.messageInput;
+    const prefix = input.value.trim() ? `${input.value.replace(/\s+$/, '')}\n\n` : '';
+    const tokenIndex = template.indexOf(PROMPT_TEMPLATE_TOKEN);
+    const cursorInTemplate = tokenIndex >= 0 ? tokenIndex : template.length;
+    input.value = `${prefix}${template.replaceAll(PROMPT_TEMPLATE_TOKEN, '')}`;
+    const cursor = prefix.length + cursorInTemplate;
+    input.focus();
+    input.setSelectionRange(cursor, cursor);
+    autoResizeInput();
+    renderComposerState();
+    closePromptTemplates();
+    showToast('Шаблон вставлен', 'success');
+  }
+
   function toggleAttachmentMenu() {
     if (isGenerating) return;
     const willOpen = refs.attachmentMenu.hidden;
+    if (willOpen) closePromptTemplates();
     refs.attachmentMenu.hidden = !willOpen;
     refs.attachButton.setAttribute('aria-expanded', String(willOpen));
   }
@@ -4987,7 +5148,10 @@ ${SITE_READER_RULE_EN}`;
 
   function getSystemPrompt({ model = selectedModel, language = currentLanguage } = {}) {
     const config = MODEL_CONFIG[model] || MODEL_CONFIG.v1;
-    return language === 'en' ? config.systemPromptEn : config.systemPrompt;
+    const base = language === 'en' ? config.systemPromptEn : config.systemPrompt;
+    const preset = RESPONSE_STYLE_PRESETS[appSettings.responseStyle] || RESPONSE_STYLE_PRESETS.balanced;
+    const instruction = language === 'en' ? preset.instruction.en : preset.instruction.ru;
+    return `${base || ''}${instruction ? `\n\n${instruction}` : ''}`;
   }
 
   function fitDynamicContext(parts, maxCharacters) {
@@ -5123,6 +5287,9 @@ ${SITE_READER_RULE_EN}`;
             reasoning: '',
             createdAt: Date.now(),
             reasoningDuration: 0,
+            generationMode: '',
+            generationStartedAt: 0,
+            generationDuration: 0,
             feedback: null,
             finishReason: null,
             mode: currentMode,
@@ -5140,6 +5307,8 @@ ${SITE_READER_RULE_EN}`;
             activeVariantIndex: 0
           };
     assistantMessage.model = requestMode === 'think' || requestSelectedModel === 'coder' ? DEFAULT_MODEL : FLASH_MODEL;
+    assistantMessage.generationMode = requestMode === 'think' ? 'DeepThink' : requestSelectedModel === 'coder' ? 'Coder' : assistantMessage.model === DEFAULT_MODEL ? 'Quasar Pro' : 'Quasar Flash';
+    assistantMessage.generationDuration = 0;
     assistantMessage.connectionError = null;
     if (!isContinuation && !isRegeneration) chat.messages.push(assistantMessage);
     chat.updatedAt = Date.now();
@@ -5210,7 +5379,9 @@ ${SITE_READER_RULE_EN}`;
     }
     isGenerating = true;
     activeController = controller;
-    activeGeneration = { chatId: chat.id, messageId: assistantMessage.id, controller, state, startedAt: Date.now(), continuation: isContinuation, retryStatus: null };
+    const generationStartedAt = Date.now();
+    activeGeneration = { chatId: chat.id, messageId: assistantMessage.id, controller, state, startedAt: generationStartedAt, continuation: isContinuation, retryStatus: null };
+    assistantMessage.generationStartedAt = generationStartedAt;
     saveChats();
     renderAll();
     requestAnimationFrame(() => scrollToAnswer(assistantMessage.id));
@@ -5322,6 +5493,9 @@ ${SITE_READER_RULE_EN}`;
           content: state.content,
           reasoning: state.reasoning,
           reasoningDuration: regenerationMessage.reasoningDuration || 0,
+          generationMode: regenerationMessage.generationMode || '',
+          generationStartedAt: regenerationMessage.generationStartedAt || 0,
+          generationDuration: regenerationMessage.generationDuration || 0,
           createdAt: Date.now()
         });
         regenerationMessage.activeVariantIndex = regenerationMessage.variants.length - 1;
@@ -5398,6 +5572,7 @@ ${SITE_READER_RULE_EN}`;
       releaseRequestLock();
       if (activeGeneration && activeGeneration.controller === controller) {
         cancelScheduledStreamRender();
+        if (assistantMessage.generationStartedAt) assistantMessage.generationDuration = Date.now() - assistantMessage.generationStartedAt;
         activeGeneration.retryStatus = null;
         isGenerating = false;
         activeController = null;
@@ -5405,6 +5580,7 @@ ${SITE_READER_RULE_EN}`;
         if (thinkingTimer) clearInterval(thinkingTimer);
         thinkingTimer = null;
         stopThinkingStatus();
+        messageElementCache = new WeakMap();
         saveChats();
         renderAll();
       }
@@ -5566,6 +5742,9 @@ ${SITE_READER_RULE_EN}`;
         content: message.content,
         reasoning: message.reasoning,
         reasoningDuration: message.reasoningDuration || 0,
+        generationMode: message.generationMode || '',
+        generationStartedAt: message.generationStartedAt || 0,
+        generationDuration: message.generationDuration || 0,
         createdAt: message.createdAt
       }];
       message.activeVariantIndex = 0;
@@ -5590,6 +5769,9 @@ ${SITE_READER_RULE_EN}`;
     message.content = variant.content;
     message.reasoning = variant.reasoning;
     message.reasoningDuration = variant.reasoningDuration || 0;
+    message.generationMode = variant.generationMode || '';
+    message.generationStartedAt = variant.generationStartedAt || 0;
+    message.generationDuration = variant.generationDuration || 0;
     messageElementCache = new WeakMap();
     saveChats();
     renderMessages();
@@ -6028,6 +6210,7 @@ ${SITE_READER_RULE_EN}`;
     document.addEventListener('click', (event) => {
       if (!event.target.closest('#model-selector')) closeModelDropdown();
       if (!event.target.closest('.attachment-picker')) closeAttachmentMenu();
+      if (!event.target.closest('.prompt-templates-picker')) closePromptTemplates();
       document.querySelectorAll('.chat-context-menu').forEach((menu) => {
         if (!event.target.closest('.chat-actions')) menu.hidden = true;
       });
@@ -6038,11 +6221,19 @@ ${SITE_READER_RULE_EN}`;
       button.addEventListener('click', () => setPreviewDevice(button.dataset.previewDevice));
     });
     if (refs.previewDownload) refs.previewDownload.addEventListener('click', downloadQuasarPreview);
+    if (refs.previewReload) refs.previewReload.addEventListener('click', reloadQuasarPreview);
+    if (refs.previewFullscreen) refs.previewFullscreen.addEventListener('click', togglePreviewFullscreen);
+    document.addEventListener('fullscreenchange', updatePreviewFullscreenButton);
     refs.themeToggle.addEventListener('click', toggleTheme);
     refs.sidebarThemeToggle.addEventListener('click', toggleTheme);
     if (refs.legalInfoButton) refs.legalInfoButton.addEventListener('click', () => openSettings('legal'));
     refs.languageToggle.addEventListener('click', toggleLanguage);
     refs.attachButton.addEventListener('click', toggleAttachmentMenu);
+    if (refs.promptTemplatesButton) refs.promptTemplatesButton.addEventListener('click', togglePromptTemplates);
+    if (refs.promptTemplatesMenu) refs.promptTemplatesMenu.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-prompt-template]');
+      if (button) insertPromptTemplate(button.dataset.promptTemplate);
+    });
     if (refs.voiceInputButton) refs.voiceInputButton.addEventListener('click', toggleVoiceInput);
     refs.fileInput.addEventListener('change', () => handleFileSelection(refs.fileInput.files[0]));
     refs.cameraInput.addEventListener('change', () => handleFileSelection(refs.cameraInput.files[0]));
@@ -6059,6 +6250,12 @@ ${SITE_READER_RULE_EN}`;
       if (event.target.closest('[data-remove-attachment]')) clearAttachment();
     });
     refs.chatSearch.addEventListener('input', renderChatList);
+    if (refs.chatSearchClear) refs.chatSearchClear.addEventListener('click', (event) => {
+      event.preventDefault();
+      refs.chatSearch.value = '';
+      renderChatList();
+      refs.chatSearch.focus();
+    });
     refs.chatList.addEventListener('click', (event) => {
       const item = event.target.closest('.chat-item');
       if (!item) return;
@@ -6307,6 +6504,13 @@ ${SITE_READER_RULE_EN}`;
       addManualMemoryFact();
     });
     refs.limitsButton.addEventListener('click', openFreeLimits);
+    if (refs.limitsModal) refs.limitsModal.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-plan-info]');
+      if (!button) return;
+      const plan = QUASAR_PLANS[button.dataset.planInfo];
+      if (!plan) return;
+      showToast(`${plan.label}: ${plan.price}. Оплата скоро откроется; лимиты и условия будут доступны после запуска платежей.`, 'info');
+    });
     if (refs.projectsToggle) refs.projectsToggle.addEventListener('click', () => {
       projectsCollapsed = !projectsCollapsed;
       writeStorage('quasar_projects_collapsed_v1', projectsCollapsed);
@@ -6938,8 +7142,13 @@ ${SITE_READER_RULE_EN}`;
     return [
       buildCustomPromptBox(),
       buildPersonalityChips(),
+      settingChoice('responseStyle', '💬 Стиль общения Quasar AI', 'Тон и подробность ответов', [
+        { value: 'balanced', label: 'Сбалансированный' },
+        { value: 'concise', label: 'Кратко и по делу' },
+        { value: 'detailed', label: 'Подробный наставник' }
+      ]),
       settingToggle('autoMemory', '🧠 Авто-память между диалогами', 'Автоматически запоминать имя, город, возраст и факты о пользователе'),
-      settingToggle('followUpChips', '💡 Умные кнопки-продолжения после ответа', 'Показывать 2–3 чипа продолжения под ответами'),
+      settingToggle('followUpChips', '💡 Умные кнопки-продолжения после ответа', 'Показывать 3 чипа продолжения под ответами'),
       settingToggle('autoReadLinks', '🌐 Авто-чтение ссылок при вставке URL', 'Автоматически включать чтение сайтов при вставке ссылки'),
       settingToggle('autoOpenThoughts', '🧩 Авто-раскрытие блока мыслей (DeepThink)', 'Автоматически раскрывать блок рассуждений'),
       settingToggle('autoRetry', '🔄 Авто-повтор при HTTP 429', 'Две автоматические попытки только при временной занятости потока'),
