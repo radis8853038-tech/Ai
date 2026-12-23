@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=35">
+  <link rel="stylesheet" href="style.css?v=36">
   <link rel="stylesheet" href="legal.css">
 </head>
 <body>
@@ -108,10 +108,11 @@
             <span data-i18n="Новый чат">Новый чат</span>
             <span class="shortcut">Ctrl K</span>
           </button>
-          <label class="search-field">
+          <div class="search-field">
             <i data-lucide="search"></i>
-            <input id="chat-search" type="search" placeholder="Поиск по диалогам" data-i18n-placeholder="Поиск по диалогам" autocomplete="off" aria-label="Поиск по истории диалогов" data-i18n-aria-label="Поиск по диалогам">
-          </label>
+            <input id="chat-search" type="search" placeholder="🔍 Поиск по чатам..." data-i18n-placeholder="🔍 Поиск по чатам..." autocomplete="off" aria-label="Поиск по историям диалогов" data-i18n-aria-label="Поиск по историям диалогов">
+            <button class="search-clear-button" id="chat-search-clear" type="button" aria-label="Очистить поиск" data-i18n-aria-label="Очистить поиск" title="Очистить поиск" hidden><i data-lucide="x"></i></button>
+          </div>
         </div>
 
         <div class="projects-section" id="projects-section">
@@ -381,6 +382,31 @@
                 <button class="attach-button voice-button" id="voice-input-button" type="button" aria-label="Диктовать вопрос" data-i18n-aria-label="Диктовать вопрос" data-i18n-title="Диктовать вопрос" title="Диктовать вопрос" aria-pressed="false" hidden>
                   <i data-lucide="mic"></i>
                 </button>
+                <div class="attachment-picker prompt-templates-picker">
+                  <button class="attach-button prompt-templates-button" id="prompt-templates-button" type="button" aria-label="Открыть шаблоны промптов" data-i18n-aria-label="Открыть шаблоны промптов" aria-expanded="false" aria-controls="prompt-templates-menu">
+                    <i data-lucide="wand-2"></i><span class="prompt-templates-label">✨ Шаблоны</span>
+                  </button>
+                  <div class="attachment-menu prompt-templates-menu" id="prompt-templates-menu" hidden>
+                    <div class="prompt-template-category">
+                      <strong>Учёба и конспекты</strong>
+                      <button type="button" data-prompt-template="solve"><span>Решить задачу с объяснением</span><small>Пошаговое решение</small></button>
+                      <button type="button" data-prompt-template="essay-plan"><span>Составить план реферата</span><small>Структура и тезисы</small></button>
+                      <button type="button" data-prompt-template="paragraph-retell"><span>Пересказать параграф</span><small>Кратко и по сути</small></button>
+                    </div>
+                    <div class="prompt-template-category">
+                      <strong>Код и сайты</strong>
+                      <button type="button" data-prompt-template="website"><span>Создать одностраничный сайт</span><small>HTML, CSS и JavaScript</small></button>
+                      <button type="button" data-prompt-template="bug"><span>Найти баг в коде</span><small>Причина и исправление</small></button>
+                      <button type="button" data-prompt-template="script"><span>Написать скрипт</span><small>Готовый пример кода</small></button>
+                    </div>
+                    <div class="prompt-template-category">
+                      <strong>Тексты и посты</strong>
+                      <button type="button" data-prompt-template="telegram-post"><span>Написать пост для Telegram</span><small>Текст с призывом к действию</small></button>
+                      <button type="button" data-prompt-template="improve-text"><span>Улучшить текст</span><small>Стиль и ясность</small></button>
+                      <button type="button" data-prompt-template="translate-en"><span>Перевести на английский</span><small>Естественный перевод</small></button>
+                    </div>
+                  </div>
+                </div>
                 <div class="attachment-picker" hidden>
                   <button class="attach-button" id="attach-button" type="button" aria-label="Открыть меню вложений" data-i18n-aria-label="Открыть меню вложений" aria-expanded="false" aria-controls="attachment-menu">
                     <i data-lucide="plus"></i>
@@ -414,6 +440,8 @@
             <button type="button" data-preview-device="phone"><span aria-hidden="true">📱</span><span data-i18n="Телефон">Телефон</span></button>
             <button type="button" data-preview-device="desktop" class="active"><span aria-hidden="true">💻</span><span data-i18n="Компьютер">Компьютер</span></button>
           </div>
+          <button class="preview-tool-button" id="preview-reload" type="button"><span aria-hidden="true">🔄</span><span data-i18n="Перезагрузить превью">Перезагрузить превью</span></button>
+          <button class="preview-tool-button" id="preview-fullscreen" type="button"><span aria-hidden="true">⛶</span><span data-i18n="На весь экран">На весь экран</span></button>
           <button class="preview-download" id="preview-download" type="button"><i data-lucide="download"></i><span data-i18n="Скачать .html">Скачать .html</span></button>
           <button class="icon-button" type="button" data-close-modal="quasar-preview-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
         </div>
@@ -458,16 +486,16 @@
           <em>Текущий тариф</em>
         </article>
         <article class="plan-card">
-          <div class="plan-card-head"><strong>Day</strong><span>49 ₽ / 24 часа</span></div>
-          <p>60 обычных запросов · 15 Coder · 10 DeepThink</p>
+          <div class="plan-card-head"><strong>Доступ на 24 часа</strong><span>49 ₽ / 24 часа</span></div>
+          <p>60 обычных · 15 Coder · 10 DeepThink на 24 часа · Увеличенный контекст до 16 000 токенов</p>
           <small>Свой промпт: 3 000 символов · Reader/поиск: 12 000 символов</small>
-          <em>Скоро · Оплата скоро откроется</em>
+          <button class="plan-soon-badge" type="button" data-plan-info="day">Скоро открытие оплаты</button>
         </article>
         <article class="plan-card">
-          <div class="plan-card-head"><strong>Pro</strong><span>349 ₽ / 30 дней</span></div>
-          <p>80 обычных запросов · 25 Coder · 15 DeepThink</p>
+          <div class="plan-card-head"><strong>Quasar Pro</strong><span>349 ₽ / 30 дней</span></div>
+          <p>80 обычных · 25 Coder · 15 DeepThink каждый день · Максимальный контекст до 24 000 токенов и приоритет</p>
           <small>Свой промпт: 5 000 символов · Reader/поиск: 16 000 символов</small>
-          <em>Скоро · Оплата скоро откроется</em>
+          <button class="plan-soon-badge" type="button" data-plan-info="pro">Скоро открытие оплаты</button>
         </article>
       </div>
       <div class="legal-content">
@@ -624,6 +652,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=39"></script>
+  <script defer src="app.js?v=40"></script>
 </body>
 </html>
