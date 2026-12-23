@@ -266,7 +266,7 @@ ${SITE_READER_RULE_EN}`;
   const NORMAL_MAX_TOKENS = 2048;
   const DEEP_THINK_MAX_TOKENS = 4000;
   const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
-  const FIRST_BYTE_TIMEOUT_MS = 45000;
+  const FIRST_BYTE_TIMEOUT_MS = 15000;
   const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 60000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
   const STREAM_RENDER_INTERVAL_MS = 50;
@@ -4275,6 +4275,20 @@ ${SITE_READER_RULE_EN}`;
     return parts.join('\n').slice(0, maxCharacters).trim();
   }
 
+  function annotateConnectionError(error, url, startedAt, waitMs) {
+    if (!error || typeof error !== 'object') return error;
+    const hasWait = error.waitSeconds !== undefined && error.waitSeconds !== null && Number.isFinite(Number(error.waitSeconds));
+    if (!hasWait) {
+      const elapsed = Number.isFinite(waitMs)
+        ? Math.max(0, waitMs)
+        : Math.max(0, Date.now() - (Number(startedAt) || Date.now()));
+      error.waitMs = elapsed;
+      error.waitSeconds = elapsed / 1000;
+    }
+    if (url && !error.workerUrl) error.workerUrl = String(url).slice(0, 2048);
+    return error;
+  }
+
   function getErrorCode(error) {
     if (error && typeof error.code === 'string' && error.code) return error.code;
     if (error && error.status) return `HTTP_${error.status}`;
@@ -4328,7 +4342,31 @@ ${SITE_READER_RULE_EN}`;
     const info = normalizeErrorInfo(error);
     const rawMessage = error && (error.serverMessage || error.message);
     const message = rawMessage ? filterThirdPartyAiBrands(String(rawMessage)).slice(0, 600) : '';
-    return { code: info.code, status: info.status, ...(message ? { message } : {}) };
+    const name = error && error.name ? String(error.name).slice(0, 80) : '';
+    const waitSeconds = error && error.waitSeconds !== undefined && error.waitSeconds !== null && Number.isFinite(Number(error.waitSeconds))
+      ? Math.max(0, Number(error.waitSeconds))
+      : null;
+    const workerUrl = error && (error.workerUrl || error.url) ? String(error.workerUrl || error.url).slice(0, 2048) : '';
+    return {
+      code: info.code,
+      status: info.status,
+      ...(message ? { message } : {}),
+      ...(name ? { name } : {}),
+      ...(waitSeconds !== null ? { waitSeconds } : {}),
+      ...(workerUrl ? { workerUrl } : {})
+    };
+  }
+
+  function getConnectionErrorDiagnostics(error) {
+    const parts = [];
+    if (error && error.name) parts.push(`Тип: ${String(error.name).slice(0, 80)}`);
+    const waitSeconds = error && error.waitSeconds !== undefined && error.waitSeconds !== null
+      ? Number(error.waitSeconds)
+      : NaN;
+    if (Number.isFinite(waitSeconds) && waitSeconds >= 0) parts.push(`Ожидание: ${Math.round(waitSeconds * 10) / 10} с`);
+    const workerUrl = error && (error.workerUrl || error.url);
+    if (workerUrl) parts.push(`Worker: ${String(workerUrl).slice(0, 2048)}`);
+    return parts.join(' · ');
   }
 
   function getConnectionErrorReason(error) {
@@ -4339,11 +4377,12 @@ ${SITE_READER_RULE_EN}`;
       return filterThirdPartyAiBrands(String(detail));
     }
     const status = String((error && error.status) || code.replace(/^HTTP_/, ''));
-    if (code === 'FIRST_BYTE_TIMEOUT') return t('Сервер не начал отвечать вовремя. Проверьте соединение и повторите запрос.');
+    if (code === 'FIRST_BYTE_TIMEOUT' || code === 'UPSTREAM_TIMEOUT') return t('Сервер не начал отвечать вовремя. Проверьте соединение и повторите запрос.');
     if (code === 'STREAM_TIMEOUT') return t('Соединение прервалось во время ответа. Повторите запрос.');
     if (code === 'INTERRUPTED') return t('Запрос к ИИ-сервису прерван из-за перезагрузки страницы.');
     if (code === 'HTTP_403') return t('Доступ по этому домену запрещён сервером. Проверьте адрес Worker или настройки доступа.');
-    if (code === 'HTTP_429') return t('Все потоки сейчас заняты. Повторите запрос через 3 секунды.');
+    if (code === 'HTTP_429' || code === 'UPSTREAM_RATE_LIMITED') return t('Все потоки сейчас заняты. Повторите запрос через 3 секунды.');
+    if (code === 'UPSTREAM_UNAVAILABLE') return t('Не удалось подключиться к upstream. Попробуйте ещё раз немного позже.');
     if (/^HTTP_\d{3}$/.test(code)) return t('ИИ-сервис вернул HTTP {status}.', { status });
     if (code === 'EMPTY_RESPONSE') return t('Сервер вернул пустой ответ. Попробуйте отправить сообщение ещё раз.');
     if (code === 'NO_STREAM') return t('Сервер не передал поток ответа. Попробуйте ещё раз немного позже.');
@@ -4747,7 +4786,11 @@ ${SITE_READER_RULE_EN}`;
         const code = document.createElement('div');
         code.className = 'site-status-error-code';
         code.textContent = t('Код: {code}', { code: connectionError.code || 'UNKNOWN_ERROR' });
+        const diagnostics = document.createElement('div');
+        diagnostics.className = 'site-status-error-code';
+        diagnostics.textContent = getConnectionErrorDiagnostics(connectionError);
         item.append(title, reason, code);
+        if (diagnostics.textContent) item.append(diagnostics);
         list.append(item);
       }
       details.append(list);
@@ -5169,7 +5212,13 @@ ${SITE_READER_RULE_EN}`;
       const message = typeof payload.error === 'string' ? payload.error : payload.error.message;
       const error = new Error(message || 'Сервер вернул ошибку');
       error.serverMessage = message || 'Сервер вернул ошибку';
-      if (payload.error && typeof payload.error === 'object' && payload.error.code) error.code = payload.error.code;
+      if (payload.error && typeof payload.error === 'object') {
+        if (payload.error.code) error.code = payload.error.code;
+        if (payload.error.status) error.status = payload.error.status;
+        if (payload.error.name) error.name = payload.error.name;
+        if (payload.error.waitSeconds !== undefined) error.waitSeconds = payload.error.waitSeconds;
+        if (payload.error.workerUrl) error.workerUrl = payload.error.workerUrl;
+      }
       throw error;
     }
     const choice = Array.isArray(payload.choices) ? payload.choices[0] : null;
@@ -5407,15 +5456,22 @@ ${SITE_READER_RULE_EN}`;
 
   function withStreamTimeout(promise, controller, milliseconds = STREAM_STALL_TIMEOUT_MS) {
     let timeoutId = null;
+    let timedOut = false;
+    let timeoutError = null;
     const timeout = new Promise((_, reject) => {
       timeoutId = setTimeout(() => {
-        const error = new Error('STREAM_TIMEOUT');
-        error.code = 'STREAM_TIMEOUT';
-        reject(error);
-        controller.abort(error);
+        timedOut = true;
+        timeoutError = new Error('STREAM_TIMEOUT');
+        timeoutError.name = 'AbortError';
+        timeoutError.code = 'STREAM_TIMEOUT';
+        reject(timeoutError);
+        controller.abort(timeoutError);
       }, milliseconds);
     });
-    return Promise.race([promise, timeout]).finally(() => {
+    return Promise.race([promise, timeout]).catch((error) => {
+      if (timedOut) throw timeoutError;
+      throw error;
+    }).finally(() => {
       if (timeoutId) clearTimeout(timeoutId);
     });
   }
@@ -5454,11 +5510,13 @@ ${SITE_READER_RULE_EN}`;
     let timeoutId = null;
     let timedOut = false;
     let timeoutError = null;
+    const startedAt = Date.now();
     const signal = controller.signal;
     const timeout = new Promise((_, reject) => {
       timeoutId = setTimeout(() => {
         timedOut = true;
         timeoutError = new Error('FIRST_BYTE_TIMEOUT');
+        timeoutError.name = 'AbortError';
         timeoutError.code = 'FIRST_BYTE_TIMEOUT';
         reject(timeoutError);
         controller.abort(timeoutError);
@@ -5478,7 +5536,11 @@ ${SITE_READER_RULE_EN}`;
       }
       return createResponseWithFirstChunk(response, reader, firstChunk);
     } catch (error) {
-      if (timedOut) throw timeoutError;
+      if (timedOut) {
+        annotateConnectionError(timeoutError, url, startedAt, milliseconds);
+        throw timeoutError;
+      }
+      annotateConnectionError(error, url, startedAt);
       throw error;
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
@@ -5919,6 +5981,7 @@ ${SITE_READER_RULE_EN}`;
         assistantMessage.siteStatus = assistantMessage.siteSources.length ? 'partial' : 'error';
       }
       if (aiRequestStarted && !isAbort && !['MESSAGE_TOO_LARGE', 'DAILY_LIMIT_EXCEEDED'].includes(errorCode)) {
+        annotateConnectionError(error, PROXY_URL, generationStartedAt);
         assistantMessage.connectionError = serializeConnectionError(error);
       }
       const preserveFailedMessage = !isContinuation && !isRegeneration && !isAbort
