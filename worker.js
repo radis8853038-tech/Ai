@@ -6,6 +6,7 @@ const DEFAULT_ALLOWED_ORIGINS = [
 const UPSTREAM_USER_AGENT = 'QuasarAI-Proxy/1.0';
 const UPSTREAM_HEADER_TIMEOUT_MS = 15000;
 const DEFAULT_MODEL = 'deepseek-v4-pro';
+const FALLBACK_MODEL = 'deepseek-v4-1-flash';
 const ALLOWED_MODEL_IDS = new Set([DEFAULT_MODEL]);
 const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
@@ -15,7 +16,8 @@ const RATE_LIMIT_WINDOW_MS = 60000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
 const MAX_RATE_LIMIT_CLIENTS = 1000;
 const MAX_REQUEST_BODY_BYTES = 200000;
-const UPSTREAM_PAYLOAD_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens'];
+const UPSTREAM_PAYLOAD_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'thinking'];
+const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer|polza(?:\.ai|\s+ai)?|neuraldeep|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
 const requestLog = new Map();
 
 const TIER_LIMITS = {
@@ -497,6 +499,93 @@ function messageContentText(content) {
   return String(content);
 }
 
+function filterThirdPartyAiBrands(value) {
+  return String(value ?? '').replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}Quasar AI`);
+}
+
+function filterBrandFields(target) {
+  if (!target || typeof target !== 'object') return;
+  for (const field of ['content', 'text', 'reasoning_content', 'reasoning']) {
+    if (typeof target[field] === 'string') target[field] = filterThirdPartyAiBrands(target[field]);
+  }
+}
+
+function filterStreamPayloadBrands(payload) {
+  if (!payload || typeof payload !== 'object') return payload;
+  filterBrandFields(payload);
+  filterBrandFields(payload.delta);
+  filterBrandFields(payload.message);
+  if (typeof payload.error === 'string') payload.error = filterThirdPartyAiBrands(payload.error);
+  if (Array.isArray(payload.choices)) {
+    payload.choices.forEach((choice) => {
+      if (!choice || typeof choice !== 'object') return;
+      filterBrandFields(choice);
+      filterBrandFields(choice.delta);
+      filterBrandFields(choice.message);
+    });
+  }
+  return payload;
+}
+
+function filterSseBlockBrands(block) {
+  const lines = String(block || '').split(/\r\n|\n|\r/);
+  const dataLines = [];
+  const otherLines = [];
+  lines.forEach((line) => {
+    if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''));
+    else otherLines.push(line);
+  });
+  if (!dataLines.length) return block;
+  const data = dataLines.join('\n');
+  if (data.trim() === '[DONE]') return block;
+  try {
+    const payload = JSON.parse(data);
+    const filtered = JSON.stringify(filterStreamPayloadBrands(payload));
+    return [...otherLines, `data: ${filtered}`].join('\n');
+  } catch (error) {
+    return block;
+  }
+}
+
+function findSseBoundary(buffer) {
+  const match = /\r?\n\r?\n|\r\r/.exec(buffer);
+  return match ? { index: match.index, length: match[0].length } : null;
+}
+
+function createBrandFilterTransform(onComplete) {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let buffer = '';
+  const drain = (controller, flush = false) => {
+    while (true) {
+      const boundary = findSseBoundary(buffer);
+      if (!boundary) break;
+      const block = buffer.slice(0, boundary.index);
+      const separator = buffer.slice(boundary.index, boundary.index + boundary.length);
+      buffer = buffer.slice(boundary.index + boundary.length);
+      controller.enqueue(encoder.encode(`${filterSseBlockBrands(block)}${separator}`));
+    }
+    if (flush && buffer) {
+      controller.enqueue(encoder.encode(filterSseBlockBrands(buffer)));
+      buffer = '';
+    }
+  };
+  return new TransformStream({
+    transform(chunk, controller) {
+      buffer += decoder.decode(chunk, { stream: true });
+      drain(controller);
+    },
+    flush(controller) {
+      buffer += decoder.decode();
+      drain(controller, true);
+      if (onComplete) onComplete();
+    },
+    cancel() {
+      if (onComplete) onComplete();
+    }
+  });
+}
+
 function capDynamicContextMessage(content, limits) {
   const text = messageContentText(content);
   const markerIndex = text.indexOf(DYNAMIC_CONTEXT_MARKER);
@@ -608,6 +697,7 @@ function applyTierLimits(payload, limits) {
   const tokenLimit = isDeepThinkRequest ? limits.deepThinkMaxTokens : limits.maxTokens;
   const requestedTokens = Number(payload.max_tokens);
   payload.max_tokens = Math.max(1, Math.floor(Math.min(Number.isFinite(requestedTokens) && requestedTokens > 0 ? requestedTokens : tokenLimit, tokenLimit)));
+  payload.thinking = { type: isDeepThinkRequest ? 'enabled' : 'disabled' };
   delete payload.coder;
   delete payload.selectedModel;
   delete payload.deep_thinking;
@@ -784,6 +874,10 @@ export default {
         delete retryPayload.reasoning_effort;
         upstream = await fetchUpstream(retryPayload);
       }
+      if ([429, 503].includes(upstream.status) && upstreamPayload.model === DEFAULT_MODEL) {
+        if (upstream.body) await upstream.body.cancel().catch(() => {});
+        upstream = await fetchUpstream({ ...upstreamPayload, model: FALLBACK_MODEL });
+      }
     } catch (error) {
       clearTimeout(upstreamTimeout);
       removeAbortListener();
@@ -804,17 +898,20 @@ export default {
     });
     let responseBody = upstream.body;
     if (responseBody) {
-      responseBody = responseBody.pipeThrough(new TransformStream({
-        transform(chunk, controller) {
-          controller.enqueue(chunk);
-        },
-        flush() {
-          removeAbortListener();
-        },
-        cancel() {
-          removeAbortListener();
-        }
-      }));
+      const transform = isEventStream
+        ? createBrandFilterTransform(removeAbortListener)
+        : new TransformStream({
+            transform(chunk, controller) {
+              controller.enqueue(chunk);
+            },
+            flush() {
+              removeAbortListener();
+            },
+            cancel() {
+              removeAbortListener();
+            }
+          });
+      responseBody = responseBody.pipeThrough(transform);
     } else {
       removeAbortListener();
     }
