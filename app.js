@@ -66,10 +66,13 @@ ${SITE_READER_RULE}`;
     const total = DEEP_THINK_MAX_TOKENS;
     const reasoningMaximum = Math.floor(total * 0.6);
     const answerMinimum = total - reasoningMaximum;
+    const minimumAnswerRule = language === 'en'
+      ? `Deep Think output minimum: the final answer MUST contain at least ${DEEP_THINK_MIN_ANSWER_TOKENS} tokens even when the user prompt is only one word; never answer with only one word. `
+      : `Обязательный минимум DeepThink: итоговый ответ должен содержать не менее ${DEEP_THINK_MIN_ANSWER_TOKENS} токенов даже при вопросе из одного слова; не отвечай одним словом. `;
     if (language === 'en') {
-      return `Deep thinking mode: ${total.toLocaleString('en-US')} tokens total for the answer including reasoning. For empty greetings ("hi", "how are you") reason briefly (50–100 tokens). For any substantive question, examine it from different angles, verify definitions, working principles, examples, possible nuances and alternatives. In engineering deep-thinking mode, you MUST first think deeply and thoroughly about the solution architecture, algorithm logic, edge cases and potential bugs in the reasoning block — at least 1,000 tokens (700–1,000 words) of deep analysis, but strictly no more than ${reasoningMaximum.toLocaleString('en-US')} tokens on thoughts (60% of the total), so that at least ${answerMinimum.toLocaleString('en-US')} tokens (40%) remain for complete, clean program code without truncation`;
+      return `${minimumAnswerRule}Deep thinking mode: ${total.toLocaleString('en-US')} tokens total for the answer including reasoning. For empty greetings ("hi", "how are you") reason briefly (50–100 tokens). For any substantive question, examine it from different angles, verify definitions, working principles, examples, possible nuances and alternatives. In engineering deep-thinking mode, you MUST first think deeply and thoroughly about the solution architecture, algorithm logic, edge cases and potential bugs in the reasoning block — at least 1,000 tokens (700–1,000 words) of deep analysis, but strictly no more than ${reasoningMaximum.toLocaleString('en-US')} tokens on thoughts (60% of the total), so that at least ${answerMinimum.toLocaleString('en-US')} tokens (40%) remain for complete, clean program code without truncation`;
     }
-    return `Режим глубокого мышления: общий лимит ${total.toLocaleString('ru-RU')} токенов на весь ответ вместе с размышлениями. На пустые приветствия («привет», «как дела») рассуждай коротко (50–100 токенов). На любой содержательный вопрос, даже простой, рассуждай максимально глубоко, подробно и обстоятельно: разбирай вопрос с разных сторон, проверяй определения, принцип работы, примеры, возможные нюансы, сравнивай варианты. Блок размышлений пиши на любом удобном языке, но итоговый ответ пользователю дай строго на языке интерфейса, идеально структурированный, только после глубокого анализа. В режиме инженера с глубоким мышлением ты ОБЯЗАН сначала очень качественно, глубоко и обстоятельно обдумать архитектуру решения, логику алгоритма, граничные случаи и потенциальные баги в блоке размышлений — минимум 1 000 токенов (от 700–1 000 слов) глубокого анализа, но строго не более ${reasoningMaximum.toLocaleString('ru-RU')} токенов на мысли (60% от общего лимита), чтобы гарантированно осталось не менее ${answerMinimum.toLocaleString('ru-RU')} токенов (40%) на полный, завершённый и чистый программный код без обрывов`;
+    return `${minimumAnswerRule}Режим глубокого мышления: общий лимит ${total.toLocaleString('ru-RU')} токенов на весь ответ вместе с размышлениями. На пустые приветствия («привет», «как дела») рассуждай коротко (50–100 токенов). На любой содержательный вопрос, даже простой, рассуждай максимально глубоко, подробно и обстоятельно: разбирай вопрос с разных сторон, проверяй определения, принцип работы, примеры, возможные нюансы, сравнивай варианты. Блок размышлений пиши на любом удобном языке, но итоговый ответ пользователю дай строго на языке интерфейса, идеально структурированный, только после глубокого анализа. В режиме инженера с глубоким мышлением ты ОБЯЗАН сначала очень качественно, глубоко и обстоятельно обдумать архитектуру решения, логику алгоритма, граничные случаи и потенциальные баги в блоке размышлений — минимум 1 000 токенов (от 700–1 000 слов) глубокого анализа, но строго не более ${reasoningMaximum.toLocaleString('ru-RU')} токенов на мысли (60% от общего лимита), чтобы гарантированно осталось не менее ${answerMinimum.toLocaleString('ru-RU')} токенов (40%) на полный, завершённый и чистый программный код без обрывов`;
   }
   const CONTINUATION_INSTRUCTION = {
     ru: 'Продолжи ровно с того же символа, где оборвался текст/код, без повторов начала и без вступлений.',
@@ -265,6 +268,7 @@ ${SITE_READER_RULE_EN}`;
   const FLASH_MODEL = 'deepseek-v4-1-flash';
   const NORMAL_MAX_TOKENS = 2048;
   const DEEP_THINK_MAX_TOKENS = 4000;
+  const DEEP_THINK_MIN_ANSWER_TOKENS = 20;
   const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
   const FIRST_BYTE_TIMEOUT_MS = 15000;
   const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 60000;
@@ -3392,6 +3396,12 @@ ${SITE_READER_RULE_EN}`;
     });
   }
 
+  function shouldShowReasoning(message) {
+    return Boolean(message && (message.mode === 'think'
+      || (!message.mode && message.finishReason === 'length')
+      || message.generationMode === 'DeepThink'));
+  }
+
   function createThinkingBlock(message) {
     const block = document.createElement('div');
     const active = isGenerating && activeGeneration && activeGeneration.messageId === message.id ? activeGeneration.state : null;
@@ -3685,7 +3695,7 @@ ${SITE_READER_RULE_EN}`;
       content.className = 'assistant-content';
       const siteStatus = createSiteStatusBlock(message);
       if (siteStatus) content.append(siteStatus);
-      if (message.reasoning && !message.compressed) {
+      if (message.reasoning && !message.compressed && shouldShowReasoning(message)) {
         content.append(createThinkingBlock(message));
       }
       const markdown = document.createElement('div');
@@ -5133,6 +5143,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function appendReasoning(state, text) {
+    if (state.allowReasoning === false) return;
     const cleaned = cleanStreamText(text);
     if (!cleaned) return;
     if (!state.reasoningStartedAt) state.reasoningStartedAt = Date.now();
@@ -5183,14 +5194,17 @@ ${SITE_READER_RULE_EN}`;
         if (count > 0) {
           const text = state.pending.slice(0, count);
           state.pending = state.pending.slice(count);
-          appendReasoning(state, text);
+          if (state.allowReasoning !== false) appendReasoning(state, text);
         }
         break;
       }
-      appendReasoning(state, state.pending.slice(0, end));
+      const reasoning = state.pending.slice(0, end);
       state.pending = state.pending.slice(end + '</think>'.length);
       state.inThink = false;
-      finishReasoning(state);
+      if (state.allowReasoning !== false) {
+        appendReasoning(state, reasoning);
+        finishReasoning(state);
+      }
     }
   }
 
@@ -5226,7 +5240,7 @@ ${SITE_READER_RULE_EN}`;
     if (finishReason) state.finishReason = finishReason;
     let delta = choice && choice.delta ? choice.delta : payload.delta ? payload.delta : choice && choice.message ? choice.message : {};
     if (typeof delta !== 'object' || delta === null) delta = {};
-    const reasoning = choice && choice.delta
+    const reasoning = state.allowReasoning !== false && choice && choice.delta
       ? choice.delta.reasoning_content ?? choice.delta.reasoning
       : undefined;
     const content = delta.content ?? delta.text ?? (choice && choice.text) ?? payload.content;
@@ -5286,18 +5300,24 @@ ${SITE_READER_RULE_EN}`;
     };
   }
 
-  function createStreamState(chat, message, continuation = false) {
+  function createStreamState(chat, message, continuation = false, allowReasoning = true) {
+    if (!allowReasoning) {
+      message.reasoning = '';
+      message.reasoningDuration = 0;
+      message.thinkingOpen = false;
+    }
     return {
       chat,
       message,
       content: continuation ? cleanStreamText(message.content) : '',
-      reasoning: continuation ? cleanStreamText(message.reasoning) : '',
+      reasoning: continuation && allowReasoning ? cleanStreamText(message.reasoning) : '',
       pending: '',
-      inThink: continuation && message.continuationInThink === true,
+      inThink: allowReasoning && continuation && message.continuationInThink === true,
       reasoningStartedAt: null,
       reasoningFinishedAt: null,
       finishReason: null,
-      continuation
+      continuation,
+      allowReasoning
     };
   }
 
@@ -5307,7 +5327,7 @@ ${SITE_READER_RULE_EN}`;
       else appendContent(state, state.pending);
       state.pending = '';
     }
-    state.message.continuationInThink = state.inThink;
+    state.message.continuationInThink = state.allowReasoning !== false && state.inThink;
     if (state.finishReason) state.message.finishReason = state.finishReason;
     else if (!state.continuation) state.message.finishReason = null;
     state.inThink = false;
@@ -5765,7 +5785,7 @@ ${SITE_READER_RULE_EN}`;
     assistantMessage.connectionError = null;
     if (!isContinuation && !isRegeneration) chat.messages.push(assistantMessage);
     chat.updatedAt = Date.now();
-    const state = createStreamState(chat, assistantMessage, isContinuation);
+    const state = createStreamState(chat, assistantMessage, isContinuation, requestMode === 'think');
     if (appSettings.smartScroll && !isContinuation) {
       setTimeout(() => scrollToAnswer(assistantMessage.id), 80);
     }
