@@ -809,8 +809,9 @@ export default {
     const corsOrigin = getCorsOrigin(request, allowedOrigins, strictOriginCheck);
     const corsHeaders = {
       'Access-Control-Allow-Origin': corsOrigin,
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With',
+      'Access-Control-Max-Age': '86400',
       'Vary': 'Origin'
     };
     const jsonResponse = (data, status, headers = {}) => {
@@ -837,12 +838,7 @@ export default {
       }
       return new Response(null, {
         status: 204,
-        headers: {
-          ...corsHeaders,
-          'Access-Control-Allow-Methods': 'POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-          'Access-Control-Max-Age': '86400'
-        }
+        headers: corsHeaders
       });
     }
 
