@@ -230,7 +230,8 @@ ${SITE_READER_RULE_EN}`;
   const NORMAL_MAX_TOKENS = 2048;
   const DEEP_THINK_MAX_TOKENS = 4000;
   const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
-  const FIRST_BYTE_TIMEOUT_MS = 15000;
+  const FIRST_BYTE_TIMEOUT_MS = 45000;
+  const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 60000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
   const STREAM_RENDER_INTERVAL_MS = 50;
   const SITE_FETCH_TIMEOUT_MS = 7000;
@@ -646,7 +647,7 @@ ${SITE_READER_RULE_EN}`;
     'Сервер передал повреждённый SSE-поток. Попробуйте повторить запрос.': 'The server sent a corrupted SSE stream. Try again.',
     'Сервер вернул пустой ответ. Попробуйте отправить сообщение ещё раз.': 'The server returned an empty answer. Try sending your message again.',
     'Сервер не передал поток ответа. Попробуйте ещё раз немного позже.': 'The server did not send a response stream. Try again a little later.',
-    'Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.': 'The server did not start responding within 15 seconds. Check your connection and retry.',
+    'Сервер не начал отвечать вовремя. Проверьте соединение и повторите запрос.': 'The server did not start responding in time. Check your connection and retry.',
     'Соединение прервалось во время ответа. Повторите запрос.': 'The connection dropped during the answer. Retry.',
     'Повторить': 'Retry',
     'Генерация остановлена. Можно повторить запрос когда будет удобно.': 'Generation stopped. You can retry whenever you are ready.',
@@ -3730,7 +3731,7 @@ ${SITE_READER_RULE_EN}`;
     }
     const code = error && error.code ? String(error.code) : getErrorCode(error);
     const status = String((error && error.status) || code.replace(/^HTTP_/, ''));
-    if (code === 'FIRST_BYTE_TIMEOUT') return t('Сервер не начал отвечать за 15 секунд. Проверьте соединение и повторите запрос.');
+    if (code === 'FIRST_BYTE_TIMEOUT') return t('Сервер не начал отвечать вовремя. Проверьте соединение и повторите запрос.');
     if (code === 'STREAM_TIMEOUT') return t('Соединение прервалось во время ответа. Повторите запрос.');
     if (code === 'INTERRUPTED') return t('Запрос к ИИ-сервису прерван из-за перезагрузки страницы.');
     if (code === 'NETWORK_ERROR') return t('Не удалось подключиться к ИИ-сервису. Проверьте интернет-соединение.');
@@ -4445,7 +4446,9 @@ ${SITE_READER_RULE_EN}`;
     if (finishReason) state.finishReason = finishReason;
     let delta = choice && choice.delta ? choice.delta : payload.delta ? payload.delta : choice && choice.message ? choice.message : {};
     if (typeof delta !== 'object' || delta === null) delta = {};
-    const reasoning = choice && choice.delta ? choice.delta.reasoning_content : undefined;
+    const reasoning = choice && choice.delta
+      ? choice.delta.reasoning_content ?? choice.delta.reasoning
+      : undefined;
     const content = delta.content ?? delta.text ?? (choice && choice.text) ?? payload.content;
     if (reasoning !== undefined && reasoning !== null) {
       if (state.continuation) state.inThink = false;
@@ -4716,7 +4719,7 @@ ${SITE_READER_RULE_EN}`;
     });
   }
 
-  async function fetchWithFirstByteTimeout(url, options, controller) {
+  async function fetchWithFirstByteTimeout(url, options, controller, milliseconds = FIRST_BYTE_TIMEOUT_MS) {
     let timeoutId = null;
     let timedOut = false;
     let timeoutError = null;
@@ -4728,7 +4731,7 @@ ${SITE_READER_RULE_EN}`;
         timeoutError.code = 'FIRST_BYTE_TIMEOUT';
         reject(timeoutError);
         controller.abort(timeoutError);
-      }, FIRST_BYTE_TIMEOUT_MS);
+      }, milliseconds);
     });
     try {
       const response = await Promise.race([
@@ -4751,9 +4754,9 @@ ${SITE_READER_RULE_EN}`;
     }
   }
 
-  async function fetchWithBusyRetry(url, options, controller, onRetry) {
+  async function fetchWithBusyRetry(url, options, controller, onRetry, milliseconds = FIRST_BYTE_TIMEOUT_MS) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const response = await fetchWithFirstByteTimeout(url, options, controller);
+      const response = await fetchWithFirstByteTimeout(url, options, controller, milliseconds);
       if (response.status !== 429 || attempt === 2 || !appSettings.autoRetry) return response;
       if (response.body) await response.body.cancel().catch(() => {});
       if (onRetry) onRetry(attempt + 1);
@@ -5101,6 +5104,9 @@ ${SITE_READER_RULE_EN}`;
       }
       consumeDailyLimits(requiredLimits);
       aiRequestStarted = true;
+      const firstByteTimeoutMs = requestMode === 'think' || requestSelectedModel === 'coder'
+        ? COMPLEX_FIRST_BYTE_TIMEOUT_MS
+        : FIRST_BYTE_TIMEOUT_MS;
       const response = await fetchWithBusyRetry(PROXY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -5124,7 +5130,7 @@ ${SITE_READER_RULE_EN}`;
           renderDynamicIsland();
         }
         showToast('Ожидаю свободный поток...', 'info');
-      });
+      }, firstByteTimeoutMs);
       if (activeGeneration && activeGeneration.controller === controller) {
         activeGeneration.retryStatus = null;
         renderDynamicIsland();
