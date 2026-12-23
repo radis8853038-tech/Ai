@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=37">
+  <link rel="stylesheet" href="style.css?v=38">
   <link rel="stylesheet" href="legal.css">
 </head>
 <body>
@@ -200,6 +200,10 @@
           <button class="settings-button" id="memory-button" type="button">
             <span id="memory-button-label">🧠 Память (0)</span>
           </button>
+          <button class="settings-button" id="favorites-button" type="button">
+            <i data-lucide="star"></i>
+            <span id="favorites-button-label">⭐ Избранное (0)</span>
+          </button>
           <button class="settings-button" id="limits-button" type="button">
             <i data-lucide="info"></i>
             <span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span>
@@ -335,6 +339,7 @@
               </div>
             </div>
             <h2><span class="welcome-title-word">Quasar</span> <span class="welcome-title-ai">AI</span></h2>
+            <p class="welcome-subtitle welcome-greeting" id="welcome-greeting">Чем помочь сегодня?</p>
             <div class="welcome-badge"><span class="welcome-online-dot" aria-hidden="true"></span><span data-i18n="Российская ИИ-платформа · Работает без VPN">Российская ИИ-платформа · Работает без VPN</span></div>
             <div class="prompt-grid">
               <button class="prompt-card" type="button" data-prompt="Сделай мини-игру на HTML: реализуй игровой процесс, правила и управление в одном файле" data-prompt-en="Make a mini HTML game with gameplay, rules, and controls in one file" data-prompt-mode="coder">
@@ -354,6 +359,18 @@
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
             </div>
+            <aside class="onboarding-panel" id="onboarding-panel" aria-labelledby="onboarding-title" hidden>
+              <div class="onboarding-head">
+                <div><span class="modal-eyebrow">Quasar AI</span><h2 id="onboarding-title">Как начать</h2></div>
+                <button class="icon-button" id="onboarding-close" type="button" aria-label="Закрыть подсказки" data-i18n-aria-label="Закрыть подсказки"><i data-lucide="x"></i></button>
+              </div>
+              <ol class="onboarding-steps">
+                <li><span>1</span><p><strong>Выбирай режим под задачу</strong><small>Обычный чат, Quasar Coder или DeepThink.</small></p></li>
+                <li><span>2</span><p><strong>Запускай код в один клик</strong><small>Открой живое превью и проверь результат.</small></p></li>
+                <li><span>3</span><p><strong>Используй поиск и ссылки</strong><small>Находи нужное в истории и сохраняй ответы.</small></p></li>
+              </ol>
+              <button class="primary-button onboarding-done" id="onboarding-done" type="button" data-i18n="Понятно, поехали!">Понятно, поехали!</button>
+            </aside>
           </div>
         </div>
         <div class="message-list" id="message-list" hidden></div>
@@ -488,6 +505,18 @@
         <button class="secondary-button" id="memory-clear-button" type="button" data-i18n="Очистить память">Очистить память</button>
         <button class="primary-button" type="button" data-close-modal="memory-modal" data-i18n="Понятно">Понятно</button>
       </div>
+    </section>
+  </div>
+
+  <div class="modal" id="favorites-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="favorites-modal"></div>
+    <section class="modal-card small-modal-card favorites-card" role="dialog" aria-modal="true" aria-labelledby="favorites-title">
+      <div class="modal-head">
+        <div><span class="modal-eyebrow">Quasar</span><h2 id="favorites-title">⭐ Избранное</h2></div>
+        <button class="icon-button" type="button" data-close-modal="favorites-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <p class="modal-subtitle">Сохранённые ответы и код из всех диалогов.</p>
+      <div class="favorites-list" id="favorites-list"></div>
     </section>
   </div>
 
@@ -675,6 +704,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=45"></script>
+  <script defer src="app.js?v=46"></script>
 </body>
 </html>
