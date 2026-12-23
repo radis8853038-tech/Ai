@@ -4870,10 +4870,9 @@ ${SITE_READER_RULE_EN}`;
           messages: requestMessages,
           stream: true,
           max_tokens: requestMode === 'think' ? getPlan().deepThinkMaxTokens : getPlan().maxTokens,
-          coder: requestSelectedModel === 'coder',
-          deep_thinking: requestMode === 'think',
-          reasoning_effort: requestMode === 'think' ? 'high' : undefined,
-          temperature: getRequestTemperature(requestMode, requestSelectedModel)
+          temperature: getRequestTemperature(requestMode, requestSelectedModel),
+          ...(requestSelectedModel === 'coder' ? { coder: true } : {}),
+          ...(requestMode === 'think' ? { deep_thinking: true, reasoning_effort: 'high' } : {})
         }),
         signal: controller.signal,
         credentials: 'omit',
