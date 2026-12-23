@@ -273,6 +273,9 @@ ${SITE_READER_RULE_EN}`;
   const FIRST_BYTE_TIMEOUT_MS = 15000;
   const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 60000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
+  const COMPLEX_STREAM_STALL_TIMEOUT_MS = 60000;
+  const INITIAL_STREAM_STALL_TIMEOUT_MS = 40000;
+  const COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS = 60000;
   const STREAM_RENDER_INTERVAL_MS = 50;
   const SITE_FETCH_TIMEOUT_MS = 7000;
   const SITE_MAX_LINKS = 30;
@@ -5285,13 +5288,17 @@ ${SITE_READER_RULE_EN}`;
   function createSseParser(state) {
     let buffer = '';
     let done = false;
+    let dataSignal = false;
+    let upstreamSelectedSignal = false;
     const parseBlock = (block) => {
-      const data = block
-        .split('\n')
+      const lines = block.split('\n');
+      if (lines.some((line) => line.trim() === ': upstream')) upstreamSelectedSignal = true;
+      const data = lines
         .filter((line) => line.startsWith('data:'))
         .map((line) => line.slice(5).replace(/^ /, ''))
         .join('\n');
       if (!data) return;
+      dataSignal = true;
       if (data.trim() === '[DONE]') {
         done = true;
         return;
@@ -5306,6 +5313,16 @@ ${SITE_READER_RULE_EN}`;
     return {
       get done() {
         return done;
+      },
+      takeDataSignal() {
+        const value = dataSignal;
+        dataSignal = false;
+        return value;
+      },
+      takeUpstreamSelectedSignal() {
+        const value = upstreamSelectedSignal;
+        upstreamSelectedSignal = false;
+        return value;
       },
       push(chunk) {
         if (done) return;
@@ -5392,8 +5409,10 @@ ${SITE_READER_RULE_EN}`;
 
   async function consumeResponse(response, state, controller) {
     const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    const initialTimeout = state.initialStreamStallTimeoutMs || INITIAL_STREAM_STALL_TIMEOUT_MS;
+    const stallTimeout = state.streamStallTimeoutMs || STREAM_STALL_TIMEOUT_MS;
     if (contentType.includes('application/json')) {
-      const payload = await withStreamTimeout(response.json(), controller);
+      const payload = await withStreamTimeout(response.json(), controller, stallTimeout);
       handleStreamPayload(state, payload);
       finalizeStream(state);
       return;
@@ -5402,19 +5421,22 @@ ${SITE_READER_RULE_EN}`;
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     const parser = createSseParser(state);
-    let stallDeadline = Date.now() + STREAM_STALL_TIMEOUT_MS;
-    const readChunk = async () => {
-      const result = await withStreamTimeout(reader.read(), controller, Math.max(1, stallDeadline - Date.now()));
-      if (!result.done && result.value && result.value.byteLength !== 0) {
-        stallDeadline = Date.now() + STREAM_STALL_TIMEOUT_MS;
-      }
-      return result;
-    };
+    let upstreamSelected = false;
+    let stallDeadline = Date.now() + initialTimeout;
+    const readChunk = async () => withStreamTimeout(reader.read(), controller, Math.max(1, stallDeadline - Date.now()));
     while (true) {
       const { done, value } = await readChunk();
       if (done) break;
       if (!value || value.byteLength === 0) continue;
       parser.push(decoder.decode(value, { stream: true }));
+      const dataReceived = parser.takeDataSignal();
+      const selectionReceived = parser.takeUpstreamSelectedSignal();
+      if (selectionReceived || dataReceived) {
+        upstreamSelected = true;
+        stallDeadline = Date.now() + stallTimeout;
+      } else if (!upstreamSelected) {
+        stallDeadline = Date.now() + initialTimeout;
+      }
       if (parser.done) {
         await reader.cancel().catch(() => {});
         break;
@@ -5817,6 +5839,9 @@ ${SITE_READER_RULE_EN}`;
     if (!isContinuation && !isRegeneration) chat.messages.push(assistantMessage);
     chat.updatedAt = Date.now();
     const state = createStreamState(chat, assistantMessage, isContinuation, requestMode === 'think');
+    const isComplexRequest = requestMode === 'think' || requestSelectedModel === 'coder';
+    state.streamStallTimeoutMs = isComplexRequest ? COMPLEX_STREAM_STALL_TIMEOUT_MS : STREAM_STALL_TIMEOUT_MS;
+    state.initialStreamStallTimeoutMs = isComplexRequest ? COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS : INITIAL_STREAM_STALL_TIMEOUT_MS;
     if (appSettings.smartScroll && !isContinuation) {
       setTimeout(() => scrollToAnswer(assistantMessage.id), 80);
     }
@@ -5958,9 +5983,7 @@ ${SITE_READER_RULE_EN}`;
       }
       consumeDailyLimits(requiredLimits);
       aiRequestStarted = true;
-      const firstByteTimeoutMs = requestMode === 'think' || requestSelectedModel === 'coder'
-        ? COMPLEX_FIRST_BYTE_TIMEOUT_MS
-        : FIRST_BYTE_TIMEOUT_MS;
+      const firstByteTimeoutMs = isComplexRequest ? COMPLEX_FIRST_BYTE_TIMEOUT_MS : FIRST_BYTE_TIMEOUT_MS;
       const response = await fetchWithBusyRetry(PROXY_URL, {
         method: 'POST',
         mode: 'cors',
