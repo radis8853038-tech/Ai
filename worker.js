@@ -951,7 +951,6 @@ export default {
     let streamClosed = false;
     let heartbeatTimer = null;
     let activeReader = null;
-    let upstreamHeadersReceived = false;
     let upstream = null;
     let lastFailure = null;
     let lastNetworkError = null;
@@ -1075,7 +1074,6 @@ export default {
     const acceptUpstream = (attempt) => {
       if (!attempt || isRetryableUpstreamResponse(attempt.response)) return false;
       upstream = attempt.response;
-      upstreamHeadersReceived = true;
       return true;
     };
     const selectUpstream = async () => {
@@ -1210,11 +1208,10 @@ export default {
         const failure = await captureUpstreamFailure(selected);
         throw createUpstreamError(failure);
       }
+      enqueueText(': upstream\n\n');
       const contentType = selected.headers.get('Content-Type') || 'application/json';
       const isEventStream = contentType.toLowerCase().includes('text/event-stream');
       if (isEventStream && selected.body) {
-        upstreamHeadersReceived = true;
-        stopHeartbeat();
         const filteredBody = selected.body.pipeThrough(createBrandFilterTransform(cleanupUpstream, tierResult.isDeepThinkRequest));
         const reader = filteredBody.getReader();
         activeReader = reader;
@@ -1246,7 +1243,7 @@ export default {
         streamController = controller;
         controller.enqueue(encoder.encode(': connected\n\n'));
         heartbeatTimer = setInterval(() => {
-          if (!upstreamHeadersReceived && !isStreamStopped()) enqueueText(': ping\n\n');
+          if (!isStreamStopped()) enqueueText(': ping\n\n');
         }, SSE_HEARTBEAT_INTERVAL_MS);
         runUpstream()
           .catch((error) => {
