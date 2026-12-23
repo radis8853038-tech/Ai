@@ -813,8 +813,6 @@ ${SITE_READER_RULE_EN}`;
     activeRoleBadge: $('active-role-badge'),
     activeRoleLabel: $('active-role-label'),
     clearPromptRole: $('clear-prompt-role'),
-    activityChats: $('activity-chats'),
-    activityMessages: $('activity-messages'),
     usageReset: $('usage-reset'),
     shareButton: $('share-button'),
     profileMoreButton: $('profile-more-button'),
@@ -2186,9 +2184,6 @@ ${SITE_READER_RULE_EN}`;
     const plan = getPlan();
     refs.planBadge.textContent = plan.name;
     refs.planExpiry.textContent = `Тариф: ${plan.label}`;
-    const messagesCount = chats.reduce((total, chat) => total + chat.messages.filter((message) => message.role === 'user').length, 0);
-    if (refs.activityChats) refs.activityChats.textContent = String(chats.length);
-    if (refs.activityMessages) refs.activityMessages.textContent = String(messagesCount);
     refs.profileCard.classList.toggle('pro', plan.id === 'pro');
     refs.profileCard.classList.toggle('day', plan.id === 'day');
     const renderUsage = (key, labelElement, valueElement, barElement, label, limit) => {
