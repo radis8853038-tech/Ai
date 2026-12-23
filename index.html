@@ -2,7 +2,7 @@
 <html lang="ru" data-theme="light">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f5f7fb">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="description" content="Quasar — российская ИИ-платформа с быстрыми ответами, рассуждениями и поиском по ссылкам.">
@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=32">
+  <link rel="stylesheet" href="style.css?v=33">
   <link rel="stylesheet" href="legal.css">
 </head>
 <body>
@@ -311,24 +311,20 @@
             <h2><span class="welcome-title-word">Quasar</span> <span class="welcome-title-ai">AI</span></h2>
             <div class="welcome-badge"><span class="welcome-online-dot" aria-hidden="true"></span><span data-i18n="Российская ИИ-платформа · Работает без VPN">Российская ИИ-платформа · Работает без VPN</span></div>
             <div class="prompt-grid">
-              <button class="prompt-card" type="button" data-prompt="Напиши чистый код на Python с подробным разбором" data-prompt-en="Write clean Python code with a detailed explanation">
-                <span class="prompt-icon prompt-icon-indigo"><i data-lucide="code-2"></i></span>
-                <span class="prompt-card-copy"><strong data-i18n="Писать код">Писать код</strong><small data-i18n="Python, алгоритмы и подробный разбор">Python, алгоритмы и подробный разбор</small></span>
+              <button class="prompt-card" type="button" data-prompt="Сделай мини-игру на HTML: реализуй игровой процесс, правила и управление в одном файле" data-prompt-en="Make a mini HTML game with gameplay, rules, and controls in one file" data-prompt-mode="coder">
+                <span class="prompt-card-copy"><strong data-i18n="💻 Сделай мини-игру на HTML">💻 Сделай мини-игру на HTML</strong><small data-i18n="HTML, CSS и JavaScript — готовый интерактивный прототип">HTML, CSS и JavaScript — готовый интерактивный прототип</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
-              <button class="prompt-card" type="button" data-prompt="Реши сложную задачу по математике с проверкой шагов" data-prompt-en="Solve a complex math problem with step-by-step verification">
-                <span class="prompt-icon prompt-icon-violet"><i data-lucide="sigma"></i></span>
-                <span class="prompt-card-copy"><strong data-i18n="Решать задачи">Решать задачи</strong><small data-i18n="Пошаговое решение и проверка">Пошаговое решение и проверка</small></span>
+              <button class="prompt-card" type="button" data-prompt="Разбери сложную задачу по шагам: сформулируй условия, выполни рассуждение и проверь ответ" data-prompt-en="Break down a complex task step by step: define the conditions, reason through it, and verify the answer" data-prompt-mode="think">
+                <span class="prompt-card-copy"><strong data-i18n="📚 Разбери сложную задачу по шагам">📚 Разбери сложную задачу по шагам</strong><small data-i18n="Пошаговый разбор с проверкой каждого шага">Пошаговый разбор с проверкой каждого шага</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
-              <button class="prompt-card" type="button" data-prompt="Составь пошаговый бизнес-план запуска проекта" data-prompt-en="Create a step-by-step business launch plan">
-                <span class="prompt-icon prompt-icon-pink"><i data-lucide="briefcase"></i></span>
-                <span class="prompt-card-copy"><strong data-i18n="Строить бизнес">Строить бизнес</strong><small data-i18n="Структура, метрики и шаги запуска">Структура, метрики и шаги запуска</small></span>
+              <button class="prompt-card" type="button" data-prompt="Напиши продающий пост или текст для продвижения моего продукта" data-prompt-en="Write a selling post or copy for promoting my product">
+                <span class="prompt-card-copy"><strong data-i18n="✍️ Напиши продающий пост или текст">✍️ Напиши продающий пост или текст</strong><small data-i18n="Убедительный текст с сильным призывом к действию">Убедительный текст с сильным призывом к действию</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
-              <button class="prompt-card" type="button" data-prompt="Отредактируй текст, исправь ошибки и улучши стиль" data-prompt-en="Edit text, fix errors, and improve style">
-                <span class="prompt-icon prompt-icon-cyan"><i data-lucide="pen-line"></i></span>
-                <span class="prompt-card-copy"><strong data-i18n="Улучшать тексты">Улучшать тексты</strong><small data-i18n="Редактура, стиль и чистота текста">Редактура, стиль и чистота текста</small></span>
+              <button class="prompt-card" type="button" data-prompt="Объясни сложную тему простыми словами с примерами и аналогиями" data-prompt-en="Explain a complex topic in simple words with examples and analogies">
+                <span class="prompt-card-copy"><strong data-i18n="🔍 Объясни сложную тему простыми словами">🔍 Объясни сложную тему простыми словами</strong><small data-i18n="Понятные объяснения, примеры и аналогии">Понятные объяснения, примеры и аналогии</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
             </div>
@@ -636,6 +632,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=36"></script>
+  <script defer src="app.js?v=37"></script>
 </body>
 </html>
