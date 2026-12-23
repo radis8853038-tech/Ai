@@ -133,7 +133,10 @@ ${SITE_READER_RULE_EN}`;
     memory: 'quasar_user_memory',
     promptRole: 'quasar_prompt_role',
     settings: 'quasar_settings_v1',
-    projects: 'quasar_projects_v1'
+    projects: 'quasar_projects_v1',
+    scratchpad: 'quasar_scratchpad_v1',
+    drafts: 'quasar_input_drafts_v1',
+    focus: 'quasar_focus_mode_v1'
   };
   const LEGACY_API_STORAGE_KEYS = [
     'customApiKey',
@@ -843,6 +846,8 @@ ${SITE_READER_RULE_EN}`;
     sidebarToggle: $('sidebar-toggle'),
     newChatButton: $('new-chat-button'),
     topbarNewChat: $('topbar-new-chat'),
+    focusModeToggle: $('focus-mode-toggle'),
+    gatewayStatus: $('gateway-status'),
     chatSearch: $('chat-search'),
     chatSearchClear: $('chat-search-clear'),
     chatList: $('chat-list'),
@@ -905,6 +910,14 @@ ${SITE_READER_RULE_EN}`;
     limitsButton: $('limits-button'),
     limitsModal: $('limits-modal'),
     legalInfoButton: $('legal-info-button'),
+    scratchpadToggle: $('scratchpad-toggle'),
+    scratchpadPanel: $('scratchpad-panel'),
+    scratchpadClose: $('scratchpad-close'),
+    scratchpadOverlay: $('scratchpad-overlay'),
+    scratchpadItems: $('scratchpad-items'),
+    scratchpadDownloadMd: $('scratchpad-download-md'),
+    scratchpadDownloadTxt: $('scratchpad-download-txt'),
+    scratchpadClear: $('scratchpad-clear'),
     toastRegion: $('toast-region'),
     renameModal: $('rename-modal'),
     renameForm: $('rename-form'),
@@ -955,7 +968,8 @@ ${SITE_READER_RULE_EN}`;
     quoteBar: $('quote-bar'),
     quoteBarText: $('quote-bar-text'),
     quoteBarClose: $('quote-bar-close'),
-    askSelectionPill: $('ask-selection-pill')
+    askSelectionPill: $('ask-selection-pill'),
+    insertSelectionQuote: $('insert-selection-quote')
   };
 
   function readStorage(key, fallback) {
@@ -1347,6 +1361,20 @@ ${SITE_READER_RULE_EN}`;
   const USER_PROMPT_COLLAPSE_LIMIT = 500;
   let activePromptRole = readStorage(STORAGE.promptRole, '');
   if (!PROMPT_ROLES[activePromptRole]) activePromptRole = null;
+  let focusModeEnabled = readStorage(STORAGE.focus, false) === true;
+  let scratchpadItems = readStorage(STORAGE.scratchpad, []);
+  if (!Array.isArray(scratchpadItems)) scratchpadItems = [];
+  scratchpadItems = scratchpadItems
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => ({
+      id: String(item.id || createId()),
+      source: String(item.source || 'Quasar AI'),
+      text: String(item.text || ''),
+      createdAt: Number(item.createdAt) || Date.now()
+    }));
+  let inputDrafts = readStorage(STORAGE.drafts, {});
+  if (!inputDrafts || typeof inputDrafts !== 'object' || Array.isArray(inputDrafts)) inputDrafts = {};
+  let scratchpadCloseTimer = null;
   let previewDocument = '';
   let previewReloadCounter = 0;
   let previewDevice = 'desktop';
@@ -2114,6 +2142,240 @@ ${SITE_READER_RULE_EN}`;
     showToast('Ответ подготовлен к скачиванию.', 'success');
   }
 
+  function saveScratchpad() {
+    writeStorage(STORAGE.scratchpad, scratchpadItems);
+  }
+
+  function renderScratchpad() {
+    const container = refs.scratchpadItems;
+    if (!container) return;
+    container.replaceChildren();
+    if (!scratchpadItems.length) {
+      const empty = document.createElement('p');
+      empty.className = 'scratchpad-empty';
+      empty.textContent = 'Пока пусто. Нажмите «В блокнот» под ответом ассистента.';
+      container.append(empty);
+      return;
+    }
+    scratchpadItems.forEach((item) => {
+      const card = document.createElement('article');
+      card.className = 'scratchpad-item';
+      const head = document.createElement('div');
+      head.className = 'scratchpad-item-head';
+      const source = document.createElement('strong');
+      source.textContent = item.source;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'scratchpad-remove';
+      remove.setAttribute('aria-label', 'Удалить фрагмент');
+      remove.textContent = '×';
+      remove.addEventListener('click', () => {
+        scratchpadItems = scratchpadItems.filter((entry) => entry.id !== item.id);
+        saveScratchpad();
+        renderScratchpad();
+        showToast('Фрагмент удалён', 'success');
+      });
+      head.append(source, remove);
+      const textarea = document.createElement('textarea');
+      textarea.className = 'scratchpad-textarea';
+      textarea.rows = 5;
+      textarea.value = item.text;
+      textarea.setAttribute('aria-label', `Фрагмент: ${item.source}`);
+      textarea.addEventListener('input', () => {
+        item.text = textarea.value;
+        saveScratchpad();
+      });
+      card.append(head, textarea);
+      container.append(card);
+    });
+  }
+
+  function openScratchpad() {
+    if (!refs.scratchpadPanel) return;
+    if (window.matchMedia('(max-width: 900px)').matches) closeMobileSidebar();
+    if (scratchpadCloseTimer) {
+      clearTimeout(scratchpadCloseTimer);
+      scratchpadCloseTimer = null;
+    }
+    renderScratchpad();
+    refs.scratchpadPanel.hidden = false;
+    if (refs.scratchpadOverlay) refs.scratchpadOverlay.hidden = false;
+    requestAnimationFrame(() => refs.scratchpadPanel.classList.add('open'));
+  }
+
+  function closeScratchpad() {
+    if (!refs.scratchpadPanel) return;
+    refs.scratchpadPanel.classList.remove('open');
+    if (refs.scratchpadOverlay) refs.scratchpadOverlay.hidden = true;
+    if (scratchpadCloseTimer) clearTimeout(scratchpadCloseTimer);
+    scratchpadCloseTimer = setTimeout(() => {
+      refs.scratchpadPanel.hidden = true;
+      scratchpadCloseTimer = null;
+    }, 180);
+  }
+
+  function addMessageToScratchpad(message) {
+    const text = getDisplayMessageContent(message) || message.reasoning || '';
+    if (!text.trim()) {
+      showToast('В этом сообщении нет текста для блокнота', 'warning');
+      return;
+    }
+    const chat = getActiveChat();
+    scratchpadItems.push({
+      id: createId(),
+      source: `${chat ? chat.title : APP_NAME} · ${APP_NAME}`,
+      text,
+      createdAt: Date.now()
+    });
+    saveScratchpad();
+    renderScratchpad();
+    openScratchpad();
+    showToast('Добавлено в блокнот', 'success');
+  }
+
+  function downloadScratchpad(format) {
+    if (!scratchpadItems.length) {
+      showToast('Блокнот пуст', 'warning');
+      return;
+    }
+    const content = scratchpadItems.map((item) => format === 'md'
+      ? `## ${item.source}\n\n${item.text}`
+      : `${item.source}\n${item.text}`).join('\n\n');
+    downloadFile(`quasar-scratchpad.${format}`, content, format === 'md' ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8');
+    showToast('Блокнот подготовлен к скачиванию.', 'success');
+  }
+
+  function clearScratchpad() {
+    if (!scratchpadItems.length) return;
+    scratchpadItems = [];
+    saveScratchpad();
+    renderScratchpad();
+    showToast('Блокнот очищен', 'success');
+  }
+
+  function canvasRoundedRect(context, x, y, width, height, radius) {
+    const value = Math.min(radius, width / 2, height / 2);
+    context.beginPath();
+    context.moveTo(x + value, y);
+    context.arcTo(x + width, y, x + width, y + height, value);
+    context.arcTo(x + width, y + height, x, y + height, value);
+    context.arcTo(x, y + height, x, y, value);
+    context.arcTo(x, y, x + width, y, value);
+    context.closePath();
+  }
+
+  function wrapCanvasText(context, text, x, y, maxWidth, lineHeight, maxLines) {
+    const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    const lines = [];
+    let line = '';
+    words.forEach((word) => {
+      const candidate = line ? `${line} ${word}` : word;
+      if (line && context.measureText(candidate).width > maxWidth) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = candidate;
+      }
+    });
+    if (line) lines.push(line);
+    const visible = lines.slice(0, maxLines);
+    if (lines.length > maxLines && visible.length) {
+      let last = visible[visible.length - 1];
+      while (last.length > 1 && context.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
+      visible[visible.length - 1] = `${last}…`;
+    }
+    visible.forEach((value, index) => context.fillText(value, x, y + index * lineHeight));
+    return y + visible.length * lineHeight;
+  }
+
+  function downloadAnswerCard(message) {
+    const chat = getActiveChat();
+    if (!chat) return;
+    const messageIndex = chat.messages.findIndex((item) => item.id === message.id);
+    const questionMessage = messageIndex > 0
+      ? [...chat.messages.slice(0, messageIndex)].reverse().find((item) => item.role === 'user')
+      : null;
+    const question = String((questionMessage && questionMessage.content) || chat.title || '').slice(0, 150);
+    const answer = getDisplayMessageContent(message) || '';
+    if (!answer.trim()) {
+      showToast('Ответ пуст — карточку создать не из чего', 'warning');
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 675;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      showToast('Canvas недоступен в этом браузере', 'error');
+      return;
+    }
+    const background = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+    background.addColorStop(0, '#05060a');
+    background.addColorStop(0.55, '#111827');
+    background.addColorStop(1, '#1e1b4b');
+    context.fillStyle = background;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.save();
+    context.globalAlpha = 0.22;
+    context.fillStyle = '#38bdf8';
+    context.beginPath();
+    context.arc(1080, 80, 250, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#818cf8';
+    context.beginPath();
+    context.arc(80, 650, 220, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+    canvasRoundedRect(context, 48, 42, 1104, 591, 28);
+    context.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    context.fill();
+    context.strokeStyle = 'rgba(186, 230, 253, 0.28)';
+    context.lineWidth = 2;
+    context.stroke();
+    context.fillStyle = '#f4f6fb';
+    context.font = '700 36px Inter, Arial, sans-serif';
+    context.fillText('Quasar AI', 82, 105);
+    context.fillStyle = '#93c5fd';
+    context.font = '500 19px Inter, Arial, sans-serif';
+    context.fillText('Карточка ответа', 82, 139);
+    context.fillStyle = '#93c5fd';
+    context.font = '700 17px Inter, Arial, sans-serif';
+    context.fillText('ВОПРОС', 82, 190);
+    context.fillStyle = '#d8deeb';
+    context.font = '500 25px Inter, Arial, sans-serif';
+    const answerLabelY = wrapCanvasText(context, question, 82, 228, 1036, 34, 2) + 24;
+    context.fillStyle = '#93c5fd';
+    context.font = '700 17px Inter, Arial, sans-serif';
+    context.fillText('ОТВЕТ', 82, answerLabelY);
+    context.fillStyle = '#e5e7eb';
+    context.font = '400 23px Inter, Arial, sans-serif';
+    wrapCanvasText(context, answer.slice(0, 300), 82, answerLabelY + 40, 1036, 32, 5);
+    context.fillStyle = '#7dd3fc';
+    context.font = '500 18px Inter, Arial, sans-serif';
+    context.fillText('Quasar AI · Работает без VPN', 82, 602);
+    const saveUrl = (url) => {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `quasar-answer-${String(message.id).replace(/[^a-z0-9_-]/gi, '_')}.png`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Карточка PNG сохранена', 'success');
+    };
+    if (typeof canvas.toBlob === 'function') {
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          showToast('Не удалось создать PNG', 'error');
+          return;
+        }
+        saveUrl(URL.createObjectURL(blob));
+      }, 'image/png');
+    } else {
+      saveUrl(canvas.toDataURL('image/png'));
+    }
+  }
+
   function buildQuasarPreviewDocument(messageId) {
     const article = Array.from(document.querySelectorAll('.message')).find((element) => element.dataset.messageId === messageId);
     if (!article) return '';
@@ -2358,6 +2620,7 @@ ${SITE_READER_RULE_EN}`;
         makeMenuAction('duplicate', '📋', 'Дублировать чат'),
         makeMenuAction('move-to-project', '📁', 'Переместить в проект'),
         makeMenuAction('export-md', '📥', 'Скачать чат (.md)'),
+        makeMenuAction('export-html', '🌐', 'Сохранить чат в HTML'),
         makeMenuAction('delete', '🗑️', 'Удалить чат', 'danger')
       );
     }
@@ -2505,11 +2768,54 @@ ${SITE_READER_RULE_EN}`;
     renderAmbientMode();
   }
 
+  function applyFocusMode() {
+    if (!refs.appShell) return;
+    refs.appShell.classList.toggle('focus-mode', focusModeEnabled);
+    if (!refs.focusModeToggle) return;
+    refs.focusModeToggle.setAttribute('aria-pressed', String(focusModeEnabled));
+    refs.focusModeToggle.setAttribute('aria-label', focusModeEnabled ? 'Выйти из фокус-режима' : 'Включить фокус-режим');
+    refs.focusModeToggle.title = focusModeEnabled ? 'Выйти из фокус-режима' : 'Фокус-режим';
+    const label = refs.focusModeToggle.querySelector('span:last-child');
+    if (label) label.textContent = focusModeEnabled ? 'Выйти' : 'Фокус';
+  }
+
+  function toggleFocusMode() {
+    focusModeEnabled = !focusModeEnabled;
+    writeStorage(STORAGE.focus, focusModeEnabled);
+    applyFocusMode();
+    syncViewportHeight();
+    showToast(focusModeEnabled ? 'Фокус-режим включён' : 'Обычный вид восстановлен', 'success');
+  }
+
   function updateConnectionStatus() {
     const online = navigator.onLine !== false;
     refs.brandStatus.textContent = `${APP_NAME} · ${t(online ? 'онлайн' : 'офлайн')}`;
     const statusCopy = refs.brandStatus.closest('p');
     if (statusCopy) statusCopy.classList.toggle('offline', !online);
+    refreshGatewayIndicator();
+  }
+
+  function updateGatewayIndicator(status = 'online') {
+    if (!refs.gatewayStatus) return;
+    const normalized = ['online', 'degraded', 'error'].includes(status) ? status : 'online';
+    const labels = {
+      online: 'Шлюз онлайн',
+      degraded: 'Шлюз работает медленно или через 4G',
+      error: 'Шлюз недоступен'
+    };
+    refs.gatewayStatus.dataset.status = normalized;
+    refs.gatewayStatus.setAttribute('aria-label', labels[normalized]);
+    refs.gatewayStatus.title = labels[normalized];
+  }
+
+  function refreshGatewayIndicator() {
+    if (!navigator.onLine) {
+      updateGatewayIndicator('error');
+      return;
+    }
+    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    const effectiveType = String((connection && connection.effectiveType) || '');
+    updateGatewayIndicator(effectiveType === '4g' ? 'degraded' : 'online');
   }
 
   function applyVisionAvailability() {
@@ -2848,6 +3154,66 @@ ${SITE_READER_RULE_EN}`;
     });
   }
 
+  function fallbackSuperscript(value) {
+    const map = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', a: 'ᵃ', b: 'ᵇ', c: 'ᶜ', d: 'ᵈ', e: 'ᵉ', n: 'ⁿ', i: 'ⁱ', o: 'ᵒ', u: 'ᵘ', x: 'ˣ', y: 'ʸ', z: 'ᶻ' };
+    return Array.from(String(value)).map((character) => map[character] || character).join('');
+  }
+
+  function fallbackSubscript(value) {
+    const map = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎', a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ', o: 'ₒ', p: 'ₚ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ' };
+    return Array.from(String(value)).map((character) => map[character] || character).join('');
+  }
+
+  function formatMathFallback(math) {
+    let value = String(math || '').trim();
+    const symbols = {
+      alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', theta: 'θ', lambda: 'λ', mu: 'μ', pi: 'π', sigma: 'σ', phi: 'φ', omega: 'ω',
+      infty: '∞', pm: '±', mp: '∓', times: '×', cdot: '·', leq: '≤', le: '≤', geq: '≥', ge: '≥', ne: '≠', to: '→', ldots: '…', cdots: '⋯'
+    };
+    value = value.replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '($1)/($2)');
+    value = value.replace(/\\sqrt\s*\{([^{}]+)\}/g, '√($1)');
+    value = value.replace(/\\int/g, '∫').replace(/\\sum/g, '∑').replace(/\\prod/g, '∏');
+    Object.entries(symbols).forEach(([command, symbol]) => {
+      value = value.replace(new RegExp(`\\\\${command}\\b`, 'g'), symbol);
+    });
+    value = value.replace(/\^\{([^{}]+)\}/g, (_, exponent) => fallbackSuperscript(exponent));
+    value = value.replace(/\^([A-Za-z0-9])/g, (_, exponent) => fallbackSuperscript(exponent));
+    value = value.replace(/_\{([^{}]+)\}/g, (_, subscript) => fallbackSubscript(subscript));
+    value = value.replace(/[_^{}]/g, '');
+    return value;
+  }
+
+  function renderMathFallback(root) {
+    const walker = document.createTreeWalker(root, 4);
+    const nodes = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.parentElement || node.parentElement.closest('pre, code, .katex, .math-fallback, script, style')) continue;
+      nodes.push(node);
+    }
+    nodes.forEach((node) => {
+      const text = node.nodeValue || '';
+      const pattern = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$\n]+?\$)/g;
+      const matches = Array.from(text.matchAll(pattern));
+      if (!matches.length) return;
+      const fragment = document.createDocumentFragment();
+      let cursor = 0;
+      matches.forEach((match) => {
+        const index = match.index;
+        if (index > cursor) fragment.append(document.createTextNode(text.slice(cursor, index)));
+        const raw = match[0];
+        const math = raw.startsWith('$$') || raw.startsWith('\\[') || raw.startsWith('\\(') ? raw.slice(2, -2) : raw.slice(1, -1);
+        const span = document.createElement('span');
+        span.className = 'math-fallback';
+        span.textContent = formatMathFallback(math);
+        fragment.append(span);
+        cursor = index + raw.length;
+      });
+      if (cursor < text.length) fragment.append(document.createTextNode(text.slice(cursor)));
+      node.replaceWith(fragment);
+    });
+  }
+
   function renderMarkdownInto(element, markdown, streaming = false, messageId = '') {
     markdown = cleanStreamText(markdown);
     captureCodeBlockStates(element, messageId);
@@ -2876,9 +3242,12 @@ ${SITE_READER_RULE_EN}`;
             ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option']
           });
         } catch (error) {}
+      } else {
+        renderMathFallback(element);
       }
     }
     if (streaming) {
+      if (typeof window.renderMathInElement !== 'function') renderMathFallback(element);
       const cursor = document.createElement('span');
       cursor.className = 'stream-cursor';
       cursor.setAttribute('aria-hidden', 'true');
@@ -3381,6 +3750,8 @@ ${SITE_READER_RULE_EN}`;
       if (!streaming && displayContent.trim()) {
         addAction('download-message-md', 'file-text', 'Скачать ответ .md');
         addAction('download-message-txt', 'file', 'Скачать ответ .txt');
+        addAction('add-to-scratchpad', 'notebook-pen', 'В блокнот');
+        addAction('share-answer-card', 'share-2', 'Поделиться карточкой');
       }
       addAction('compress-message', message.compressed ? 'chevrons-down' : 'chevrons-up', message.compressed ? 'Развернуть ответ' : 'Сжать текст');
       addAction('regenerate', 'rotate-cw', 'Повторить ответ');
@@ -4431,6 +4802,26 @@ ${SITE_READER_RULE_EN}`;
     const nextHeight = Math.min(input.scrollHeight, maxHeight);
     input.style.height = `${nextHeight}px`;
     input.style.overflowY = input.scrollHeight > maxHeight ? 'auto' : 'hidden';
+  }
+
+  function saveInputDraft() {
+    const chatId = activeChatId || 'new';
+    const text = refs.messageInput.value;
+    if (text) inputDrafts[chatId] = text;
+    else delete inputDrafts[chatId];
+    writeStorage(STORAGE.drafts, inputDrafts);
+  }
+
+  function clearInputDraft(chatId = activeChatId) {
+    delete inputDrafts[chatId || 'new'];
+    writeStorage(STORAGE.drafts, inputDrafts);
+  }
+
+  function restoreInputDraft() {
+    const chatId = activeChatId || 'new';
+    refs.messageInput.value = String(inputDrafts[chatId] || '');
+    autoResizeInput();
+    renderComposerState();
   }
 
   function resetClearInputConfirmation() {
@@ -5487,6 +5878,7 @@ ${SITE_READER_RULE_EN}`;
         renderDynamicIsland();
       }
       if (!response.ok) throw await createHttpError(response, controller);
+      refreshGatewayIndicator();
       await consumeResponse(response, state, controller);
       if (isRegeneration) {
         regenerationMessage.variants.push({
@@ -5512,6 +5904,7 @@ ${SITE_READER_RULE_EN}`;
       finalizeStream(state);
       const hasNewResponse = state.content !== initialContent || state.reasoning !== initialReasoning;
       const errorCode = getErrorCode(error);
+      if (errorCode === 'NETWORK_ERROR') updateGatewayIndicator('error');
       const isTimeout = errorCode === 'FIRST_BYTE_TIMEOUT' || errorCode === 'STREAM_TIMEOUT';
       const isAbort = !isTimeout && (error.name === 'AbortError' || controller.signal.aborted);
       const isSiteFailure = (shouldReadSites || shouldSearch) && !aiRequestStarted && !isAbort
@@ -5645,6 +6038,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   async function sendMessage(textOverride, options = {}) {
+    const draftChatId = activeChatId || 'new';
     primeCompletionAudio();
     stopVoiceInput();
     if (appSettings.autoStopSpeech && 'speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
@@ -5711,6 +6105,8 @@ ${SITE_READER_RULE_EN}`;
     chat.updatedAt = Date.now();
     if (!hasOverride) {
       refs.messageInput.value = '';
+      clearInputDraft(draftChatId);
+      if ((activeChatId || 'new') !== draftChatId) clearInputDraft(activeChatId);
       autoResizeInput();
       clearAttachment();
     }
@@ -5921,6 +6317,38 @@ ${SITE_READER_RULE_EN}`;
     showToast('Диалог подготовлен к скачиванию.', 'success');
   }
 
+  function exportChatHtml(chatId) {
+    const chat = chats.find((item) => item.id === chatId);
+    if (!chat) return;
+    const safeName = chat.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80) || 'dialog';
+    const text = (value) => escapeHtml(value || '').replaceAll('\n', '<br>');
+    const sections = chat.messages.map((message) => {
+      const role = message.role === 'user' ? t('Вы') : APP_NAME;
+      const reasoning = message.reasoning
+        ? `<details class="reasoning"><summary>${escapeHtml(t('Процесс размышления'))}</summary><div>${text(message.reasoning)}</div></details>`
+        : '';
+      const attachment = message.attachment
+        ? `<p class="attachment">${escapeHtml(t('Приложение'))}: ${text(message.attachment.name)}${message.attachment.type === 'file' && message.attachment.text ? `<br>${text(message.attachment.text)}` : ''}</p>`
+        : '';
+      return `<article class="message ${message.role}"><div class="role">${escapeHtml(role)}</div>${reasoning}${attachment}<div class="content">${text(message.content) || '—'}</div></article>`;
+    }).join('\n');
+    const html = `<!doctype html>
+<html lang="${currentLanguage}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${escapeHtml(chat.title)} — Quasar AI</title>
+<style>
+:root{color-scheme:dark} *{box-sizing:border-box} body{margin:0;background:#05060a;color:#e5e7eb;font:15px/1.65 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif} main{width:min(900px,calc(100% - 32px));margin:0 auto;padding:40px 0 64px} header{padding:24px;border:1px solid #334155;border-radius:22px;background:linear-gradient(135deg,#111827,#1e1b4b);box-shadow:0 20px 60px #0008}h1{margin:0 0 8px;font-size:28px}header p{margin:0;color:#93c5fd}.message{margin:18px 0;padding:20px;border:1px solid #273449;border-radius:18px;background:#0f172acc}.role{margin-bottom:12px;color:#7dd3fc;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}.content{white-space:normal;overflow-wrap:anywhere}.reasoning{margin:0 0 14px;padding:12px 14px;border:1px solid #334155;border-radius:12px;background:#111827}.reasoning summary{cursor:pointer;color:#c4b5fd}.attachment{padding:10px 12px;border-radius:10px;background:#111827;color:#93c5fd;overflow-wrap:anywhere}@media(max-width:600px){main{width:calc(100% - 20px);padding-top:20px}.message{padding:15px}header{padding:18px}}
+</style>
+</head>
+<body><main><header><h1>${escapeHtml(chat.title)}</h1><p>Quasar AI · autonomous chat export</p></header>${sections}</main></body>
+</html>`;
+    downloadFile(`${safeName}.html`, html, 'text/html;charset=utf-8');
+    closeModal('export-modal');
+    showToast('Чат сохранён в автономный HTML', 'success');
+  }
+
   function switchChat(chatId) {
     stopVoiceInput();
     if (isGenerating) {
@@ -5928,8 +6356,10 @@ ${SITE_READER_RULE_EN}`;
       return;
     }
     if (!chats.some((chat) => chat.id === chatId)) return;
+    saveInputDraft();
     activeChatId = chatId;
     clearAttachment();
+    restoreInputDraft();
     saveChats();
     renderAll();
     closeMobileSidebar();
@@ -5942,11 +6372,11 @@ ${SITE_READER_RULE_EN}`;
       showToast('Сначала остановите текущую генерацию.', 'warning');
       return;
     }
+    saveInputDraft();
     activeChatId = null;
     clearAttachment();
+    restoreInputDraft();
     saveChats();
-    refs.messageInput.value = '';
-    autoResizeInput();
     renderAll();
     closeMobileSidebar();
     if (appSettings.autofocus) refs.messageInput.focus();
@@ -5972,6 +6402,7 @@ ${SITE_READER_RULE_EN}`;
       welcomeExitTimer = null;
     }
     clearAttachment();
+    clearInputDraft(chatId);
     refs.messageInput.value = '';
     autoResizeInput();
     saveChats();
@@ -6227,6 +6658,13 @@ ${SITE_READER_RULE_EN}`;
     refs.themeToggle.addEventListener('click', toggleTheme);
     refs.sidebarThemeToggle.addEventListener('click', toggleTheme);
     if (refs.legalInfoButton) refs.legalInfoButton.addEventListener('click', () => openSettings('legal'));
+    if (refs.focusModeToggle) refs.focusModeToggle.addEventListener('click', toggleFocusMode);
+    if (refs.scratchpadToggle) refs.scratchpadToggle.addEventListener('click', openScratchpad);
+    if (refs.scratchpadClose) refs.scratchpadClose.addEventListener('click', closeScratchpad);
+    if (refs.scratchpadOverlay) refs.scratchpadOverlay.addEventListener('click', closeScratchpad);
+    if (refs.scratchpadDownloadMd) refs.scratchpadDownloadMd.addEventListener('click', () => downloadScratchpad('md'));
+    if (refs.scratchpadDownloadTxt) refs.scratchpadDownloadTxt.addEventListener('click', () => downloadScratchpad('txt'));
+    if (refs.scratchpadClear) refs.scratchpadClear.addEventListener('click', clearScratchpad);
     refs.languageToggle.addEventListener('click', toggleLanguage);
     refs.attachButton.addEventListener('click', toggleAttachmentMenu);
     if (refs.promptTemplatesButton) refs.promptTemplatesButton.addEventListener('click', togglePromptTemplates);
@@ -6287,6 +6725,7 @@ ${SITE_READER_RULE_EN}`;
       if (action === 'rename') openRename(chatId);
       if (action === 'export') openExport(chatId);
       if (action === 'export-md') exportChatMd(chatId);
+      if (action === 'export-html') exportChatHtml(chatId);
       if (action === 'duplicate') duplicateChat(chatId);
       if (action === 'move-to-project') openMoveChatModal(chatId);
       if (action === 'clear-chat') clearCurrentChat(chatId);
@@ -6331,6 +6770,7 @@ ${SITE_READER_RULE_EN}`;
       resetClearInputConfirmation();
       autoResizeInput();
       renderComposerState();
+      saveInputDraft();
     });
     refs.clearInputButton.addEventListener('click', handleClearInputClick);
     refs.messageInput.addEventListener('focus', () => {
@@ -6464,6 +6904,14 @@ ${SITE_READER_RULE_EN}`;
         downloadAssistantMessage(message, action === 'download-message-md' ? 'md' : 'txt');
         return;
       }
+      if (action === 'add-to-scratchpad') {
+        addMessageToScratchpad(message);
+        return;
+      }
+      if (action === 'share-answer-card') {
+        downloadAnswerCard(message);
+        return;
+      }
       if (action === 'copy-message') {
         const copied = await copyText(getDisplayMessageContent(message) || message.reasoning || '');
         if (copied) showCopiedAction(actionButton);
@@ -6543,6 +6991,7 @@ ${SITE_READER_RULE_EN}`;
       const text = refs.askSelectionPill.dataset.quote || getSelectionAskText();
       if (text) showQuoteBar(text);
     });
+    if (refs.insertSelectionQuote) refs.insertSelectionQuote.addEventListener('click', insertSelectionQuote);
     if (refs.quoteBarClose) refs.quoteBarClose.addEventListener('click', clearQuoteBar);
     if (refs.profileMoreButton) refs.profileMoreButton.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -6604,7 +7053,10 @@ ${SITE_READER_RULE_EN}`;
       showToast('Название чата обновлено.', 'success');
     });
     document.querySelectorAll('[data-export-format]').forEach((button) => {
-      button.addEventListener('click', () => exportChat(button.dataset.exportFormat));
+      button.addEventListener('click', () => {
+        if (button.dataset.exportFormat === 'html') exportChatHtml(exportChatId);
+        else exportChat(button.dataset.exportFormat);
+      });
     });
     document.addEventListener('click', (event) => {
       const closer = event.target.closest('[data-close-modal]');
@@ -6616,6 +7068,7 @@ ${SITE_READER_RULE_EN}`;
         closeMobileSidebar();
         closeModelDropdown();
         closeAttachmentMenu();
+        closeScratchpad();
         toggleProfileMenu(false);
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === 'k') {
@@ -6633,7 +7086,10 @@ ${SITE_READER_RULE_EN}`;
       updateConnectionStatus();
       showToast('Интернет-соединение потеряно. Ответы будут доступны после восстановления сети.', 'warning');
     });
-    window.addEventListener('beforeunload', saveChats);
+    window.addEventListener('beforeunload', () => {
+      saveChats();
+      saveInputDraft();
+    });
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', syncViewportHeight);
       window.visualViewport.addEventListener('scroll', syncViewportHeight);
@@ -6874,6 +7330,7 @@ ${SITE_READER_RULE_EN}`;
       selectionPillTimer = null;
     }
     if (refs.askSelectionPill) refs.askSelectionPill.hidden = true;
+    if (refs.insertSelectionQuote) refs.insertSelectionQuote.hidden = true;
   }
 
   function getSelectionAskText() {
@@ -6896,12 +7353,14 @@ ${SITE_READER_RULE_EN}`;
       const text = getSelectionAskText();
       if (!text || isGenerating) {
         pill.hidden = true;
+        if (refs.insertSelectionQuote) refs.insertSelectionQuote.hidden = true;
         return;
       }
       const selection = window.getSelection();
       const rect = selection.getRangeAt(0).getBoundingClientRect();
       if (!rect.width && !rect.height) {
         pill.hidden = true;
+        if (refs.insertSelectionQuote) refs.insertSelectionQuote.hidden = true;
         return;
       }
       const pillWidth = 220;
@@ -6911,6 +7370,16 @@ ${SITE_READER_RULE_EN}`;
       pill.style.top = `${top}px`;
       pill.dataset.quote = text;
       pill.hidden = false;
+      const quoteButton = refs.insertSelectionQuote;
+      if (quoteButton) {
+        const quoteWidth = 140;
+        const askLeft = left - pillWidth / 2;
+        const fits = askLeft + pillWidth + 8 + quoteWidth <= window.innerWidth - 8;
+        quoteButton.dataset.quote = text;
+        quoteButton.style.left = `${fits ? askLeft + pillWidth + 8 : askLeft}px`;
+        quoteButton.style.top = `${fits ? top : top + 44}px`;
+        quoteButton.hidden = false;
+      }
     }, 30);
   }
 
@@ -6923,6 +7392,26 @@ ${SITE_READER_RULE_EN}`;
     hideSelectionPill();
     if (window.getSelection) window.getSelection().removeAllRanges();
     if (refs.messageInput) refs.messageInput.focus();
+  }
+
+  function insertSelectionQuote() {
+    const button = refs.insertSelectionQuote;
+    const text = (button && button.dataset.quote) || getSelectionAskText();
+    if (!text) return;
+    clearQuoteBar();
+    const input = refs.messageInput;
+    const quote = `> ${text.replace(/\n/g, '\n> ')}`;
+    const prefix = input.value.trim() ? `${input.value.replace(/\s+$/, '')}\n\n` : '';
+    input.value = `${prefix}${quote}\n\n`;
+    const cursor = input.value.length;
+    input.focus();
+    input.setSelectionRange(cursor, cursor);
+    autoResizeInput();
+    renderComposerState();
+    saveInputDraft();
+    hideSelectionPill();
+    if (window.getSelection) window.getSelection().removeAllRanges();
+    showToast('Цитата вставлена', 'success');
   }
 
   function clearQuoteBar() {
@@ -7569,11 +8058,14 @@ ${SITE_READER_RULE_EN}`;
     initVoiceInput();
     resetUsageIfNeeded();
     bindEvents();
+    applyFocusMode();
+    refreshGatewayIndicator();
     applyVisionAvailability();
     autoResizeInput();
     refs.messageInput.setAttribute('enterkeyhint', window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'enter' : 'send');
     syncViewportHeight();
     renderAll();
+    restoreInputDraft();
     applySettings();
     activityTimer = setInterval(() => {
       resetUsageIfNeeded();
