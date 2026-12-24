@@ -811,6 +811,20 @@ ${SITE_READER_RULE_EN}`;
     'Не удалось создать локальный аккаунт. Попробуйте ещё раз.': 'Could not create the local account. Please try again.',
     'Не удалось выполнить вход. Попробуйте ещё раз.': 'Could not sign in. Please try again.',
     'Локальное хранение паролей не поддерживается этим браузером.': 'This browser does not support secure local password storage.',
+    'Открыть командную палитру': 'Open command palette',
+    'Командная палитра': 'Command palette',
+    'Поиск команд...': 'Search commands...',
+    'Поиск команд': 'Search commands',
+    'Команды': 'Commands',
+    'Выбор': 'Select',
+    'Выполнить': 'Run',
+    'Отпустите изображение': 'Drop image here',
+    'Фокус-режим': 'Focus mode',
+    'Фокус на поле сообщения': 'Focus message input',
+    'Ничего не найдено': 'Nothing found',
+    'Акцент цвета изменён': 'Accent color changed',
+    'Настройки отображения обновлены': 'Display settings updated',
+    'Сначала откройте чат.': 'Open a chat first',
     'Боковая панель': 'Sidebar',
     'Выбор модели': 'Model selection',
     'Диалог с ассистентом': 'AI conversation',
@@ -923,6 +937,10 @@ ${SITE_READER_RULE_EN}`;
     topbarNewChat: $('topbar-new-chat'),
     focusModeToggle: $('focus-mode-toggle'),
     hotkeysButton: $('hotkeys-button'),
+    paletteButton: $('palette-button'),
+    paletteModal: $('palette-modal'),
+    paletteInput: $('palette-input'),
+    paletteResults: $('palette-results'),
     gatewayStatus: $('gateway-status'),
     chatSearch: $('chat-search'),
     chatSearchClear: $('chat-search-clear'),
@@ -1772,6 +1790,10 @@ ${SITE_READER_RULE_EN}`;
   let greetingPhrase = '';
   let greetingLanguage = '';
   let lastGreetingPhrase = '';
+  let paletteActiveIndex = 0;
+  let paletteFilteredCommands = [];
+  let composerDragDepth = 0;
+  let cursorFrame = null;
   let activeSettingsTab = 'ai';
   let dangerArmedKey = null;
   let dangerArmedTimer = null;
@@ -1784,6 +1806,53 @@ ${SITE_READER_RULE_EN}`;
   let pendingQuote = '';
   let selectionPillTimer = null;
   let projectsCollapsed = readStorage('quasar_projects_collapsed_v1', false) === true;
+
+  const premiumCommand = (id, icon, label, hint, run, keywords = '') => {
+    const [ru, en] = label.split('|');
+    const [descriptionRu, descriptionEn] = hint.split('|');
+    return {
+      id,
+      icon,
+      label: { ru, en },
+      hint: { ru: descriptionRu, en: descriptionEn },
+      keywords: `${label} ${hint} ${keywords}`,
+      run
+    };
+  };
+  const PREMIUM_COMMANDS = [
+    premiumCommand('new-chat', 'plus', 'Новый чат|New chat', 'Начать новый диалог|Start a new conversation', () => newChat(), 'chat'),
+    premiumCommand('theme', 'sun-moon', 'Сменить тему|Toggle theme', 'Переключить светлую и тёмную тему|Switch light and dark theme', () => toggleTheme(), 'appearance'),
+    premiumCommand('language', 'languages', 'Переключить язык|Switch language', 'Русский или английский|Russian or English', () => toggleLanguage(), 'i18n'),
+    premiumCommand('focus', 'scan', 'Фокус-режим|Focus mode', 'Скрыть лишние элементы|Hide distractions', () => toggleFocusMode(), 'zen'),
+    premiumCommand('sidebar', 'panel-left', 'Боковая панель|Toggle sidebar', 'Показать или скрыть историю|Show or hide chat history', () => toggleSidebar(), 'navigation'),
+    premiumCommand('settings-appearance', 'palette', 'Настройки внешнего вида|Appearance settings', 'Тема, стекло и анимации|Theme, glass and motion', () => openSettings('appearance'), 'design'),
+    premiumCommand('settings-ai', 'brain', 'Настройки ИИ|AI settings', 'Промпт, личность и ответы|Prompt, personality and answers', () => openSettings('ai'), 'assistant'),
+    premiumCommand('settings-input', 'keyboard', 'Настройки ввода|Input settings', 'Enter, черновики и ввод|Enter, drafts and input', () => openSettings('input'), 'keyboard'),
+    premiumCommand('settings-voice', 'volume-2', 'Голос и звук|Voice and sound', 'Диктовка и озвучивание|Dictation and speech', () => openSettings('voice'), 'audio'),
+    premiumCommand('settings-data', 'database', 'Данные и память|Data and memory', 'Хранилище и статистика|Storage and statistics', () => openSettings('data'), 'privacy'),
+    premiumCommand('memory', 'brain', 'Память пользователя|User memory', 'Открыть сохранённые факты|Open saved facts', () => { renderMemory(); openModal('memory-modal'); }, 'facts'),
+    premiumCommand('favorites', 'star', 'Избранное|Favorites', 'Сохранённые ответы|Saved answers', () => openFavorites(), 'bookmark'),
+    premiumCommand('scratchpad', 'notebook-pen', 'Блокнот|Scratchpad', 'Быстрые фрагменты и заметки|Quick notes and fragments', () => openScratchpad(), 'notes'),
+    premiumCommand('new-project', 'folder-plus', 'Новый проект|New project', 'Собрать чаты по теме|Group chats by topic', () => openProjectModal(), 'folder'),
+    premiumCommand('export', 'download', 'Экспорт чата|Export chat', 'Markdown, текст или HTML|Markdown, text or HTML', () => { const chat = getActiveChat(); if (chat) openExport(chat.id); else showToast('Сначала откройте чат.', 'warning'); }, 'download'),
+    premiumCommand('limits', 'gauge', 'Лимиты тарифа|Plan limits', 'Посмотреть доступные запросы|See available requests', () => openFreeLimits(), 'plan'),
+    premiumCommand('legal', 'scale', 'О сервисе|About Quasar', 'Правовая информация|Legal information', () => openSettings('legal'), 'legal'),
+    premiumCommand('hotkeys', 'command', 'Горячие клавиши|Keyboard shortcuts', 'Управляйте быстрее|Move faster', () => openModal('hotkeys-modal'), 'keyboard'),
+    premiumCommand('auth', 'log-in', 'Аккаунт|Account', 'Войти или выйти|Sign in or sign out', () => getAuthSession() ? logout() : openAuth('login'), 'profile'),
+    premiumCommand('deepthink', 'brain', 'DeepThink|DeepThink', 'Включить глубокое рассуждение|Toggle deep reasoning', () => setMode(currentMode === 'think' ? 'quick' : 'think'), 'reasoning'),
+    premiumCommand('site-reader', 'globe', 'Чтение сайтов|Website reader', 'Включить или выключить поиск|Toggle web reading', () => setSiteReader(!siteReaderEnabled), 'search'),
+    premiumCommand('prompt-templates', 'wand-2', 'Шаблоны промптов|Prompt templates', 'Быстрые готовые сценарии|Ready-made scenarios', () => togglePromptTemplates(), 'prompts'),
+    premiumCommand('aurora', 'sparkles', 'Aurora-фон|Aurora background', 'Живое свечение фона|Live ambient glow', () => updateSetting('aurora', !appSettings.aurora), 'visual'),
+    premiumCommand('compact-code', 'code', 'Компактный код|Compact code', 'Свернуть высокие блоки кода|Collapse tall code blocks', () => updateSetting('compactCode', !appSettings.compactCode), 'code'),
+    premiumCommand('message-time', 'clock', 'Время сообщений|Message time', 'Показать или скрыть время|Show or hide timestamps', () => updateSetting('showTime', !appSettings.showTime), 'time'),
+    premiumCommand('amoled', 'moon-star', 'AMOLED-режим|AMOLED mode', 'Максимально глубокий чёрный|Deep true black', () => updateSetting('amoled', !appSettings.amoled), 'dark'),
+    premiumCommand('accent', 'palette', 'Сменить акцент|Change accent', 'Цикл цветовых акцентов|Cycle accent colors', () => cycleAccentColor(), 'color'),
+    premiumCommand('font-size', 'type', 'Размер шрифта|Font size', 'Изменить кегль сообщений|Change message font size', () => cycleFontSize(), 'typography'),
+    premiumCommand('column-width', 'columns-2', 'Ширина колонки|Column width', 'Изменить ширину ленты|Change conversation width', () => cycleColumnWidth(), 'layout'),
+    premiumCommand('microphone', 'mic', 'Кнопка микрофона|Microphone button', 'Показать или скрыть диктовку|Show or hide dictation', () => updateSetting('showMic', !appSettings.showMic), 'voice'),
+    premiumCommand('share', 'share-2', 'Поделиться Quasar|Share Quasar', 'Скопировать ссылку|Copy invitation link', () => shareQuasar(), 'invite'),
+    premiumCommand('scroll-bottom', 'arrow-down', 'К концу диалога|Scroll to latest', 'Вернуться к последнему ответу|Return to the latest answer', () => scrollToBottom(), 'navigation')
+  ];
 
   function saveChats() {
     writeStorage(STORAGE.chats, chats);
@@ -2467,6 +2536,7 @@ ${SITE_READER_RULE_EN}`;
       <span class="toast-icon"><i data-lucide="${iconName}"></i></span>
       <div class="toast-copy"></div>
       <button class="toast-close" type="button" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      <span class="toast-progress" aria-hidden="true"></span>
     `;
     const copy = toast.querySelector('.toast-copy');
     const messageText = document.createElement('span');
@@ -2476,6 +2546,8 @@ ${SITE_READER_RULE_EN}`;
     messageText.textContent = t(message, vars);
     copy.append(messageText);
     const actions = Array.isArray(action) ? action : action ? [action] : [];
+    const duration = actions.length ? 15000 : type === 'error' ? 8000 : 5000;
+    toast.style.setProperty('--toast-duration', `${duration}ms`);
     actions.forEach((item) => {
       const button = document.createElement('button');
       button.className = 'toast-action';
@@ -2496,7 +2568,7 @@ ${SITE_READER_RULE_EN}`;
     toast.querySelector('.toast-close').addEventListener('click', removeToast);
     refs.toastRegion.append(toast);
     refreshIcons();
-    setTimeout(removeToast, actions.length ? 15000 : type === 'error' ? 8000 : 5000);
+    setTimeout(removeToast, duration);
     return removeToast;
   }
 
@@ -3006,7 +3078,7 @@ ${SITE_READER_RULE_EN}`;
     if (!modal) return;
     lastFocusedElement = document.activeElement;
     modal.hidden = false;
-    const focusTarget = modal.querySelector('input:not([type="radio"]), button:not([disabled])');
+    const focusTarget = modal.querySelector('[data-autofocus]') || modal.querySelector('input:not([type="radio"]), button:not([disabled])');
     setTimeout(() => focusTarget && focusTarget.focus(), 40);
   }
 
@@ -7311,6 +7383,229 @@ ${SITE_READER_RULE_EN}`;
     });
   }
 
+  function cycleAccentColor() {
+    const colors = ['indigo', 'ice', 'emerald', 'amber', 'coral', 'silver'];
+    const current = colors.indexOf(appSettings.accentColor);
+    updateSetting('accentColor', colors[(current + 1) % colors.length]);
+    showToast('Акцент цвета изменён', 'success');
+  }
+
+  function cycleFontSize() {
+    const values = ['small', 'normal', 'large', 'xlarge'];
+    const current = values.indexOf(appSettings.fontSize);
+    updateSetting('fontSize', values[(current + 1) % values.length]);
+    showToast('Настройки отображения обновлены', 'success');
+  }
+
+  function cycleColumnWidth() {
+    const values = ['narrow', 'standard', 'wide'];
+    const current = values.indexOf(appSettings.columnWidth);
+    updateSetting('columnWidth', values[(current + 1) % values.length]);
+    showToast('Настройки отображения обновлены', 'success');
+  }
+
+  function isTypingTarget(target) {
+    return Boolean(target && target.closest && target.closest('input, textarea, select, [contenteditable="true"]'));
+  }
+
+  function paletteText(value) {
+    return value[currentLanguage] || value.ru || value.en;
+  }
+
+  function updatePaletteSelection() {
+    if (!refs.paletteResults) return;
+    const buttons = refs.paletteResults.querySelectorAll('.palette-result');
+    buttons.forEach((button, index) => {
+      const active = index === paletteActiveIndex;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+    });
+    const active = buttons[paletteActiveIndex];
+    if (active) active.scrollIntoView({ block: 'nearest' });
+  }
+
+  function renderPaletteResults() {
+    if (!refs.paletteInput || !refs.paletteResults) return;
+    const query = refs.paletteInput.value.trim().toLocaleLowerCase();
+    paletteFilteredCommands = PREMIUM_COMMANDS.filter((command) => {
+      const haystack = `${paletteText(command.label)} ${paletteText(command.hint)} ${command.keywords}`.toLocaleLowerCase();
+      return haystack.includes(query);
+    });
+    paletteActiveIndex = Math.min(paletteActiveIndex, Math.max(0, paletteFilteredCommands.length - 1));
+    refs.paletteResults.replaceChildren();
+    if (!paletteFilteredCommands.length) {
+      const empty = document.createElement('div');
+      empty.className = 'palette-empty';
+      empty.textContent = t('Ничего не найдено');
+      refs.paletteResults.append(empty);
+      return;
+    }
+    paletteFilteredCommands.forEach((command, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'palette-result';
+      button.dataset.paletteIndex = String(index);
+      button.setAttribute('role', 'option');
+      const icon = document.createElement('span');
+      icon.className = 'palette-result-icon';
+      icon.innerHTML = `<i data-lucide="${command.icon}"></i>`;
+      const copy = document.createElement('span');
+      copy.className = 'palette-result-copy';
+      const title = document.createElement('strong');
+      title.textContent = paletteText(command.label);
+      const hint = document.createElement('small');
+      hint.textContent = paletteText(command.hint);
+      copy.append(title, hint);
+      const enter = document.createElement('kbd');
+      enter.textContent = '↵';
+      button.append(icon, copy, enter);
+      button.addEventListener('click', () => runPaletteCommand(index));
+      button.addEventListener('pointerenter', () => {
+        paletteActiveIndex = index;
+        updatePaletteSelection();
+      });
+      refs.paletteResults.append(button);
+    });
+    refreshIcons();
+    updatePaletteSelection();
+  }
+
+  function runPaletteCommand(index = paletteActiveIndex) {
+    const command = paletteFilteredCommands[index];
+    if (!command) return;
+    closeModal('palette-modal');
+    setTimeout(() => command.run(), 0);
+  }
+
+  function openPalette() {
+    if (!refs.paletteModal) return;
+    if (!refs.paletteModal.hidden) {
+      closeModal('palette-modal');
+      return;
+    }
+    closeVisibleModals();
+    refs.paletteInput.value = '';
+    paletteActiveIndex = 0;
+    renderPaletteResults();
+    openModal('palette-modal');
+    setTimeout(() => refs.paletteInput.focus(), 50);
+  }
+
+  function trapModalFocus(event) {
+    if (event.key !== 'Tab') return;
+    const target = event.target;
+    const modal = target && target.closest ? target.closest('.modal:not([hidden])') : null;
+    if (!modal) return;
+    const focusable = Array.from(modal.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+      .filter((element) => !element.hidden && element.getClientRects().length);
+    if (!focusable.length) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!modal.contains(document.activeElement)) {
+      event.preventDefault();
+      first.focus();
+      return;
+    }
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function createRipple(event) {
+    const button = event.target.closest ? event.target.closest('button') : null;
+    if (!button || button.disabled || event.button !== 0) return;
+    const rect = button.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height) * 1.25;
+    const ripple = document.createElement('span');
+    ripple.className = 'quasar-ripple';
+    ripple.style.width = `${size}px`;
+    ripple.style.height = `${size}px`;
+    ripple.style.left = `${event.clientX - rect.left - size / 2}px`;
+    ripple.style.top = `${event.clientY - rect.top - size / 2}px`;
+    if (getComputedStyle(button).position === 'static') button.style.position = 'relative';
+    button.classList.add('ripple-host');
+    button.append(ripple);
+    setTimeout(() => ripple.remove(), 700);
+  }
+
+  function bindMagnetic(element) {
+    let frame = null;
+    element.addEventListener('pointermove', (event) => {
+      if (frame) return;
+      const { clientX, clientY } = event;
+      frame = requestAnimationFrame(() => {
+        const rect = element.getBoundingClientRect();
+        if (rect.width && rect.height) {
+          const x = ((clientX - rect.left) / rect.width - 0.5) * 4;
+          const y = ((clientY - rect.top) / rect.height - 0.5) * 4;
+          element.style.setProperty('--magnet-x', `${x.toFixed(2)}px`);
+          element.style.setProperty('--magnet-y', `${y.toFixed(2)}px`);
+        }
+        frame = null;
+      });
+    });
+    element.addEventListener('pointerleave', () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = null;
+      element.style.setProperty('--magnet-x', '0px');
+      element.style.setProperty('--magnet-y', '0px');
+    });
+  }
+
+  function setupPremiumInteractions() {
+    document.addEventListener('pointerdown', createRipple, { passive: true });
+    const finePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (finePointer && !reducedMotion) {
+      document.addEventListener('pointermove', (event) => {
+        if (cursorFrame) return;
+        const { clientX, clientY } = event;
+        cursorFrame = requestAnimationFrame(() => {
+          refs.appShell.style.setProperty('--cursor-x', `${clientX}px`);
+          refs.appShell.style.setProperty('--cursor-y', `${clientY}px`);
+          cursorFrame = null;
+        });
+      }, { passive: true });
+      document.querySelectorAll('.new-chat-button, .send-button, .prompt-card').forEach(bindMagnetic);
+    }
+    const box = refs.chatForm.querySelector('.composer-box');
+    if (!box) return;
+    const hasFiles = (event) => {
+      const types = event.dataTransfer ? Array.from(event.dataTransfer.types || []) : [];
+      return types.includes('Files');
+    };
+    box.addEventListener('dragenter', (event) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      composerDragDepth += 1;
+      box.classList.add('drag-over');
+    });
+    box.addEventListener('dragover', (event) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    });
+    box.addEventListener('dragleave', () => {
+      if (!box.classList.contains('drag-over')) return;
+      composerDragDepth = Math.max(0, composerDragDepth - 1);
+      if (!composerDragDepth) box.classList.remove('drag-over');
+    });
+    box.addEventListener('drop', (event) => {
+      event.preventDefault();
+      composerDragDepth = 0;
+      box.classList.remove('drag-over');
+      const file = event.dataTransfer && event.dataTransfer.files[0];
+      if (file) handleFileSelection(file);
+    });
+  }
+
   function bindEvents() {
     refs.newChatButton.addEventListener('click', newChat);
     if (refs.topbarNewChat) refs.topbarNewChat.addEventListener('click', newChat);
@@ -7405,6 +7700,7 @@ ${SITE_READER_RULE_EN}`;
     refs.welcomeHeroScene.addEventListener('pointermove', handleHeroPointer);
     refs.welcomeHeroScene.addEventListener('pointerleave', resetHeroPointer);
     setupGlassSpotlights();
+    setupPremiumInteractions();
     document.querySelectorAll('[data-preview-device]').forEach((button) => {
       button.addEventListener('click', () => setPreviewDevice(button.dataset.previewDevice));
     });
@@ -7457,6 +7753,26 @@ ${SITE_READER_RULE_EN}`;
     });
     if (refs.legalInfoButton) refs.legalInfoButton.addEventListener('click', () => openSettings('legal'));
     if (refs.focusModeToggle) refs.focusModeToggle.addEventListener('click', toggleFocusMode);
+    if (refs.paletteButton) refs.paletteButton.addEventListener('click', openPalette);
+    if (refs.paletteInput) {
+      refs.paletteInput.addEventListener('input', () => {
+        paletteActiveIndex = 0;
+        renderPaletteResults();
+      });
+      refs.paletteInput.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (!paletteFilteredCommands.length) return;
+          const direction = event.key === 'ArrowDown' ? 1 : -1;
+          paletteActiveIndex = (paletteActiveIndex + direction + paletteFilteredCommands.length) % paletteFilteredCommands.length;
+          updatePaletteSelection();
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          runPaletteCommand();
+        }
+      });
+    }
     if (refs.hotkeysButton) refs.hotkeysButton.addEventListener('click', () => openModal('hotkeys-modal'));
     if (refs.scratchpadToggle) refs.scratchpadToggle.addEventListener('click', openScratchpad);
     if (refs.scratchpadClose) refs.scratchpadClose.addEventListener('click', closeScratchpad);
@@ -7902,7 +8218,54 @@ ${SITE_READER_RULE_EN}`;
       if (closer) closeModal(closer.dataset.closeModal);
     });
     document.addEventListener('keydown', (event) => {
+      trapModalFocus(event);
+      const modifier = event.ctrlKey || event.metaKey;
+      const key = event.key.toLocaleLowerCase();
+      if (modifier && event.shiftKey && key === 'k') {
+        event.preventDefault();
+        openPalette();
+        return;
+      }
+      if (modifier && event.key === '/') {
+        event.preventDefault();
+        openPalette();
+        return;
+      }
+      if (modifier && event.shiftKey && key === 't') {
+        event.preventDefault();
+        toggleTheme();
+        return;
+      }
+      if (modifier && event.shiftKey && key === 'l') {
+        event.preventDefault();
+        toggleLanguage();
+        return;
+      }
+      if (modifier && event.shiftKey && key === 'f') {
+        event.preventDefault();
+        toggleFocusMode();
+        return;
+      }
+      if (modifier && event.shiftKey && key === 'b') {
+        event.preventDefault();
+        toggleSidebar();
+        return;
+      }
+      if (event.key === '?' && !isTypingTarget(event.target)) {
+        event.preventDefault();
+        openModal('hotkeys-modal');
+        return;
+      }
+      if (event.key === '/' && !isTypingTarget(event.target)) {
+        event.preventDefault();
+        refs.messageInput.focus();
+        return;
+      }
       if (event.key === 'Escape') {
+        if (refs.paletteModal && !refs.paletteModal.hidden) {
+          closeModal('palette-modal');
+          return;
+        }
         closeVisibleModals();
         closeMobileSidebar();
         closeModelDropdown();
@@ -7910,7 +8273,7 @@ ${SITE_READER_RULE_EN}`;
         closeScratchpad();
         toggleProfileMenu(false);
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLocaleLowerCase() === 'k') {
+      if (modifier && key === 'k' && !event.shiftKey) {
         event.preventDefault();
         newChat();
       }

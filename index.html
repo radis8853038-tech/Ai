@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=41">
+  <link rel="stylesheet" href="style.css?v=42">
   <link rel="stylesheet" href="legal.css">
 </head>
 <body>
@@ -306,6 +306,9 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <button class="icon-button palette-button" id="palette-button" type="button" aria-label="Открыть командную палитру" data-i18n-aria-label="Открыть командную палитру" data-i18n-title="Командная палитра" title="Командная палитра">
+            <i data-lucide="search"></i>
+          </button>
           <button class="icon-button topbar-help" id="hotkeys-button" type="button" aria-label="Горячие клавиши" data-i18n-aria-label="Горячие клавиши" data-i18n-title="Горячие клавиши" title="Горячие клавиши">
             <i data-lucide="command"></i>
           </button>
@@ -485,6 +488,7 @@
                 </button>
               </div>
             </div>
+            <div class="composer-drop-overlay" aria-hidden="true"><i data-lucide="image-plus"></i><span data-i18n="Отпустите изображение">Отпустите изображение</span></div>
           </div>
         </form>
         <div class="composer-meta">
@@ -660,6 +664,20 @@
     </section>
   </div>
 
+  <div class="modal palette-modal" id="palette-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="palette-modal"></div>
+    <section class="palette-card" role="dialog" aria-modal="true" aria-labelledby="palette-title">
+      <h2 class="sr-only" id="palette-title" data-i18n="Командная палитра">Командная палитра</h2>
+      <div class="palette-search">
+        <i data-lucide="search" aria-hidden="true"></i>
+        <input id="palette-input" type="search" placeholder="Поиск команд..." data-i18n-placeholder="Поиск команд..." aria-label="Поиск команд" data-i18n-aria-label="Поиск команд" autocomplete="off" data-autofocus>
+        <kbd>Esc</kbd>
+      </div>
+      <div class="palette-results" id="palette-results" role="listbox" aria-label="Команды" data-i18n-aria-label="Команды"></div>
+      <div class="palette-footer"><span><kbd>↑</kbd><kbd>↓</kbd> <span data-i18n="Выбор">Выбор</span></span><span><kbd>↵</kbd> <span data-i18n="Выполнить">Выполнить</span></span></div>
+    </section>
+  </div>
+
   <div class="modal auth-modal" id="auth-modal" hidden>
     <div class="modal-backdrop" data-close-modal="auth-modal"></div>
     <section class="modal-card auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
@@ -733,6 +751,13 @@
       </div>
       <div class="hotkeys-list">
         <div><span><kbd>Ctrl</kbd> + <kbd>K</kbd></span><span data-i18n="Новый чат">Новый чат</span></div>
+        <div><span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd></span><span data-i18n="Командная палитра">Командная палитра</span></div>
+        <div><span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd></span><span data-i18n="Сменить тему">Сменить тему</span></div>
+        <div><span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>L</kbd></span><span data-i18n="Переключить язык">Переключить язык</span></div>
+        <div><span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd></span><span data-i18n="Фокус-режим">Фокус-режим</span></div>
+        <div><span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd></span><span data-i18n="Боковая панель">Боковая панель</span></div>
+        <div><span><kbd>?</kbd></span><span data-i18n="Горячие клавиши">Горячие клавиши</span></div>
+        <div><span><kbd>/</kbd></span><span data-i18n="Фокус на поле сообщения">Фокус на поле сообщения</span></div>
         <div><span><kbd>Enter</kbd></span><span data-i18n="Отправить сообщение">Отправить сообщение</span></div>
         <div><span><kbd>Shift</kbd> + <kbd>Enter</kbd></span><span data-i18n="Перенос строки">Перенос строки</span></div>
         <div><span><kbd>Esc</kbd></span><span data-i18n="Закрыть окно или меню">Закрыть окно или меню</span></div>
@@ -786,6 +811,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=48"></script>
+  <script defer src="app.js?v=49"></script>
 </body>
 </html>
