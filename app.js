@@ -140,7 +140,9 @@ ${SITE_READER_RULE_EN}`;
     scratchpad: 'quasar_scratchpad_v1',
     drafts: 'quasar_input_drafts_v1',
     focus: 'quasar_focus_mode_v1',
-    onboarding: 'quasar_onboarding_seen_v1'
+    onboarding: 'quasar_onboarding_seen_v1',
+    authAccount: 'quasar_auth_account_v1',
+    authSession: 'quasar_auth_session_v1'
   };
   const LEGACY_API_STORAGE_KEYS = [
     'customApiKey',
@@ -502,6 +504,24 @@ ${SITE_READER_RULE_EN}`;
     }
   };
   const QUASAR_SHARE_URL = 'https://radis8853038-tech.github.io/Ai/';
+  const GREETING_PHRASES = {
+    ru: [
+      'О чём поболтаем?', 'Чем займёмся?', 'Какая задача сегодня?', 'О чём подумаем?',
+      'Что разберём вместе?', 'С чего начнём?', 'О чём поговорим?', 'Какая идея сегодня?',
+      'Что придумаем?', 'О чём мечтаем?', 'Какой вопрос сегодня?', 'Что изучим?',
+      'О чём обсудим?', 'Какая задача ждёт?', 'Что создадим?', 'О чём поразмышляем?',
+      'Какой план на сегодня?', 'Что обсудим?', 'Какая тема сегодня?', 'Что решим?',
+      'О чём фантазируем?', 'Какой вызов сегодня?', 'Что узнаем?', 'Что сделаем?'
+    ],
+    en: [
+      'What shall we chat about?', 'What will we get into?', 'What task is on your mind?', 'What shall we think about?',
+      'What shall we break down together?', 'Where should we start?', 'What shall we talk about?', 'What idea is today?',
+      'What shall we invent?', 'What shall we dream about?', 'What question is on your mind?', 'What shall we learn?',
+      'What shall we discuss?', 'What task is waiting?', 'What shall we create?', 'What shall we reflect on?',
+      'Today\'s plan?', 'What shall we unpack?', 'What topic is today?', 'What shall we solve?',
+      'What shall we fantasize about?', 'What challenge is today?', 'What shall we discover?', 'What shall we do?'
+    ]
+  };
 
   const I18N_EN = {
     'Российская ИИ-платформа': 'Russian AI platform',
@@ -756,6 +776,41 @@ ${SITE_READER_RULE_EN}`;
     'Перейти к диалогу': 'Skip to conversation',
     'Горячие клавиши': 'Keyboard shortcuts',
     'Количество символов': 'Character count',
+    'Вход в Quasar': 'Sign in to Quasar',
+    'Создание аккаунта': 'Create your account',
+    'Войдите в аккаунт или создайте новый, чтобы персонализировать Quasar.': 'Sign in or create an account to personalize Quasar.',
+    'Вход или регистрация': 'Sign in or register',
+    'Вход': 'Sign in',
+    'Регистрация': 'Register',
+    'Email': 'Email',
+    'Пароль': 'Password',
+    'Повторите пароль': 'Confirm password',
+    'Имя': 'Name',
+    'Как к вам обращаться?': 'What should we call you?',
+    'Не менее 8 символов': 'At least 8 characters',
+    'Показать пароль': 'Show password',
+    'Скрыть пароль': 'Hide password',
+    'Нет аккаунта?': 'Don\'t have an account?',
+    'Уже есть аккаунт?': 'Already have an account?',
+    'Создать аккаунт': 'Create account',
+    'Войти': 'Sign in',
+    'Демо-режим: аккаунт и хеш пароля хранятся только в этом браузере.': 'Demo mode: the account and password hash are stored only in this browser.',
+    'Войти или создать аккаунт': 'Sign in or create an account',
+    'Профиль и выход': 'Profile and sign out',
+    'Выйти': 'Sign out',
+    'Вы вышли из аккаунта.': 'You have signed out.',
+    'Аккаунт создан. Добро пожаловать, {name}!': 'Account created. Welcome, {name}!',
+    'Вход выполнен. С возвращением, {name}!': 'Signed in. Welcome back, {name}!',
+    'Введите имя.': 'Enter your name.',
+    'Введите пароль.': 'Enter your password.',
+    'Введите корректный email.': 'Enter a valid email address.',
+    'Пароль должен содержать не менее 8 символов.': 'Password must contain at least 8 characters.',
+    'Пароли не совпадают.': 'Passwords do not match.',
+    'Аккаунт с этой почтой уже существует.': 'An account with this email already exists.',
+    'Неверная почта или пароль.': 'Incorrect email or password.',
+    'Не удалось создать локальный аккаунт. Попробуйте ещё раз.': 'Could not create the local account. Please try again.',
+    'Не удалось выполнить вход. Попробуйте ещё раз.': 'Could not sign in. Please try again.',
+    'Локальное хранение паролей не поддерживается этим браузером.': 'This browser does not support secure local password storage.',
     'Боковая панель': 'Sidebar',
     'Выбор модели': 'Model selection',
     'Диалог с ассистентом': 'AI conversation',
@@ -929,6 +984,20 @@ ${SITE_READER_RULE_EN}`;
     planBadge: $('plan-badge'),
     planExpiry: $('plan-expiry'),
     profileCard: $('profile-card'),
+    profileName: $('profile-name'),
+    profileAvatar: $('profile-avatar'),
+    profileEmail: $('profile-email'),
+    authButton: $('auth-button'),
+    authButtonLabel: $('auth-button-label'),
+    profileAuthLogin: $('profile-auth-login'),
+    profileAuthRegister: $('profile-auth-register'),
+    profileLogout: $('profile-logout'),
+    authModal: $('auth-modal'),
+    authTitle: $('auth-title'),
+    loginForm: $('login-form'),
+    registerForm: $('register-form'),
+    loginError: $('login-error'),
+    registerError: $('register-error'),
     memoryButton: $('memory-button'),
     favoritesButton: $('favorites-button'),
     favoritesButtonLabel: $('favorites-button-label'),
@@ -1032,6 +1101,276 @@ ${SITE_READER_RULE_EN}`;
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch (error) {}
+  }
+
+  function normalizeEmail(value) {
+    return String(value || '').trim().toLowerCase();
+  }
+
+  function getAuthAccount() {
+    if (!authAccount || typeof authAccount !== 'object') return null;
+    const email = normalizeEmail(authAccount.email);
+    if (!email || typeof authAccount.name !== 'string' || typeof authAccount.salt !== 'string' || typeof authAccount.passwordHash !== 'string') return null;
+    return { ...authAccount, email, name: authAccount.name.replace(/\s+/g, ' ').trim().slice(0, 40) };
+  }
+
+  function getAuthSession() {
+    const account = getAuthAccount();
+    if (!account || !authSession || normalizeEmail(authSession.email) !== account.email) return null;
+    return { email: account.email, name: account.name };
+  }
+
+  function getAuthDisplayName() {
+    const session = getAuthSession();
+    return session ? session.name : '';
+  }
+
+  function setAuthSession(account) {
+    authSession = { email: account.email, signedInAt: Date.now() };
+    writeStorage(STORAGE.authSession, authSession);
+    greetingPhrase = '';
+    greetingLanguage = '';
+  }
+
+  function clearAuthSession() {
+    authSession = null;
+    try {
+      localStorage.removeItem(STORAGE.authSession);
+    } catch (error) {}
+    greetingPhrase = '';
+    greetingLanguage = '';
+  }
+
+  function bytesToBase64(bytes) {
+    return btoa(String.fromCharCode(...bytes));
+  }
+
+  function base64ToBytes(value) {
+    const binary = atob(value);
+    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  }
+
+  async function hashAuthPassword(password, salt) {
+    if (!globalThis.crypto || !globalThis.crypto.subtle) throw new Error('unsupported');
+    const key = await globalThis.crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(password),
+      'PBKDF2',
+      false,
+      ['deriveBits']
+    );
+    const bits = await globalThis.crypto.subtle.deriveBits({
+      name: 'PBKDF2',
+      salt: base64ToBytes(salt),
+      iterations: 100000,
+      hash: 'SHA-256'
+    }, key, 256);
+    return bytesToBase64(new Uint8Array(bits));
+  }
+
+  function setAuthError(kind, message = '') {
+    const element = kind === 'login' ? refs.loginError : refs.registerError;
+    if (!element) return;
+    element.textContent = message ? t(message) : '';
+    element.hidden = !message;
+  }
+
+  function clearAuthErrors() {
+    setAuthError('login');
+    setAuthError('register');
+  }
+
+  function syncAuthPasswordButtons() {
+    document.querySelectorAll('[data-auth-toggle]').forEach((button) => {
+      const input = $(button.dataset.authToggle);
+      if (!input) return;
+      const visible = input.type === 'text';
+      const label = t(visible ? 'Скрыть пароль' : 'Показать пароль');
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
+      button.setAttribute('aria-pressed', String(visible));
+      button.innerHTML = `<i data-lucide="${visible ? 'eye-off' : 'eye'}"></i>`;
+    });
+    refreshIcons();
+  }
+
+  function resetAuthPasswordVisibility() {
+    document.querySelectorAll('[data-auth-toggle]').forEach((button) => {
+      const input = $(button.dataset.authToggle);
+      if (input) input.type = 'password';
+    });
+    syncAuthPasswordButtons();
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode === 'register' ? 'register' : 'login';
+    const loginActive = authMode === 'login';
+    const loginPanel = $('auth-login-panel');
+    const registerPanel = $('auth-register-panel');
+    if (loginPanel) loginPanel.hidden = !loginActive;
+    if (registerPanel) registerPanel.hidden = loginActive;
+    document.querySelectorAll('[data-auth-tab]').forEach((tab) => {
+      const active = tab.dataset.authTab === authMode;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+    });
+    if (refs.authTitle) refs.authTitle.textContent = t(loginActive ? 'Вход в Quasar' : 'Создание аккаунта');
+    clearAuthErrors();
+  }
+
+  function openAuth(mode = 'login') {
+    setAuthMode(mode);
+    openModal('auth-modal');
+    const input = authMode === 'login' ? $('login-email') : $('register-name');
+    setTimeout(() => input && input.focus(), 60);
+  }
+
+  function setAuthBusy(busy) {
+    authBusy = busy;
+    [refs.loginForm, refs.registerForm].forEach((form) => {
+      const button = form && form.querySelector('[type="submit"]');
+      if (button) button.disabled = busy;
+    });
+  }
+
+  function isValidAuthEmail(value) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  }
+
+  function animateWelcomeGreeting() {
+    const element = refs.welcomeGreeting;
+    if (!element || typeof element.animate !== 'function') return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    element.animate([
+      { opacity: 0.25, transform: 'translateY(8px)' },
+      { opacity: 1, transform: 'translateY(0)' }
+    ], { duration: 380, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+  }
+
+  async function handleLogin(event) {
+    event.preventDefault();
+    if (authBusy) return;
+    const email = normalizeEmail($('login-email').value);
+    const password = $('login-password').value;
+    clearAuthErrors();
+    if (!isValidAuthEmail(email)) {
+      setAuthError('login', 'Введите корректный email.');
+      return;
+    }
+    if (!password) {
+      setAuthError('login', 'Введите пароль.');
+      return;
+    }
+    const account = getAuthAccount();
+    if (!account || account.email !== email) {
+      setAuthError('login', 'Неверная почта или пароль.');
+      return;
+    }
+    if (!globalThis.crypto || !globalThis.crypto.subtle) {
+      setAuthError('login', 'Локальное хранение паролей не поддерживается этим браузером.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const passwordHash = await hashAuthPassword(password, account.salt);
+      if (passwordHash !== account.passwordHash) {
+        setAuthError('login', 'Неверная почта или пароль.');
+        return;
+      }
+      setAuthSession(account);
+      refs.loginForm.reset();
+      resetAuthPasswordVisibility();
+      closeModal('auth-modal');
+      renderProfile();
+      renderWelcomeGreeting();
+      animateWelcomeGreeting();
+      showToast('Вход выполнен. С возвращением, {name}!', 'success', null, { name: account.name });
+    } catch (error) {
+      setAuthError('login', 'Не удалось выполнить вход. Попробуйте ещё раз.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleRegister(event) {
+    event.preventDefault();
+    if (authBusy) return;
+    const name = String($('register-name').value || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const email = normalizeEmail($('register-email').value);
+    const password = $('register-password').value;
+    const confirmation = $('register-confirm-password').value;
+    clearAuthErrors();
+    if (!name) {
+      setAuthError('register', 'Введите имя.');
+      return;
+    }
+    if (!isValidAuthEmail(email)) {
+      setAuthError('register', 'Введите корректный email.');
+      return;
+    }
+    if (password.length < 8) {
+      setAuthError('register', 'Пароль должен содержать не менее 8 символов.');
+      return;
+    }
+    if (password !== confirmation) {
+      setAuthError('register', 'Пароли не совпадают.');
+      return;
+    }
+    const existing = getAuthAccount();
+    if (existing && existing.email === email) {
+      setAuthError('register', 'Аккаунт с этой почтой уже существует.');
+      return;
+    }
+    if (!globalThis.crypto || !globalThis.crypto.subtle) {
+      setAuthError('register', 'Локальное хранение паролей не поддерживается этим браузером.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const salt = bytesToBase64(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+      const passwordHash = await hashAuthPassword(password, salt);
+      const account = { name, email, salt, passwordHash, createdAt: Date.now() };
+      authAccount = account;
+      writeStorage(STORAGE.authAccount, account);
+      setAuthSession(account);
+      refs.registerForm.reset();
+      resetAuthPasswordVisibility();
+      closeModal('auth-modal');
+      renderProfile();
+      renderWelcomeGreeting();
+      animateWelcomeGreeting();
+      showToast('Аккаунт создан. Добро пожаловать, {name}!', 'success', null, { name: account.name });
+    } catch (error) {
+      setAuthError('register', 'Не удалось создать локальный аккаунт. Попробуйте ещё раз.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  function logout() {
+    clearAuthSession();
+    renderProfile();
+    renderWelcomeGreeting();
+    animateWelcomeGreeting();
+    showToast('Вы вышли из аккаунта.', 'success');
+  }
+
+  function renderAuthState() {
+    const session = getAuthSession();
+    const account = getAuthAccount();
+    const name = session ? session.name : '';
+    if (refs.profileName) refs.profileName.textContent = name || t('Пользователь');
+    if (refs.profileAvatar) refs.profileAvatar.textContent = name ? name.charAt(0).toUpperCase() : 'Q';
+    if (refs.profileEmail) {
+      refs.profileEmail.hidden = !session;
+      refs.profileEmail.textContent = session && account ? account.email : '';
+    }
+    if (refs.authButtonLabel) refs.authButtonLabel.textContent = t(session ? 'Профиль и выход' : 'Войти или создать аккаунт');
+    if (refs.authButton) refs.authButton.setAttribute('aria-label', t(session ? 'Профиль и выход' : 'Войти или создать аккаунт'));
+    if (refs.profileAuthLogin) refs.profileAuthLogin.hidden = Boolean(session);
+    if (refs.profileAuthRegister) refs.profileAuthRegister.hidden = Boolean(session);
+    if (refs.profileLogout) refs.profileLogout.hidden = !session;
   }
 
   function loadSettings() {
@@ -1426,6 +1765,13 @@ ${SITE_READER_RULE_EN}`;
   let voiceSupported = false;
   const codeBlockStates = new Map();
   let appSettings = { ...DEFAULT_SETTINGS };
+  let authAccount = readStorage(STORAGE.authAccount, null);
+  let authSession = readStorage(STORAGE.authSession, null);
+  let authMode = 'login';
+  let authBusy = false;
+  let greetingPhrase = '';
+  let greetingLanguage = '';
+  let lastGreetingPhrase = '';
   let activeSettingsTab = 'ai';
   let dangerArmedKey = null;
   let dangerArmedTimer = null;
@@ -1546,10 +1892,20 @@ ${SITE_READER_RULE_EN}`;
     const greeting = english
       ? hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : hour >= 18 && hour < 23 ? 'Good evening' : 'Good night'
       : hour >= 5 && hour < 12 ? 'Доброе утро' : hour >= 12 && hour < 18 ? 'Добрый день' : hour >= 18 && hour < 23 ? 'Добрый вечер' : 'Доброй ночи';
+    const authName = getAuthDisplayName();
     const fact = userMemory.find((item) => item.category === 'nickname' || item.category === 'name');
-    const name = fact ? fact.value.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+    const memoryName = fact ? fact.value.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+    const name = authName || memoryName;
+    const phrases = GREETING_PHRASES[english ? 'en' : 'ru'];
+    if (!greetingPhrase || greetingLanguage !== currentLanguage) {
+      let index = Math.floor(Math.random() * phrases.length);
+      if (phrases.length > 1 && phrases[index] === lastGreetingPhrase) index = (index + 1) % phrases.length;
+      greetingPhrase = phrases[index];
+      lastGreetingPhrase = greetingPhrase;
+      greetingLanguage = currentLanguage;
+    }
     const salutation = name ? `${greeting}, ${name}!` : `${greeting}!`;
-    refs.welcomeGreeting.textContent = `${salutation} ${english ? 'What can I help with today?' : 'Чем помочь сегодня?'}`;
+    refs.welcomeGreeting.textContent = `${salutation} ${greetingPhrase}`;
   }
 
   function dismissOnboarding() {
@@ -1990,6 +2346,7 @@ ${SITE_READER_RULE_EN}`;
     renderThemeControls();
     updateConnectionStatus();
     updateVoiceButton();
+    syncAuthPasswordButtons();
   }
 
   function setLanguage(language) {
@@ -2861,6 +3218,7 @@ ${SITE_READER_RULE_EN}`;
 
   function renderProfile() {
     resetUsageIfNeeded();
+    renderAuthState();
     const plan = getPlan();
     refs.planBadge.textContent = plan.name;
     refs.planExpiry.textContent = `Тариф: ${plan.label}`;
@@ -6739,8 +7097,10 @@ ${SITE_READER_RULE_EN}`;
     activeChatId = null;
     clearAttachment();
     restoreInputDraft();
+    greetingPhrase = '';
     saveChats();
     renderAll();
+    animateWelcomeGreeting();
     closeMobileSidebar();
     if (appSettings.autofocus) refs.messageInput.focus();
   }
@@ -7054,6 +7414,47 @@ ${SITE_READER_RULE_EN}`;
     document.addEventListener('fullscreenchange', updatePreviewFullscreenButton);
     refs.themeToggle.addEventListener('click', toggleTheme);
     refs.sidebarThemeToggle.addEventListener('click', toggleTheme);
+    if (refs.authButton) refs.authButton.addEventListener('click', (event) => {
+      if (getAuthSession()) {
+        event.stopPropagation();
+        toggleProfileMenu(true);
+      } else {
+        openAuth('login');
+      }
+    });
+    if (refs.loginForm) refs.loginForm.addEventListener('submit', handleLogin);
+    if (refs.registerForm) refs.registerForm.addEventListener('submit', handleRegister);
+    document.querySelectorAll('[data-auth-tab]').forEach((tab) => {
+      tab.addEventListener('click', () => setAuthMode(tab.dataset.authTab));
+      tab.addEventListener('keydown', (event) => {
+        if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        const next = authMode === 'login' ? 'register' : 'login';
+        setAuthMode(next);
+        const nextTab = document.querySelector(`[data-auth-tab="${next}"]`);
+        if (nextTab) nextTab.focus();
+      });
+    });
+    document.querySelectorAll('[data-auth-switch]').forEach((button) => {
+      button.addEventListener('click', () => {
+        setAuthMode(button.dataset.authSwitch);
+        const input = authMode === 'login' ? $('login-email') : $('register-name');
+        if (input) input.focus();
+      });
+    });
+    document.querySelectorAll('[data-auth-toggle]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const input = $(button.dataset.authToggle);
+        if (!input) return;
+        input.type = input.type === 'password' ? 'text' : 'password';
+        syncAuthPasswordButtons();
+        input.focus();
+      });
+    });
+    [refs.loginForm, refs.registerForm].forEach((form) => {
+      if (!form) return;
+      form.addEventListener('input', () => setAuthError(form === refs.loginForm ? 'login' : 'register'));
+    });
     if (refs.legalInfoButton) refs.legalInfoButton.addEventListener('click', () => openSettings('legal'));
     if (refs.focusModeToggle) refs.focusModeToggle.addEventListener('click', toggleFocusMode);
     if (refs.hotkeysButton) refs.hotkeysButton.addEventListener('click', () => openModal('hotkeys-modal'));
@@ -7867,6 +8268,9 @@ ${SITE_READER_RULE_EN}`;
 
   function handleProfileAction(action) {
     toggleProfileMenu(false);
+    if (action === 'auth-login') openAuth('login');
+    if (action === 'auth-register') openAuth('register');
+    if (action === 'logout') logout();
     if (action === 'new-chat') newChat();
     if (action === 'limits') openFreeLimits();
     if (action === 'memory') {
@@ -8494,6 +8898,7 @@ ${SITE_READER_RULE_EN}`;
     document.documentElement.dataset.theme = savedTheme;
     syncThemeColor(savedTheme);
     applyLanguage();
+    setAuthMode(authMode);
     initVoiceInput();
     resetUsageIfNeeded();
     bindEvents();
