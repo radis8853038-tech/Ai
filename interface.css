@@ -1518,3 +1518,273 @@ html[data-theme="light"] .markdown-body a:hover {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+
+.message-list {
+  background: radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.035), transparent 52%) !important;
+}
+
+.message-avatar {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg) !important;
+  box-shadow: 0 10px 24px rgba(2, 132, 199, 0.16), inset 0 1px 0 var(--glass-highlight) !important;
+}
+
+.message-avatar.assistant {
+  filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.2)) !important;
+}
+
+.message-meta {
+  letter-spacing: 0.01em !important;
+}
+
+.message-meta strong {
+  color: var(--text) !important;
+}
+
+.message-meta time {
+  font-variant-numeric: tabular-nums !important;
+}
+
+.user-bubble {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-bubble-bg) !important;
+  box-shadow: 0 14px 34px rgba(2, 132, 199, 0.16), inset 0 1px 0 var(--glass-highlight) !important;
+  backdrop-filter: blur(24px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+  transition: transform 0.2s var(--ease-spring), border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.user-bubble::before {
+  position: absolute;
+  top: 0;
+  right: 18px;
+  left: 18px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  content: "";
+  pointer-events: none;
+}
+
+.user-bubble:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  box-shadow: 0 18px 40px rgba(2, 132, 199, 0.22), inset 0 1px 0 var(--glass-highlight) !important;
+  transform: translateY(-1px) !important;
+}
+
+.user-copy-button {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  color: var(--text-soft) !important;
+}
+
+.user-copy-button:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  color: var(--text) !important;
+}
+
+.markdown-body {
+  line-height: 1.78 !important;
+  text-wrap: pretty !important;
+}
+
+.markdown-body p,
+.markdown-body li {
+  overflow-wrap: anywhere !important;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4 {
+  color: var(--text) !important;
+  text-shadow: 0 0 24px rgba(56, 189, 248, 0.08) !important;
+}
+
+.markdown-body blockquote {
+  border-color: var(--quasar-glass-line) !important;
+  border-left: 3px solid var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg) !important;
+  box-shadow: inset 0 1px 0 var(--glass-highlight) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+}
+
+.markdown-body hr {
+  background: linear-gradient(90deg, transparent, var(--quasar-glass-line-strong), transparent) !important;
+}
+
+.markdown-body :not(pre) > code {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  color: var(--quasar-active-text) !important;
+}
+
+.table-scroll {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.14), inset 0 1px 0 var(--glass-highlight) !important;
+}
+
+.markdown-body tbody tr:hover {
+  background: var(--quasar-item-bg-hover) !important;
+}
+
+.code-block {
+  border: 1px solid transparent !important;
+  background:
+    linear-gradient(var(--code-bg), var(--code-bg)) padding-box,
+    var(--quasar-card-border) border-box !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3), inset 0 1px 0 var(--glass-highlight) !important;
+}
+
+.code-head {
+  border-bottom-color: var(--quasar-glass-line) !important;
+  box-shadow: inset 0 1px 0 var(--glass-highlight) !important;
+}
+
+.code-copy,
+.code-toggle,
+.code-download {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  color: var(--text-soft) !important;
+}
+
+.code-copy:hover,
+.code-toggle:hover,
+.code-download:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  color: var(--text) !important;
+}
+
+.thinking-block {
+  border-color: rgba(167, 139, 250, 0.36) !important;
+  background: var(--quasar-item-bg) !important;
+  box-shadow: 0 14px 36px rgba(109, 40, 217, 0.14), inset 0 1px 0 var(--glass-highlight) !important;
+}
+
+.thinking-toggle:hover {
+  background: var(--quasar-item-bg-hover) !important;
+  color: var(--quasar-active-text) !important;
+}
+
+.message-attachment-image {
+  border-color: var(--quasar-glass-line-strong) !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.2) !important;
+  transition: transform 0.2s var(--ease-spring), box-shadow 0.2s ease !important;
+}
+
+.message-attachment-image:hover {
+  box-shadow: 0 18px 40px rgba(2, 132, 199, 0.22) !important;
+  transform: scale(1.01) !important;
+}
+
+.message-attachment-file {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+}
+
+.message-actions {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  box-shadow: inset 0 1px 0 var(--glass-highlight) !important;
+  backdrop-filter: blur(22px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+}
+
+.message-action.copied {
+  background: rgba(52, 211, 153, 0.12) !important;
+  color: #6ee7b7 !important;
+}
+
+.message-action.icon-action.active[data-action="like"] {
+  background: rgba(52, 211, 153, 0.12) !important;
+  color: #6ee7b7 !important;
+}
+
+.message-action.icon-action.active[data-action="dislike"] {
+  background: rgba(251, 113, 133, 0.12) !important;
+  color: #fda4af !important;
+}
+
+.message-action.icon-action.active[data-action="favorite"] {
+  background: rgba(251, 191, 36, 0.12) !important;
+  color: #fcd34d !important;
+}
+
+.message-action.icon-action.active[data-action="compress-message"] {
+  background: rgba(167, 139, 250, 0.12) !important;
+  color: #c4b5fd !important;
+}
+
+.message-action.icon-action.speaking {
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.1), 0 0 18px rgba(56, 189, 248, 0.24) !important;
+}
+
+.message-counters,
+.generation-metadata {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+}
+
+.continue-answer-button,
+.follow-up-chip,
+.variant-switch-button {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  transition: transform 0.18s var(--ease-spring), border-color 0.18s ease, background 0.18s ease !important;
+}
+
+.continue-answer-button:hover,
+.follow-up-chip:hover,
+.variant-switch-button:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  transform: translateY(-1px) !important;
+}
+
+@media (max-width: 640px) {
+  .user-bubble::before {
+    display: none !important;
+  }
+
+  .message-actions {
+    backdrop-filter: blur(16px) !important;
+    -webkit-backdrop-filter: blur(16px) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-bubble,
+  .message-attachment-image,
+  .continue-answer-button,
+  .follow-up-chip,
+  .variant-switch-button {
+    transition: none !important;
+  }
+}
+
+html[data-theme="light"] .message-action.copied,
+html[data-theme="light"] .message-action.icon-action.active[data-action="like"] {
+  color: #047857 !important;
+}
+
+html[data-theme="light"] .message-action.icon-action.active[data-action="dislike"] {
+  color: #be123c !important;
+}
+
+html[data-theme="light"] .message-action.icon-action.active[data-action="favorite"] {
+  color: #a16207 !important;
+}
+
+html[data-theme="light"] .message-action.icon-action.active[data-action="compress-message"] {
+  color: #6d28d9 !important;
+}
+
+html[data-theme="light"] .message-action.icon-action.speaking {
+  color: #0369a1 !important;
+}
