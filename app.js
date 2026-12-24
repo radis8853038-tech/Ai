@@ -142,7 +142,8 @@ ${SITE_READER_RULE_EN}`;
     focus: 'quasar_focus_mode_v1',
     onboarding: 'quasar_onboarding_seen_v1',
     authAccount: 'quasar_auth_account_v1',
-    authSession: 'quasar_auth_session_v1'
+    authSession: 'quasar_auth_session_v1',
+    authReset: 'quasar_auth_reset_v2'
   };
   const LEGACY_API_STORAGE_KEYS = [
     'customApiKey',
@@ -511,7 +512,10 @@ ${SITE_READER_RULE_EN}`;
       'Что придумаем?', 'О чём мечтаем?', 'Какой вопрос сегодня?', 'Что изучим?',
       'О чём обсудим?', 'Какая задача ждёт?', 'Что создадим?', 'О чём поразмышляем?',
       'Какой план на сегодня?', 'Что обсудим?', 'Какая тема сегодня?', 'Что решим?',
-      'О чём фантазируем?', 'Какой вызов сегодня?', 'Что узнаем?', 'Что сделаем?'
+      'О чём фантазируем?', 'Какой вызов сегодня?', 'Что узнаем?', 'Что сделаем?',
+      'Как у тебя дела?', 'Чем могу быть полезен?', 'О чём хочешь поговорить?', 'Какой у тебя день?',
+      'Что тебя вдохновляет?', 'О чём мечтаешь?', 'Какая идея сейчас?', 'Чем займёмся дальше?',
+      'Какой вопрос волнует?', 'Что интересного сегодня?', 'О чём подумаем дальше?', 'Как проходит твой день?'
     ],
     en: [
       'What shall we chat about?', 'What will we get into?', 'What task is on your mind?', 'What shall we think about?',
@@ -519,7 +523,10 @@ ${SITE_READER_RULE_EN}`;
       'What shall we invent?', 'What shall we dream about?', 'What question is on your mind?', 'What shall we learn?',
       'What shall we discuss?', 'What task is waiting?', 'What shall we create?', 'What shall we reflect on?',
       'Today\'s plan?', 'What shall we unpack?', 'What topic is today?', 'What shall we solve?',
-      'What shall we fantasize about?', 'What challenge is today?', 'What shall we discover?', 'What shall we do?'
+      'What shall we fantasize about?', 'What challenge is today?', 'What shall we discover?', 'What shall we do?',
+      'How are you?', 'How can I help?', 'What would you like to talk about?', 'How is your day going?',
+      'What inspires you?', 'What do you dream about?', 'What idea is on your mind?', 'What shall we do next?',
+      'What should we explore today?', 'What is interesting today?', 'What shall we think about next?', 'How has your day been?'
     ]
   };
 
@@ -796,6 +803,12 @@ ${SITE_READER_RULE_EN}`;
     'Войти': 'Sign in',
     'Демо-режим: аккаунт и хеш пароля хранятся только в этом браузере.': 'Demo mode: the account and password hash are stored only in this browser.',
     'Войти или создать аккаунт': 'Sign in or create an account',
+    'Авторизация': 'Authorization',
+    'Зарегистрироваться': 'Create account',
+    'Начните с аккаунта': 'Start with your account',
+    'Войдите или создайте аккаунт, чтобы Quasar обращался к вам по имени и начал новый чат.': 'Sign in or create an account so Quasar can greet you by name and start a new chat.',
+    'Войдите или зарегистрируйтесь, чтобы продолжить.': 'Sign in or create an account to continue.',
+    'Войдите или создайте аккаунт, чтобы начать разговор': 'Sign in or create an account to start chatting',
     'Профиль и выход': 'Profile and sign out',
     'Выйти': 'Sign out',
     'Вы вышли из аккаунта.': 'You have signed out.',
@@ -959,6 +972,7 @@ ${SITE_READER_RULE_EN}`;
     modelDropdown: $('model-dropdown'),
     welcomeHeroScene: $('welcome-hero-scene'),
     welcomeGreeting: $('welcome-greeting'),
+    welcomeAuthGate: $('welcome-auth-gate'),
     onboardingPanel: $('onboarding-panel'),
     onboardingClose: $('onboarding-close'),
     onboardingDone: $('onboarding-done'),
@@ -1006,6 +1020,7 @@ ${SITE_READER_RULE_EN}`;
     profileEmail: $('profile-email'),
     authButton: $('auth-button'),
     authButtonLabel: $('auth-button-label'),
+    topbarAuthActions: $('topbar-auth-actions'),
     profileAuthLogin: $('profile-auth-login'),
     profileAuthRegister: $('profile-auth-register'),
     profileLogout: $('profile-logout'),
@@ -1140,6 +1155,26 @@ ${SITE_READER_RULE_EN}`;
   function getAuthDisplayName() {
     const session = getAuthSession();
     return session ? session.name : '';
+  }
+
+  function resetLegacyAuthAccounts() {
+    if (readStorage(STORAGE.authReset, false) === true) return;
+    authAccount = null;
+    authSession = null;
+    try {
+      localStorage.removeItem(STORAGE.authAccount);
+      localStorage.removeItem(STORAGE.authSession);
+    } catch (error) {}
+    writeStorage(STORAGE.authReset, true);
+    greetingPhrase = '';
+    greetingLanguage = '';
+  }
+
+  function requireAuth(mode = 'login') {
+    if (getAuthSession()) return true;
+    openAuth(mode);
+    showToast('Войдите или зарегистрируйтесь, чтобы продолжить.', 'info');
+    return false;
   }
 
   function setAuthSession(account) {
@@ -1300,6 +1335,7 @@ ${SITE_READER_RULE_EN}`;
       resetAuthPasswordVisibility();
       closeModal('auth-modal');
       renderProfile();
+      renderComposerState();
       renderWelcomeGreeting();
       animateWelcomeGreeting();
       showToast('Вход выполнен. С возвращением, {name}!', 'success', null, { name: account.name });
@@ -1355,6 +1391,7 @@ ${SITE_READER_RULE_EN}`;
       resetAuthPasswordVisibility();
       closeModal('auth-modal');
       renderProfile();
+      renderComposerState();
       renderWelcomeGreeting();
       animateWelcomeGreeting();
       showToast('Аккаунт создан. Добро пожаловать, {name}!', 'success', null, { name: account.name });
@@ -1368,6 +1405,7 @@ ${SITE_READER_RULE_EN}`;
   function logout() {
     clearAuthSession();
     renderProfile();
+    renderComposerState();
     renderWelcomeGreeting();
     animateWelcomeGreeting();
     showToast('Вы вышли из аккаунта.', 'success');
@@ -1376,18 +1414,26 @@ ${SITE_READER_RULE_EN}`;
   function renderAuthState() {
     const session = getAuthSession();
     const account = getAuthAccount();
+    const authenticated = Boolean(session);
     const name = session ? session.name : '';
+    if (refs.appShell) refs.appShell.classList.toggle('auth-required', !authenticated);
+    if (refs.topbarAuthActions) refs.topbarAuthActions.hidden = authenticated;
+    if (refs.welcomeAuthGate) refs.welcomeAuthGate.hidden = authenticated;
+    if (refs.messageInput) {
+      refs.messageInput.readOnly = !authenticated;
+      refs.messageInput.setAttribute('aria-disabled', String(!authenticated));
+    }
     if (refs.profileName) refs.profileName.textContent = name || t('Пользователь');
     if (refs.profileAvatar) refs.profileAvatar.textContent = name ? name.charAt(0).toUpperCase() : 'Q';
     if (refs.profileEmail) {
-      refs.profileEmail.hidden = !session;
-      refs.profileEmail.textContent = session && account ? account.email : '';
+      refs.profileEmail.hidden = !authenticated;
+      refs.profileEmail.textContent = authenticated && account ? account.email : '';
     }
-    if (refs.authButtonLabel) refs.authButtonLabel.textContent = t(session ? 'Профиль и выход' : 'Войти или создать аккаунт');
-    if (refs.authButton) refs.authButton.setAttribute('aria-label', t(session ? 'Профиль и выход' : 'Войти или создать аккаунт'));
-    if (refs.profileAuthLogin) refs.profileAuthLogin.hidden = Boolean(session);
-    if (refs.profileAuthRegister) refs.profileAuthRegister.hidden = Boolean(session);
-    if (refs.profileLogout) refs.profileLogout.hidden = !session;
+    if (refs.authButtonLabel) refs.authButtonLabel.textContent = t(authenticated ? 'Профиль и выход' : 'Войти');
+    if (refs.authButton) refs.authButton.setAttribute('aria-label', t(authenticated ? 'Профиль и выход' : 'Войти'));
+    if (refs.profileAuthLogin) refs.profileAuthLogin.hidden = authenticated;
+    if (refs.profileAuthRegister) refs.profileAuthRegister.hidden = authenticated;
+    if (refs.profileLogout) refs.profileLogout.hidden = !authenticated;
   }
 
   function loadSettings() {
@@ -1954,15 +2000,18 @@ ${SITE_READER_RULE_EN}`;
 
   function renderWelcomeGreeting() {
     if (!refs.welcomeGreeting) return;
+    if (!getAuthSession()) {
+      greetingPhrase = '';
+      greetingLanguage = '';
+      refs.welcomeGreeting.textContent = t('Войдите или создайте аккаунт, чтобы начать разговор');
+      return;
+    }
     const hour = new Date().getHours();
     const english = currentLanguage === 'en';
     const greeting = english
       ? hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : hour >= 18 && hour < 23 ? 'Good evening' : 'Good night'
       : hour >= 5 && hour < 12 ? 'Доброе утро' : hour >= 12 && hour < 18 ? 'Добрый день' : hour >= 18 && hour < 23 ? 'Добрый вечер' : 'Доброй ночи';
-    const authName = getAuthDisplayName();
-    const fact = userMemory.find((item) => item.category === 'nickname' || item.category === 'name');
-    const memoryName = fact ? fact.value.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
-    const name = authName || memoryName;
+    const name = getAuthDisplayName();
     const phrases = GREETING_PHRASES[english ? 'en' : 'ru'];
     if (!greetingPhrase || greetingLanguage !== currentLanguage) {
       let index = Math.floor(Math.random() * phrases.length);
@@ -3441,6 +3490,8 @@ ${SITE_READER_RULE_EN}`;
 
   function renderComposerState() {
     applyVisionAvailability();
+    const authenticated = Boolean(getAuthSession());
+    refs.chatForm.classList.toggle('auth-locked', !authenticated);
     if (isGenerating && voiceShouldListen) stopVoiceInput();
     const button = refs.sendButton;
     button.setAttribute('aria-label', t(isGenerating ? 'Остановить генерацию' : 'Отправить сообщение'));
@@ -3452,21 +3503,21 @@ ${SITE_READER_RULE_EN}`;
       button.innerHTML = `<i data-lucide="square"></i><span>${t('Остановить')}</span>`;
     } else {
       button.classList.remove('stop');
-      button.disabled = !refs.messageInput.value.trim() && !pendingAttachment;
+      button.disabled = !authenticated || (!refs.messageInput.value.trim() && !pendingAttachment);
       button.innerHTML = `<i data-lucide="arrow-up"></i><span>${t('Отправить')}</span>`;
     }
     document.querySelectorAll('[data-mode], [data-site-reader]').forEach((modeButton) => {
-      modeButton.disabled = isGenerating;
+      modeButton.disabled = isGenerating || !authenticated;
     });
-    refs.attachButton.disabled = isGenerating || !ENABLE_VISION;
-    if (refs.promptTemplatesButton) refs.promptTemplatesButton.disabled = isGenerating;
+    refs.attachButton.disabled = isGenerating || !ENABLE_VISION || !authenticated;
+    if (refs.promptTemplatesButton) refs.promptTemplatesButton.disabled = isGenerating || !authenticated;
     if (refs.promptTemplatesMenu) refs.promptTemplatesMenu.querySelectorAll('button').forEach((item) => {
-      item.disabled = isGenerating;
+      item.disabled = isGenerating || !authenticated;
     });
-    refs.fileInput.disabled = isGenerating || !ENABLE_VISION;
-    refs.cameraInput.disabled = isGenerating || !ENABLE_VISION;
+    refs.fileInput.disabled = isGenerating || !ENABLE_VISION || !authenticated;
+    refs.cameraInput.disabled = isGenerating || !ENABLE_VISION || !authenticated;
     refs.attachmentMenu.querySelectorAll('button').forEach((item) => {
-      item.disabled = isGenerating;
+      item.disabled = isGenerating || !authenticated;
     });
     if (isGenerating) {
       closeAttachmentMenu();
@@ -6420,6 +6471,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   async function requestAssistant(chat, { siteContext = null, continuationMessage = null, regenerationMessage = null } = {}) {
+    if (!requireAuth()) return;
     if (!acquireRequestLock()) return;
     const isContinuation = Boolean(continuationMessage);
     const isRegeneration = Boolean(regenerationMessage);
@@ -6843,6 +6895,7 @@ ${SITE_READER_RULE_EN}`;
       stopGeneration();
       return;
     }
+    if (!requireAuth()) return;
     const hasOverride = typeof textOverride === 'string';
     const text = (hasOverride ? textOverride : refs.messageInput.value).trim();
     const quote = !hasOverride ? pendingQuote : '';
@@ -6912,6 +6965,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   async function regenerateLast() {
+    if (!requireAuth()) return;
     if (isGenerating) return;
     const chat = getActiveChat();
     if (!chat || !chat.messages.length) return;
@@ -7163,6 +7217,7 @@ ${SITE_READER_RULE_EN}`;
       showToast('Сначала остановите текущую генерацию.', 'warning');
       return;
     }
+    if (!requireAuth()) return;
     saveInputDraft();
     activeChatId = null;
     clearAttachment();
@@ -7687,6 +7742,9 @@ ${SITE_READER_RULE_EN}`;
         openAuth('login');
       }
     });
+    document.querySelectorAll('[data-auth-open]').forEach((button) => {
+      button.addEventListener('click', () => openAuth(button.dataset.authOpen));
+    });
     if (refs.loginForm) refs.loginForm.addEventListener('submit', handleLogin);
     if (refs.registerForm) refs.registerForm.addEventListener('submit', handleRegister);
     document.querySelectorAll('[data-auth-tab]').forEach((tab) => {
@@ -7819,6 +7877,7 @@ ${SITE_READER_RULE_EN}`;
     });
     document.querySelectorAll('[data-prompt]').forEach((card) => {
       card.addEventListener('click', () => {
+        if (!requireAuth()) return;
         const promptMode = card.dataset.promptMode;
         if (promptMode === 'coder') {
           selectedModel = 'coder';
@@ -7842,7 +7901,10 @@ ${SITE_READER_RULE_EN}`;
       });
     });
     document.querySelectorAll('[data-prompt-role]').forEach((button) => {
-      button.addEventListener('click', () => setPromptRole(button.dataset.promptRole));
+      button.addEventListener('click', () => {
+        if (!requireAuth()) return;
+        setPromptRole(button.dataset.promptRole);
+      });
     });
     if (refs.clearPromptRole) refs.clearPromptRole.addEventListener('click', () => setPromptRole(null));
     if (refs.shareButton) refs.shareButton.addEventListener('click', shareQuasar);
@@ -9221,6 +9283,7 @@ ${SITE_READER_RULE_EN}`;
 
   function init() {
     removeLegacyApiCredentials();
+    resetLegacyAuthAccounts();
     appSettings = loadSettings();
     projects = loadProjects();
     refs.brandName.textContent = APP_NAME;
