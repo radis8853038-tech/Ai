@@ -1788,3 +1788,304 @@ html[data-theme="light"] .message-action.icon-action.active[data-action="compres
 html[data-theme="light"] .message-action.icon-action.speaking {
   color: #0369a1 !important;
 }
+
+:root {
+  --quasar-focus-ring: 0 0 0 3px rgba(56, 189, 248, 0.16);
+  --quasar-soft-shadow: 0 14px 34px rgba(0, 0, 0, 0.16), inset 0 1px 0 var(--glass-highlight);
+}
+
+html[data-theme="light"] {
+  --quasar-focus-ring: 0 0 0 3px rgba(2, 132, 199, 0.12);
+  --quasar-soft-shadow: 0 14px 34px rgba(15, 23, 42, 0.1), inset 0 1px 0 #ffffff;
+}
+
+.text-input,
+.palette-search input,
+.auth-password-input {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  color: var(--text) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease !important;
+}
+
+.text-input:hover,
+.palette-search input:hover,
+.auth-password-input:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+}
+
+.text-input:focus,
+.palette-search input:focus,
+.auth-password-input:focus,
+.palette-search:focus-within {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  box-shadow: var(--quasar-focus-ring) !important;
+  outline: 0 !important;
+}
+
+.text-input::placeholder,
+.palette-search input::placeholder,
+.auth-password-input::placeholder {
+  color: var(--faint) !important;
+}
+
+.field-label {
+  color: var(--muted) !important;
+  letter-spacing: 0.02em !important;
+}
+
+.auth-card,
+.settings-card,
+.palette-card,
+.preview-card {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-card-bg) !important;
+  box-shadow: var(--quasar-glass-shadow) !important;
+}
+
+.auth-tabs,
+.settings-tabs {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+}
+
+.auth-tabs button,
+.settings-tab {
+  border-color: transparent !important;
+  color: var(--muted) !important;
+  transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.auth-tabs button:hover,
+.settings-tab:hover {
+  background: var(--quasar-item-bg-hover) !important;
+  color: var(--text) !important;
+}
+
+.auth-tabs button.active,
+.auth-tabs button[aria-selected="true"],
+.settings-tab.active {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-nav-bg-hover) !important;
+  box-shadow: var(--quasar-soft-shadow) !important;
+  color: var(--quasar-active-text) !important;
+}
+
+.auth-password-toggle {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  color: var(--muted) !important;
+}
+
+.auth-password-toggle:hover,
+.auth-password-toggle[aria-pressed="true"] {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  color: var(--quasar-active-text) !important;
+}
+
+.auth-error {
+  border-color: rgba(251, 113, 133, 0.28) !important;
+  background: rgba(251, 113, 133, 0.1) !important;
+  color: var(--danger) !important;
+}
+
+.auth-note,
+.auth-field-hint {
+  color: var(--muted) !important;
+}
+
+.settings-body {
+  scrollbar-color: var(--quasar-glass-line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.setting-row {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  transition: transform 0.2s var(--ease-spring), border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.setting-row:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  box-shadow: var(--quasar-soft-shadow) !important;
+  transform: translateY(-1px) !important;
+}
+
+.setting-row-title {
+  color: var(--text) !important;
+}
+
+.setting-row-hint {
+  color: var(--muted) !important;
+}
+
+.setting-switch-track {
+  background: var(--quasar-glass-line-strong) !important;
+}
+
+.setting-switch input:checked + .setting-switch-track {
+  background: var(--quasar-primary-gradient) !important;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.24) !important;
+}
+
+.setting-switch input:focus-visible + .setting-switch-track {
+  outline: 2px solid var(--quasar-glass-line-strong) !important;
+  outline-offset: 3px !important;
+}
+
+.setting-segmented {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+}
+
+.setting-segmented button {
+  border-color: transparent !important;
+  color: var(--muted) !important;
+}
+
+.setting-segmented button:hover {
+  background: var(--quasar-item-bg-hover) !important;
+  color: var(--text) !important;
+}
+
+.setting-segmented button.active {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-nav-bg-hover) !important;
+  color: var(--quasar-active-text) !important;
+}
+
+.plan-card {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  transition: transform 0.22s var(--ease-spring), border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease !important;
+}
+
+.plan-card:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  box-shadow: var(--quasar-soft-shadow) !important;
+  transform: translateY(-2px) !important;
+}
+
+.plan-card.active {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-nav-bg-hover) !important;
+}
+
+.plan-soon-badge {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-nav-bg) !important;
+  color: var(--quasar-active-text) !important;
+}
+
+.palette-search {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+}
+
+.palette-result {
+  border-color: transparent !important;
+  transition: transform 0.18s var(--ease-spring), border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.palette-result:hover,
+.palette-result.active {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  box-shadow: var(--quasar-soft-shadow) !important;
+  transform: translateX(2px) !important;
+}
+
+.palette-result-icon {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-nav-bg) !important;
+  color: var(--quasar-active-text) !important;
+}
+
+.palette-footer {
+  border-top-color: var(--quasar-glass-line) !important;
+  color: var(--muted) !important;
+}
+
+.preview-head {
+  border-bottom-color: var(--quasar-glass-line) !important;
+}
+
+.preview-device-switch {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+}
+
+.preview-device-switch button.active {
+  background: var(--quasar-nav-bg-hover) !important;
+  color: var(--quasar-active-text) !important;
+  box-shadow: var(--quasar-soft-shadow) !important;
+}
+
+.preview-tool-button,
+.preview-download {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  color: var(--text-soft) !important;
+}
+
+.preview-tool-button:hover,
+.preview-download:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  color: var(--text) !important;
+}
+
+.preview-stage {
+  box-shadow: inset 0 0 0 1px var(--quasar-glass-line) !important;
+}
+
+.onboarding-panel,
+.welcome-auth-gate {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  box-shadow: var(--quasar-soft-shadow) !important;
+  backdrop-filter: blur(24px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+}
+
+.onboarding-steps li > span {
+  background: var(--quasar-primary-gradient) !important;
+  box-shadow: 0 8px 20px rgba(99, 102, 241, 0.24) !important;
+  color: #ffffff !important;
+}
+
+.modal-head h2 {
+  letter-spacing: -0.04em !important;
+}
+
+.modal-subtitle {
+  color: var(--muted) !important;
+}
+
+.skip-link:focus-visible,
+.text-input:focus-visible,
+.palette-search input:focus-visible,
+.auth-password-input:focus-visible {
+  outline: 2px solid var(--quasar-glass-line-strong) !important;
+  outline-offset: 3px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .text-input,
+  .palette-search input,
+  .auth-password-input,
+  .auth-tabs button,
+  .settings-tab,
+  .setting-row,
+  .setting-segmented button,
+  .plan-card,
+  .palette-result,
+  .preview-tool-button,
+  .preview-download {
+    transition: none !important;
+  }
+}
