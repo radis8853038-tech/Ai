@@ -277,3 +277,203 @@ body.legal-page {
     border-color: #273044;
   }
 }
+
+body.legal-page {
+  background:
+    radial-gradient(ellipse at 12% -10%, rgba(56, 189, 248, 0.12), transparent 46%),
+    radial-gradient(ellipse at 88% -4%, rgba(129, 140, 248, 0.12), transparent 48%),
+    #f5f7fb !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.legal-page a {
+  color: #0369a1 !important;
+  text-decoration-color: rgba(2, 132, 199, 0.35) !important;
+  text-underline-offset: 3px !important;
+}
+
+.legal-page a:hover {
+  color: #0c4a6e !important;
+  text-decoration-color: currentColor !important;
+}
+
+.legal-brand {
+  color: #0f172a !important;
+  letter-spacing: -0.04em !important;
+}
+
+.legal-nav a {
+  border-radius: 9px !important;
+  transition: color 0.18s ease, background 0.18s ease !important;
+}
+
+.legal-nav a:hover {
+  background: rgba(2, 132, 199, 0.08) !important;
+}
+
+.legal-document {
+  border-color: rgba(2, 132, 199, 0.18) !important;
+  background: rgba(255, 255, 255, 0.9) !important;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.1), inset 0 1px 0 #ffffff !important;
+  backdrop-filter: blur(28px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(160%) !important;
+}
+
+.legal-document h1 {
+  color: #0f172a !important;
+  letter-spacing: -0.045em !important;
+}
+
+.legal-document h2,
+.legal-document h3 {
+  color: #1e293b !important;
+  letter-spacing: -0.025em !important;
+}
+
+.legal-document p,
+.legal-document li {
+  color: #475569 !important;
+}
+
+.legal-meta {
+  color: #64748b !important;
+}
+
+.legal-notice {
+  border-color: rgba(217, 119, 6, 0.28) !important;
+  background: rgba(255, 248, 231, 0.9) !important;
+  box-shadow: 0 10px 26px rgba(217, 119, 6, 0.08) !important;
+  color: #92400e !important;
+}
+
+.legal-details {
+  border: 1px solid rgba(2, 132, 199, 0.14) !important;
+  background: rgba(248, 250, 252, 0.9) !important;
+}
+
+.legal-table-wrap {
+  border: 1px solid rgba(2, 132, 199, 0.16) !important;
+  border-radius: 14px !important;
+  background: rgba(255, 255, 255, 0.75) !important;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.06) !important;
+}
+
+.legal-document th,
+.legal-document td {
+  border-color: rgba(2, 132, 199, 0.14) !important;
+}
+
+.legal-document th {
+  background: rgba(2, 132, 199, 0.07) !important;
+  color: #0f172a !important;
+}
+
+.legal-document tbody tr:hover {
+  background: rgba(2, 132, 199, 0.05) !important;
+}
+
+.legal-document pre {
+  border: 1px solid rgba(125, 211, 252, 0.2) !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.18) !important;
+}
+
+.legal-footer {
+  color: #64748b !important;
+}
+
+.consent-checkbox {
+  padding: 12px 14px !important;
+  border: 1px solid rgba(2, 132, 199, 0.14) !important;
+  border-radius: 14px !important;
+  background: rgba(255, 255, 255, 0.72) !important;
+  transition: border-color 0.18s ease, background 0.18s ease !important;
+}
+
+.consent-checkbox:hover {
+  border-color: rgba(2, 132, 199, 0.32) !important;
+  background: rgba(2, 132, 199, 0.06) !important;
+}
+
+.consent-checkbox input {
+  accent-color: #0284c7 !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  body.legal-page {
+    background:
+      radial-gradient(ellipse at 12% -10%, rgba(56, 189, 248, 0.14), transparent 46%),
+      radial-gradient(ellipse at 88% -4%, rgba(129, 140, 248, 0.14), transparent 48%),
+      #05060a !important;
+  }
+
+  .legal-page a {
+    color: #7dd3fc !important;
+  }
+
+  .legal-page a:hover {
+    color: #bae6fd !important;
+  }
+
+  .legal-brand,
+  .legal-document h1,
+  .legal-document h2,
+  .legal-document h3,
+  .legal-document th {
+    color: #f1f5f9 !important;
+  }
+
+  .legal-document {
+    border-color: rgba(125, 211, 252, 0.2) !important;
+    background: rgba(17, 21, 34, 0.92) !important;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  }
+
+  .legal-document p,
+  .legal-document li {
+    color: #b8c0cf !important;
+  }
+
+  .legal-meta,
+  .legal-footer {
+    color: #929bad !important;
+  }
+
+  .legal-notice {
+    border-color: rgba(251, 191, 36, 0.28) !important;
+    background: rgba(43, 35, 21, 0.9) !important;
+    color: #f3d59a !important;
+  }
+
+  .legal-details,
+  .legal-document th {
+    background: rgba(27, 34, 48, 0.92) !important;
+  }
+
+  .legal-table-wrap {
+    border-color: rgba(125, 211, 252, 0.18) !important;
+    background: rgba(17, 21, 34, 0.75) !important;
+  }
+
+  .legal-document th,
+  .legal-document td {
+    border-color: rgba(125, 211, 252, 0.14) !important;
+  }
+
+  .consent-checkbox {
+    border-color: rgba(125, 211, 252, 0.16) !important;
+    background: rgba(27, 34, 48, 0.72) !important;
+  }
+
+  .consent-checkbox:hover {
+    border-color: rgba(125, 211, 252, 0.32) !important;
+    background: rgba(56, 189, 248, 0.08) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .legal-nav a,
+  .consent-checkbox {
+    transition: none !important;
+  }
+}
