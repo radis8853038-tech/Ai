@@ -7481,67 +7481,6 @@ html[data-glass="eco"] .settings-legal {
   color: var(--text);
 }
 
-.prompt-templates-picker {
-  position: relative;
-}
-
-.prompt-templates-button {
-  width: auto;
-  min-width: 36px;
-  gap: 5px;
-  padding: 0 10px;
-  border-radius: 999px;
-}
-
-.prompt-templates-button[aria-expanded="true"] {
-  transform: none;
-}
-
-.prompt-templates-label {
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-.prompt-templates-menu {
-  width: min(320px, calc(100vw - 24px));
-  max-height: min(430px, calc(100dvh - 120px));
-  overflow-y: auto;
-}
-
-.prompt-template-category {
-  display: grid;
-  gap: 3px;
-  padding: 5px;
-}
-
-.prompt-template-category + .prompt-template-category {
-  border-top: 1px solid var(--border);
-}
-
-.prompt-template-category > strong {
-  padding: 5px 8px 3px;
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
-
-.prompt-template-category button {
-  display: grid;
-  min-height: 44px;
-  gap: 2px;
-  padding: 7px 9px;
-}
-
-.prompt-template-category button span {
-  color: var(--text-soft);
-  font-size: 11px;
-}
-
-.prompt-template-category button small {
-  color: var(--faint);
-  font-size: 9px;
-}
-
 .preview-tool-button {
   display: inline-flex;
   min-height: 30px;
@@ -7678,25 +7617,6 @@ button:not(:disabled):active {
 }
 
 @media (max-width: 640px) {
-  .prompt-templates-label {
-    display: none;
-  }
-
-  .prompt-templates-button {
-    width: 36px;
-    padding: 0;
-    border-radius: 50%;
-  }
-
-  .prompt-templates-menu {
-    position: fixed;
-    right: 12px;
-    bottom: 96px;
-    left: 12px;
-    width: auto;
-    max-height: calc(100dvh - 130px);
-  }
-
   .preview-actions {
     gap: 5px;
   }
@@ -7823,7 +7743,6 @@ button:not(:disabled):active {
 .app-shell.focus-mode .generation-metadata,
 .app-shell.focus-mode .scroll-down-button,
 .app-shell.focus-mode .composer-modes,
-.app-shell.focus-mode .prompt-templates-picker,
 .app-shell.focus-mode .attachment-picker,
 .app-shell.focus-mode .voice-button {
   display: none !important;

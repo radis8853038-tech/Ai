@@ -262,18 +262,6 @@ ${SITE_READER_RULE_EN}`;
     python: 'py', py: 'py', css: 'css', json: 'json', bash: 'sh', shell: 'sh', sql: 'sql',
     xml: 'xml', yaml: 'yaml', yml: 'yml', md: 'md', markdown: 'md'
   };
-  const PROMPT_TEMPLATE_TOKEN = '{{topic}}';
-  const PROMPT_TEMPLATES = {
-    solve: 'Реши задачу с объяснением по шагам. Условие: {{topic}}',
-    'essay-plan': 'Составь подробный план реферата на тему: {{topic}}',
-    'paragraph-retell': 'Перескажи параграф простыми словами, сохранив главные мысли. Текст: {{topic}}',
-    website: 'Создай одностраничный сайт на HTML, CSS и JavaScript по теме: {{topic}}. Добавь адаптивную вёрстку и интерактивность.',
-    bug: 'Найди ошибку в этом коде, объясни причину и предложи исправленный вариант:\n\n{{topic}}',
-    script: 'Напиши скрипт для задачи: {{topic}}. Добавь краткое пояснение и пример запуска.',
-    'telegram-post': 'Напиши пост для Telegram на тему: {{topic}}. Сделай его увлекательным и добавь призыв к действию.',
-    'improve-text': 'Улучши текст, сделай его ясным и убедительным, сохранив смысл:\n\n{{topic}}',
-    'translate-en': 'Переведи текст на естественный английский, сохранив смысл и стиль:\n\n{{topic}}'
-  };
   const DEFAULT_MODEL = 'deepseek-v4-pro';
   const FLASH_MODEL = 'deepseek-v4-1-flash';
   const NORMAL_MAX_TOKENS = 2048;
@@ -905,7 +893,6 @@ ${SITE_READER_RULE_EN}`;
     'Пишу код...': 'Writing code...',
     'Подключаюсь к Quasar...': 'Connecting to Quasar...',
     'Prompt Studio': 'Prompt Studio',
-    'Открыть шаблоны промптов': 'Open prompt templates',
     '🎓 Репетитор и учёба': '🎓 Tutor & learning',
     '💼 Бизнес и идеи': '💼 Business & ideas',
     '✍️ Редактор текста': '✍️ Text editor',
@@ -994,8 +981,6 @@ ${SITE_READER_RULE_EN}`;
     clearInputButton: $('clear-input-button'),
     sendButton: $('send-button'),
     attachButton: $('attach-button'),
-    promptTemplatesButton: $('prompt-templates-button'),
-    promptTemplatesMenu: $('prompt-templates-menu'),
     voiceInputButton: $('voice-input-button'),
     attachmentMenu: $('attachment-menu'),
     fileInput: $('file-input'),
@@ -1886,7 +1871,6 @@ ${SITE_READER_RULE_EN}`;
     premiumCommand('auth', 'log-in', 'Аккаунт|Account', 'Войти или выйти|Sign in or sign out', () => getAuthSession() ? logout() : openAuth('login'), 'profile'),
     premiumCommand('deepthink', 'brain', 'DeepThink|DeepThink', 'Включить глубокое рассуждение|Toggle deep reasoning', () => setMode(currentMode === 'think' ? 'quick' : 'think'), 'reasoning'),
     premiumCommand('site-reader', 'globe', 'Чтение сайтов|Website reader', 'Включить или выключить поиск|Toggle web reading', () => setSiteReader(!siteReaderEnabled), 'search'),
-    premiumCommand('prompt-templates', 'wand-2', 'Шаблоны промптов|Prompt templates', 'Быстрые готовые сценарии|Ready-made scenarios', () => togglePromptTemplates(), 'prompts'),
     premiumCommand('aurora', 'sparkles', 'Aurora-фон|Aurora background', 'Живое свечение фона|Live ambient glow', () => updateSetting('aurora', !appSettings.aurora), 'visual'),
     premiumCommand('compact-code', 'code', 'Компактный код|Compact code', 'Свернуть высокие блоки кода|Collapse tall code blocks', () => updateSetting('compactCode', !appSettings.compactCode), 'code'),
     premiumCommand('message-time', 'clock', 'Время сообщений|Message time', 'Показать или скрыть время|Show or hide timestamps', () => updateSetting('showTime', !appSettings.showTime), 'time'),
@@ -3508,10 +3492,6 @@ ${SITE_READER_RULE_EN}`;
       modeButton.disabled = isGenerating || !authenticated;
     });
     refs.attachButton.disabled = isGenerating || !ENABLE_VISION || !authenticated;
-    if (refs.promptTemplatesButton) refs.promptTemplatesButton.disabled = isGenerating || !authenticated;
-    if (refs.promptTemplatesMenu) refs.promptTemplatesMenu.querySelectorAll('button').forEach((item) => {
-      item.disabled = isGenerating || !authenticated;
-    });
     refs.fileInput.disabled = isGenerating || !ENABLE_VISION || !authenticated;
     refs.cameraInput.disabled = isGenerating || !ENABLE_VISION || !authenticated;
     refs.attachmentMenu.querySelectorAll('button').forEach((item) => {
@@ -3519,7 +3499,6 @@ ${SITE_READER_RULE_EN}`;
     });
     if (isGenerating) {
       closeAttachmentMenu();
-      closePromptTemplates();
     }
     updateVoiceButton();
     updateSlashPopup();
@@ -5719,41 +5698,9 @@ ${SITE_READER_RULE_EN}`;
     refs.attachButton.setAttribute('aria-expanded', 'false');
   }
 
-  function closePromptTemplates() {
-    if (!refs.promptTemplatesMenu || !refs.promptTemplatesButton) return;
-    refs.promptTemplatesMenu.hidden = true;
-    refs.promptTemplatesButton.setAttribute('aria-expanded', 'false');
-  }
-
-  function togglePromptTemplates() {
-    if (!refs.promptTemplatesMenu || !refs.promptTemplatesButton || isGenerating) return;
-    const willOpen = refs.promptTemplatesMenu.hidden;
-    closeAttachmentMenu();
-    refs.promptTemplatesMenu.hidden = !willOpen;
-    refs.promptTemplatesButton.setAttribute('aria-expanded', String(willOpen));
-  }
-
-  function insertPromptTemplate(key) {
-    const template = PROMPT_TEMPLATES[key];
-    if (!template || isGenerating) return;
-    const input = refs.messageInput;
-    const prefix = input.value.trim() ? `${input.value.replace(/\s+$/, '')}\n\n` : '';
-    const tokenIndex = template.indexOf(PROMPT_TEMPLATE_TOKEN);
-    const cursorInTemplate = tokenIndex >= 0 ? tokenIndex : template.length;
-    input.value = `${prefix}${template.replaceAll(PROMPT_TEMPLATE_TOKEN, '')}`;
-    const cursor = prefix.length + cursorInTemplate;
-    input.focus();
-    input.setSelectionRange(cursor, cursor);
-    autoResizeInput();
-    renderComposerState();
-    closePromptTemplates();
-    showToast('Шаблон вставлен', 'success');
-  }
-
   function toggleAttachmentMenu() {
     if (isGenerating) return;
     const willOpen = refs.attachmentMenu.hidden;
-    if (willOpen) closePromptTemplates();
     refs.attachmentMenu.hidden = !willOpen;
     refs.attachButton.setAttribute('aria-expanded', String(willOpen));
   }
@@ -7726,7 +7673,6 @@ ${SITE_READER_RULE_EN}`;
     document.addEventListener('click', (event) => {
       if (!event.target.closest('#model-selector')) closeModelDropdown();
       if (!event.target.closest('.attachment-picker')) closeAttachmentMenu();
-      if (!event.target.closest('.prompt-templates-picker')) closePromptTemplates();
       document.querySelectorAll('.chat-context-menu').forEach((menu) => {
         if (!event.target.closest('.chat-actions')) menu.hidden = true;
       });
@@ -7819,11 +7765,6 @@ ${SITE_READER_RULE_EN}`;
     if (refs.scratchpadClear) refs.scratchpadClear.addEventListener('click', clearScratchpad);
     refs.languageToggle.addEventListener('click', toggleLanguage);
     refs.attachButton.addEventListener('click', toggleAttachmentMenu);
-    if (refs.promptTemplatesButton) refs.promptTemplatesButton.addEventListener('click', togglePromptTemplates);
-    if (refs.promptTemplatesMenu) refs.promptTemplatesMenu.addEventListener('click', (event) => {
-      const button = event.target.closest('[data-prompt-template]');
-      if (button) insertPromptTemplate(button.dataset.promptTemplate);
-    });
     if (refs.voiceInputButton) refs.voiceInputButton.addEventListener('click', toggleVoiceInput);
     refs.fileInput.addEventListener('change', () => handleFileSelection(refs.fileInput.files[0]));
     refs.cameraInput.addEventListener('change', () => handleFileSelection(refs.cameraInput.files[0]));
