@@ -1069,7 +1069,6 @@ ${SITE_READER_RULE_EN}`;
     previewReload: $('preview-reload'),
     previewFullscreen: $('preview-fullscreen'),
     previewDownload: $('preview-download'),
-    promptStudio: $('prompt-studio'),
     activeRoleBadge: $('active-role-badge'),
     activeRoleLabel: $('active-role-label'),
     clearPromptRole: $('clear-prompt-role'),
@@ -4633,6 +4632,7 @@ ${SITE_READER_RULE_EN}`;
     const messages = chat ? chat.messages : [];
     refs.currentChatTitle.textContent = chat ? chat.title : t('Новый диалог');
     const hasMessages = messages.length > 0;
+    refs.conversation.classList.toggle('welcome-active', !hasMessages);
     if (!hasMessages) {
       if (welcomeExitTimer) clearTimeout(welcomeExitTimer);
       welcomeExitTimer = null;
