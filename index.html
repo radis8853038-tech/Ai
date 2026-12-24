@@ -31,8 +31,8 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=48">
-  <link rel="stylesheet" href="interface.css?v=3">
+  <link rel="stylesheet" href="style.css?v=49">
+  <link rel="stylesheet" href="interface.css?v=4">
   <link rel="stylesheet" href="legal.css">
 </head>
 <body>
@@ -113,6 +113,23 @@
             <span data-i18n="Новый чат">Новый чат</span>
             <span class="shortcut">Ctrl K</span>
           </button>
+          <nav class="sidebar-navigation" aria-label="Навигация" data-i18n-aria-label="Навигация">
+            <button class="sidebar-nav-button" id="sidebar-history-button" type="button">
+              <span class="sidebar-nav-emoji" aria-hidden="true">🗂</span>
+              <span data-i18n="История диалогов">История диалогов</span>
+              <span class="sidebar-nav-count" id="sidebar-history-count">0</span>
+            </button>
+            <button class="sidebar-nav-button" id="sidebar-projects-button" type="button">
+              <span class="sidebar-nav-emoji" aria-hidden="true">📁</span>
+              <span data-i18n="Проекты">Проекты</span>
+              <span class="sidebar-nav-count" id="sidebar-projects-count">0</span>
+            </button>
+            <button class="sidebar-nav-button" id="sidebar-favorites-nav" type="button" hidden>
+              <span class="sidebar-nav-emoji" aria-hidden="true">⭐</span>
+              <span data-i18n="Избранное">Избранное</span>
+              <span class="sidebar-nav-count" id="sidebar-favorites-count">0</span>
+            </button>
+          </nav>
           <div class="search-field">
             <i data-lucide="search"></i>
             <input id="chat-search" type="search" placeholder="🔍 Поиск по чатам..." data-i18n-placeholder="🔍 Поиск по чатам..." autocomplete="off" aria-label="Поиск по историям диалогов" data-i18n-aria-label="Поиск по историям диалогов">
@@ -169,6 +186,8 @@
               <button type="button" role="menuitem" data-profile-action="auth-register" id="profile-auth-register"><span aria-hidden="true">✨</span><span data-i18n="Регистрация">Регистрация</span></button>
               <button type="button" role="menuitem" data-profile-action="logout" id="profile-logout" hidden><span aria-hidden="true">↪</span><span data-i18n="Выйти">Выйти</span></button>
               <button type="button" role="menuitem" data-profile-action="new-chat"><span aria-hidden="true">➕</span><span data-i18n="Новый чат">Новый чат</span></button>
+              <button type="button" role="menuitem" data-profile-action="history"><span aria-hidden="true">🗂</span><span data-i18n="История диалогов">История диалогов</span></button>
+              <button type="button" role="menuitem" data-profile-action="projects"><span aria-hidden="true">📁</span><span data-i18n="Проекты">Проекты</span></button>
               <button type="button" role="menuitem" data-profile-action="limits"><span aria-hidden="true">📊</span><span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span></button>
               <button type="button" role="menuitem" data-profile-action="memory"><span aria-hidden="true">🧠</span><span id="profile-menu-memory-label">🧠 Память о пользователе (0)</span></button>
               <button type="button" role="menuitem" data-profile-action="custom-prompt"><span aria-hidden="true">📝</span><span id="profile-menu-prompt-label">Свой промпт для ИИ (до 1 000 симв.)</span></button>
@@ -313,6 +332,9 @@
           </div>
           <button class="icon-button palette-button" id="palette-button" type="button" aria-label="Открыть командную палитру" data-i18n-aria-label="Открыть командную палитру" data-i18n-title="Командная палитра" title="Командная палитра">
             <i data-lucide="search"></i>
+          </button>
+          <button class="icon-button" id="topbar-profile-button" type="button" aria-label="Профиль и настройки" data-i18n-aria-label="Профиль и настройки" data-i18n-title="Профиль и настройки" title="Профиль и настройки">
+            <i data-lucide="user"></i>
           </button>
           <button class="icon-button topbar-help" id="hotkeys-button" type="button" aria-label="Горячие клавиши" data-i18n-aria-label="Горячие клавиши" data-i18n-title="Горячие клавиши" title="Горячие клавиши">
             <i data-lucide="command"></i>
@@ -584,6 +606,42 @@
     </section>
   </div>
 
+  <div class="modal glass-workspace-modal" id="history-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="history-modal"></div>
+    <section class="glass-workspace-card" role="dialog" aria-modal="true" aria-labelledby="history-title">
+      <div class="glass-workspace-head">
+        <div>
+          <span class="modal-eyebrow">Quasar</span>
+          <h2 id="history-title">🗂 <span data-i18n="История диалогов">История диалогов</span></h2>
+        </div>
+        <button class="icon-button" type="button" data-close-modal="history-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div class="workspace-search">
+        <i data-lucide="search" aria-hidden="true"></i>
+        <input id="history-search" type="search" placeholder="🔍 Поиск по всем чатам..." data-i18n-placeholder="Поиск по всем чатам..." autocomplete="off" aria-label="Поиск по всем чатам" data-i18n-aria-label="Поиск по всем чатам" data-autofocus>
+        <button class="search-clear-button" id="history-search-clear" type="button" aria-label="Очистить поиск" data-i18n-aria-label="Очистить поиск" title="Очистить поиск" hidden><i data-lucide="x"></i></button>
+      </div>
+      <div class="glass-workspace-body" id="history-list"></div>
+    </section>
+  </div>
+
+  <div class="modal glass-workspace-modal" id="projects-workspace-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="projects-workspace-modal"></div>
+    <section class="glass-workspace-card" role="dialog" aria-modal="true" aria-labelledby="projects-workspace-title">
+      <div class="glass-workspace-head">
+        <div>
+          <span class="modal-eyebrow">Quasar</span>
+          <h2 id="projects-workspace-title">📁 <span data-i18n="Проекты">Проекты</span></h2>
+        </div>
+        <div class="glass-workspace-head-actions">
+          <button class="secondary-button" id="workspace-new-project" type="button"><span aria-hidden="true">＋</span><span data-i18n="Новый проект">Новый проект</span></button>
+          <button class="icon-button" type="button" data-close-modal="projects-workspace-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+        </div>
+      </div>
+      <div class="glass-workspace-body" id="projects-workspace-body"></div>
+    </section>
+  </div>
+
   <div class="modal" id="rename-modal" hidden>
     <div class="modal-backdrop" data-close-modal="rename-modal"></div>
     <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="rename-title">
@@ -765,6 +823,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=56"></script>
+  <script defer src="app.js?v=57"></script>
 </body>
 </html>
