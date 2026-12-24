@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
   <link rel="stylesheet" href="style.css?v=47">
-  <link rel="stylesheet" href="interface.css?v=1">
+  <link rel="stylesheet" href="interface.css?v=2">
   <link rel="stylesheet" href="legal.css">
 </head>
 <body>
@@ -412,7 +412,7 @@
             </div>
             <div class="attachment-preview" id="attachment-preview" hidden></div>
             <div class="composer-input-row">
-              <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" aria-describedby="composer-shortcut composer-disclaimer" enterkeyhint="send" spellcheck="true"></textarea>
+              <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" aria-describedby="composer-disclaimer" enterkeyhint="send" spellcheck="true"></textarea>
               <button class="clear-input-button" id="clear-input-button" type="button" aria-label="Очистить поле" title="Очистить поле" hidden><span aria-hidden="true">×</span></button>
             </div>
             <input id="file-input" type="file" accept="image/*" hidden>
@@ -431,8 +431,8 @@
                   <i data-lucide="mic"></i>
                 </button>
                 <div class="attachment-picker prompt-templates-picker">
-                  <button class="attach-button prompt-templates-button" id="prompt-templates-button" type="button" aria-label="Открыть шаблоны промптов" data-i18n-aria-label="Открыть шаблоны промптов" aria-expanded="false" aria-controls="prompt-templates-menu">
-                    <i data-lucide="wand-2"></i><span class="prompt-templates-label">✨ Шаблоны</span>
+                  <button class="attach-button prompt-templates-button" id="prompt-templates-button" type="button" aria-label="Открыть шаблоны промптов" data-i18n-aria-label="Открыть шаблоны промптов" title="Открыть шаблоны промптов" data-i18n-title="Открыть шаблоны промптов" aria-expanded="false" aria-controls="prompt-templates-menu">
+                    <i data-lucide="wand-2"></i>
                   </button>
                   <div class="attachment-menu prompt-templates-menu" id="prompt-templates-menu" hidden>
                     <div class="prompt-template-category">
@@ -472,7 +472,6 @@
           </div>
         </form>
         <div class="composer-meta">
-          <span class="composer-shortcut" id="composer-shortcut" data-i18n="Enter — отправить · Shift+Enter — строка">Enter — отправить · Shift+Enter — строка</span>
           <output class="composer-counter" id="composer-counter" for="message-input" aria-label="Количество символов">0 / 16 000</output>
         </div>
         <p class="ai-disclaimer composer-disclaimer" id="composer-disclaimer" role="note">Quasar AI может допускать ошибки. Проверяйте важную информацию.</p>
@@ -791,6 +790,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=53"></script>
+  <script defer src="app.js?v=55"></script>
 </body>
 </html>

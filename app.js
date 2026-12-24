@@ -905,6 +905,7 @@ ${SITE_READER_RULE_EN}`;
     'Пишу код...': 'Writing code...',
     'Подключаюсь к Quasar...': 'Connecting to Quasar...',
     'Prompt Studio': 'Prompt Studio',
+    'Открыть шаблоны промптов': 'Open prompt templates',
     '🎓 Репетитор и учёба': '🎓 Tutor & learning',
     '💼 Бизнес и идеи': '💼 Business & ideas',
     '✍️ Редактор текста': '✍️ Text editor',
@@ -989,7 +990,6 @@ ${SITE_READER_RULE_EN}`;
     messageList: $('message-list'),
     chatForm: $('chat-form'),
     messageInput: $('message-input'),
-    composerShortcut: $('composer-shortcut'),
     composerCounter: $('composer-counter'),
     clearInputButton: $('clear-input-button'),
     sendButton: $('send-button'),
@@ -3483,9 +3483,6 @@ ${SITE_READER_RULE_EN}`;
       refs.composerCounter.textContent = `${length.toLocaleString(locale)} / ${maximum.toLocaleString(locale)}`;
       refs.composerCounter.classList.toggle('near-limit', length >= maximum * 0.9);
       refs.composerCounter.setAttribute('aria-label', `${t('Количество символов')}: ${length} / ${maximum}`);
-    }
-    if (refs.composerShortcut) {
-      refs.composerShortcut.textContent = t(appSettings.enterSend ? 'Enter — отправить · Shift+Enter — строка' : 'Enter — новая строка');
     }
   }
 

@@ -775,3 +775,128 @@ html[data-theme="light"] .palette-card {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+
+.composer-input-row {
+  position: relative;
+  padding: 10px 14px;
+  border: 1px solid var(--interface-line);
+  border-radius: 22px;
+  background: var(--glass-surface-soft);
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;
+}
+
+.composer-input-row:focus-within {
+  border-color: var(--glass-cyan);
+  background: var(--glass-surface);
+  box-shadow: var(--ui-focus-ring), 0 0 26px rgba(56, 189, 248, 0.16), inset 0 1px 0 var(--glass-highlight);
+}
+
+.composer textarea {
+  border-radius: 18px;
+}
+
+.composer textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.composer-meta {
+  justify-content: flex-end;
+}
+
+.composer-box .prompt-templates-picker {
+  position: absolute;
+  z-index: 35;
+  right: 24px;
+  bottom: calc(100% + 12px);
+}
+
+.prompt-templates-button {
+  width: 42px;
+  height: 42px;
+  border-color: var(--interface-line-strong);
+  border-radius: 14px;
+  background: var(--interface-surface-strong);
+  color: var(--glass-cyan);
+  box-shadow: var(--ui-shadow-soft), inset 0 1px 0 var(--glass-highlight);
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+}
+
+.prompt-templates-button:hover:not(:disabled) {
+  border-color: var(--glass-cyan);
+  background: var(--glass-surface);
+  color: var(--text);
+  transform: translateY(-2px) rotate(-4deg);
+}
+
+.prompt-templates-button[aria-expanded="true"] {
+  border-color: var(--glass-cyan);
+  color: var(--glass-cyan);
+  transform: none;
+}
+
+.prompt-templates-menu {
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(430px, calc(100dvh - 120px));
+  padding: 10px;
+  border-color: var(--interface-line-strong);
+  border-radius: 20px;
+  background: var(--interface-surface-strong);
+  box-shadow: var(--interface-shadow), inset 0 1px 0 var(--glass-highlight);
+}
+
+.prompt-template-category {
+  padding: 4px;
+}
+
+.prompt-template-category strong {
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.prompt-templates-menu button {
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+.prompt-templates-menu button:hover,
+.prompt-templates-menu button:focus-visible {
+  background: var(--glass-surface);
+  color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .composer-input-row {
+    padding: 9px 11px;
+    border-radius: 18px;
+  }
+
+  .composer-box .prompt-templates-picker {
+    right: 12px;
+    bottom: calc(100% + 8px);
+  }
+
+  .prompt-templates-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .prompt-templates-menu {
+    width: min(320px, calc(100vw - 24px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-input-row,
+  .prompt-templates-button,
+  .prompt-templates-menu {
+    transition: none !important;
+  }
+
+  .prompt-templates-button:hover:not(:disabled) {
+    transform: none !important;
+  }
+}
