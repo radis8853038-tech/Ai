@@ -546,13 +546,13 @@ ${SITE_READER_RULE_EN}`;
     'Отредактируй текст, исправь ошибки и улучши стиль': 'Edit text, fix errors, and improve style',
     'Улучшать тексты': 'Improve texts',
     'Редактура, стиль и чистота текста': 'Editing, style, and clear writing',
-    '💻 Сделай мини-игру на HTML': '💻 Make a mini HTML game',
+    'Сделай мини-игру на HTML': 'Make a mini HTML game',
     'HTML, CSS и JavaScript — готовый интерактивный прототип': 'HTML, CSS, and JavaScript — a ready interactive prototype',
-    '📚 Разбери сложную задачу по шагам': '📚 Break down a complex task step by step',
+    'Разбери сложную задачу по шагам': 'Break down a complex task step by step',
     'Пошаговый разбор с проверкой каждого шага': 'Step-by-step analysis with verification of each step',
-    '✍️ Напиши продающий пост или текст': '✍️ Write a selling post or copy',
+    'Напиши продающий пост или текст': 'Write a selling post or copy',
     'Убедительный текст с сильным призывом к действию': 'Persuasive copy with a strong call to action',
-    '🔍 Объясни сложную тему простыми словами': '🔍 Explain a complex topic in simple words',
+    'Объясни сложную тему простыми словами': 'Explain a complex topic in simple words',
     'Понятные объяснения, примеры и аналогии': 'Clear explanations, examples, and analogies',
     'Развернуть полностью (ещё {count} симв.)': 'Expand fully ({count} more characters)',
     'Свернуть': 'Collapse',
@@ -750,6 +750,12 @@ ${SITE_READER_RULE_EN}`;
     'Браузер не получил поток ответа': 'The browser did not receive a response stream',
     'Запрос отменён': 'Request cancelled',
     'Enter — отправить · Shift+Enter — строка': 'Enter — send · Shift+Enter — new line',
+    'Enter — новая строка': 'Enter — new line',
+    'Quasar Intelligence': 'Quasar Intelligence',
+    'Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.': 'An intelligent assistant for code, writing, search, and complex tasks — in one elegant space.',
+    'Перейти к диалогу': 'Skip to conversation',
+    'Горячие клавиши': 'Keyboard shortcuts',
+    'Количество символов': 'Character count',
     'Боковая панель': 'Sidebar',
     'Выбор модели': 'Model selection',
     'Диалог с ассистентом': 'AI conversation',
@@ -861,6 +867,7 @@ ${SITE_READER_RULE_EN}`;
     newChatButton: $('new-chat-button'),
     topbarNewChat: $('topbar-new-chat'),
     focusModeToggle: $('focus-mode-toggle'),
+    hotkeysButton: $('hotkeys-button'),
     gatewayStatus: $('gateway-status'),
     chatSearch: $('chat-search'),
     chatSearchClear: $('chat-search-clear'),
@@ -894,6 +901,8 @@ ${SITE_READER_RULE_EN}`;
     messageList: $('message-list'),
     chatForm: $('chat-form'),
     messageInput: $('message-input'),
+    composerShortcut: $('composer-shortcut'),
+    composerCounter: $('composer-counter'),
     clearInputButton: $('clear-input-button'),
     sendButton: $('send-button'),
     attachButton: $('attach-button'),
@@ -1081,6 +1090,7 @@ ${SITE_READER_RULE_EN}`;
     root.classList.toggle('compact-code', appSettings.compactCode);
     root.classList.toggle('hide-message-time', !appSettings.showTime);
     renderThemeControls();
+    renderComposerMeta();
     if (appSettings.language !== currentLanguage) setLanguage(appSettings.language);
     updateVoiceButton();
     renderDynamicIsland();
@@ -2987,6 +2997,20 @@ ${SITE_READER_RULE_EN}`;
     refs.cameraInput.hidden = !ENABLE_VISION;
   }
 
+  function renderComposerMeta() {
+    if (refs.composerCounter) {
+      const length = Array.from(refs.messageInput.value).length;
+      const maximum = refs.messageInput.maxLength > 0 ? refs.messageInput.maxLength : 16000;
+      const locale = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
+      refs.composerCounter.textContent = `${length.toLocaleString(locale)} / ${maximum.toLocaleString(locale)}`;
+      refs.composerCounter.classList.toggle('near-limit', length >= maximum * 0.9);
+      refs.composerCounter.setAttribute('aria-label', `${t('Количество символов')}: ${length} / ${maximum}`);
+    }
+    if (refs.composerShortcut) {
+      refs.composerShortcut.textContent = t(appSettings.enterSend ? 'Enter — отправить · Shift+Enter — строка' : 'Enter — новая строка');
+    }
+  }
+
   function renderComposerState() {
     applyVisionAvailability();
     if (isGenerating && voiceShouldListen) stopVoiceInput();
@@ -3023,6 +3047,7 @@ ${SITE_READER_RULE_EN}`;
     updateVoiceButton();
     updateSlashPopup();
     updateClearInputButton();
+    renderComposerMeta();
     refreshIcons();
   }
 
@@ -6896,6 +6921,36 @@ ${SITE_READER_RULE_EN}`;
     refs.welcomeHeroScene.style.setProperty('--hero-rx', '0deg');
   }
 
+  function setupGlassSpotlights() {
+    const finePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!finePointer || reducedMotion) return;
+    document.querySelectorAll('.prompt-card, .composer-box').forEach((card) => {
+      let frame = null;
+      const reset = () => {
+        card.style.setProperty('--glass-x', '50%');
+        card.style.setProperty('--glass-y', '0%');
+      };
+      card.addEventListener('pointermove', (event) => {
+        if (frame) return;
+        const { clientX, clientY } = event;
+        frame = requestAnimationFrame(() => {
+          const rect = card.getBoundingClientRect();
+          if (rect.width && rect.height) {
+            card.style.setProperty('--glass-x', `${((clientX - rect.left) / rect.width) * 100}%`);
+            card.style.setProperty('--glass-y', `${((clientY - rect.top) / rect.height) * 100}%`);
+          }
+          frame = null;
+        });
+      });
+      card.addEventListener('pointerleave', () => {
+        if (frame) cancelAnimationFrame(frame);
+        frame = null;
+        reset();
+      });
+    });
+  }
+
   function bindEvents() {
     refs.newChatButton.addEventListener('click', newChat);
     if (refs.topbarNewChat) refs.topbarNewChat.addEventListener('click', newChat);
@@ -6989,6 +7044,7 @@ ${SITE_READER_RULE_EN}`;
     });
     refs.welcomeHeroScene.addEventListener('pointermove', handleHeroPointer);
     refs.welcomeHeroScene.addEventListener('pointerleave', resetHeroPointer);
+    setupGlassSpotlights();
     document.querySelectorAll('[data-preview-device]').forEach((button) => {
       button.addEventListener('click', () => setPreviewDevice(button.dataset.previewDevice));
     });
@@ -7000,6 +7056,7 @@ ${SITE_READER_RULE_EN}`;
     refs.sidebarThemeToggle.addEventListener('click', toggleTheme);
     if (refs.legalInfoButton) refs.legalInfoButton.addEventListener('click', () => openSettings('legal'));
     if (refs.focusModeToggle) refs.focusModeToggle.addEventListener('click', toggleFocusMode);
+    if (refs.hotkeysButton) refs.hotkeysButton.addEventListener('click', () => openModal('hotkeys-modal'));
     if (refs.scratchpadToggle) refs.scratchpadToggle.addEventListener('click', openScratchpad);
     if (refs.scratchpadClose) refs.scratchpadClose.addEventListener('click', closeScratchpad);
     if (refs.scratchpadOverlay) refs.scratchpadOverlay.addEventListener('click', closeScratchpad);
