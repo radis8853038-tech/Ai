@@ -1267,3 +1267,254 @@ html[data-theme="light"] .ambient-orb-violet {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+
+:root {
+  --quasar-primary-gradient: linear-gradient(135deg, #38bdf8, #818cf8 55%, #c084fc);
+  --quasar-primary-gradient-hover: linear-gradient(135deg, #7dd3fc, #a5b4fc 55%, #d8b4fe);
+  --quasar-welcome-glow: radial-gradient(circle at 38% 42%, rgba(129, 140, 248, 0.24), transparent 52%), radial-gradient(circle at 64% 46%, rgba(56, 189, 248, 0.18), transparent 55%);
+  --quasar-glass-shadow: 0 24px 70px rgba(0, 0, 0, 0.32), inset 0 1px 0 var(--glass-highlight);
+}
+
+html[data-theme="light"] {
+  --quasar-primary-gradient: linear-gradient(135deg, #0ea5e9, #6366f1 55%, #9333ea);
+  --quasar-primary-gradient-hover: linear-gradient(135deg, #38bdf8, #818cf8 55%, #a855f7);
+  --quasar-welcome-glow: radial-gradient(circle at 38% 42%, rgba(129, 140, 248, 0.14), transparent 52%), radial-gradient(circle at 64% 46%, rgba(56, 189, 248, 0.12), transparent 55%);
+  --quasar-glass-shadow: 0 24px 70px rgba(15, 23, 42, 0.14), inset 0 1px 0 #ffffff;
+}
+
+.welcome-glow {
+  background: var(--quasar-welcome-glow) !important;
+  filter: blur(58px) !important;
+}
+
+.welcome-hero-scene {
+  filter: drop-shadow(0 0 34px rgba(56, 189, 248, 0.42)) drop-shadow(0 18px 28px rgba(0, 0, 0, 0.3)) !important;
+}
+
+.welcome-greeting {
+  color: var(--text) !important;
+  text-shadow: 0 0 30px rgba(56, 189, 248, 0.18) !important;
+}
+
+.welcome-features span {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  box-shadow: inset 0 1px 0 var(--glass-highlight) !important;
+  transition: transform 0.2s var(--ease-spring), border-color 0.2s ease, background 0.2s ease !important;
+}
+
+.welcome-features span:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  transform: translateY(-2px) !important;
+}
+
+.prompt-card {
+  border-color: var(--quasar-glass-line) !important;
+  transition: transform 0.24s var(--ease-spring), border-color 0.24s ease, box-shadow 0.24s ease !important;
+}
+
+.prompt-card:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  box-shadow: 0 24px 60px rgba(2, 132, 199, 0.18), inset 0 1px 0 var(--glass-highlight) !important;
+  transform: translateY(-3px) !important;
+}
+
+.primary-button {
+  border-color: transparent !important;
+  background: var(--quasar-primary-gradient) !important;
+  box-shadow: 0 10px 26px rgba(99, 102, 241, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+  color: #ffffff !important;
+}
+
+.primary-button:hover:not(:disabled) {
+  background: var(--quasar-primary-gradient-hover) !important;
+  box-shadow: 0 14px 34px rgba(99, 102, 241, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  transform: translateY(-2px) !important;
+}
+
+.secondary-button {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  color: var(--text) !important;
+}
+
+.secondary-button:hover:not(:disabled) {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  transform: translateY(-1px) !important;
+}
+
+.icon-button:hover:not(:disabled),
+.attach-button:hover:not(:disabled),
+.clear-input-button:hover:not(:disabled),
+.workspace-chat-more:hover:not(:disabled) {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  color: var(--text) !important;
+  transform: translateY(-1px) !important;
+}
+
+.mode-switch {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  box-shadow: inset 0 1px 0 var(--glass-highlight) !important;
+}
+
+.mode-button:hover:not(:disabled) {
+  color: var(--quasar-active-text) !important;
+}
+
+.code-block {
+  border-color: var(--quasar-glass-line) !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28), inset 0 1px 0 var(--glass-highlight) !important;
+}
+
+.code-head {
+  border-bottom-color: var(--quasar-glass-line) !important;
+}
+
+.thinking-block {
+  border-color: rgba(167, 139, 250, 0.32) !important;
+  box-shadow: 0 14px 36px rgba(109, 40, 217, 0.12), inset 0 1px 0 var(--glass-highlight) !important;
+}
+
+.markdown-body a {
+  color: #7dd3fc !important;
+  text-decoration-color: rgba(125, 211, 252, 0.5) !important;
+}
+
+.markdown-body a:hover {
+  color: #bae6fd !important;
+  text-decoration-color: currentColor !important;
+}
+
+html[data-theme="light"] .markdown-body a {
+  color: #0369a1 !important;
+}
+
+html[data-theme="light"] .markdown-body a:hover {
+  color: #0c4a6e !important;
+}
+
+.markdown-body img {
+  border: 1px solid var(--quasar-glass-line) !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.18) !important;
+}
+
+.message-avatar {
+  border-color: var(--quasar-glass-line-strong) !important;
+  box-shadow: 0 8px 20px rgba(2, 132, 199, 0.14), inset 0 1px 0 var(--glass-highlight) !important;
+}
+
+.modal-card,
+.preview-card,
+.auth-card,
+.palette-card {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-card-bg) !important;
+  box-shadow: var(--quasar-glass-shadow) !important;
+  backdrop-filter: blur(30px) saturate(170%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(170%) !important;
+}
+
+.profile-menu,
+.chat-context-menu,
+.message-more-menu,
+.workspace-context-menu {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-card-bg) !important;
+  box-shadow: var(--quasar-glass-shadow) !important;
+  backdrop-filter: blur(30px) saturate(170%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(170%) !important;
+}
+
+.toast {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-card-bg) !important;
+  box-shadow: var(--quasar-glass-shadow) !important;
+}
+
+.plan-badge,
+.count-badge,
+.model-badge {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+}
+
+.workspace-project-icon {
+  box-shadow: 0 10px 24px rgba(2, 132, 199, 0.12), inset 0 1px 0 var(--glass-highlight) !important;
+}
+
+.workspace-project-arrow {
+  transition: transform 0.2s var(--ease-spring), color 0.2s ease !important;
+}
+
+.workspace-project-card:hover .workspace-project-arrow {
+  color: var(--quasar-active-text) !important;
+  transform: translateX(3px) !important;
+}
+
+.workspace-back-button:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+}
+
+.dynamic-island {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-card-bg) !important;
+  box-shadow: var(--quasar-glass-shadow) !important;
+}
+
+.scroll-down-button:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  transform: translateY(2px) !important;
+}
+
+@media (max-width: 640px) {
+  .sidebar-nav-button::after {
+    display: none !important;
+  }
+
+  .welcome-glow {
+    filter: blur(42px) !important;
+  }
+
+  .modal-card,
+  .preview-card,
+  .auth-card,
+  .palette-card,
+  .profile-menu,
+  .chat-context-menu,
+  .message-more-menu,
+  .workspace-context-menu {
+    backdrop-filter: blur(22px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-hero-logo-3d,
+  .welcome-glow {
+    animation: none !important;
+  }
+
+  .primary-button,
+  .secondary-button,
+  .icon-button,
+  .attach-button,
+  .clear-input-button,
+  .workspace-chat-more,
+  .prompt-card,
+  .welcome-features span {
+    transition: none !important;
+  }
+}
+
+.app-shell.focus-mode .topbar {
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
