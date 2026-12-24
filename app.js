@@ -4474,20 +4474,68 @@ ${SITE_READER_RULE_EN}`;
         );
         actions.append(switcher);
       }
-      addAction('like', 'thumbs-up', 'Нравится ответ');
-      addAction('dislike', 'thumbs-down', 'Не нравится ответ');
+      const hasContent = !streaming && displayContent.trim();
       addAction('copy-message', 'copy', 'Копировать ответ');
-      if (!streaming && displayContent.trim()) {
-        addAction('download-message-md', 'file-text', 'Скачать ответ .md');
-        addAction('download-message-txt', 'file', 'Скачать ответ .txt');
-        addAction('add-to-scratchpad', 'notebook-pen', 'В блокнот');
-        addAction('share-answer-card', 'share-2', 'Поделиться карточкой');
-        addAction('favorite', 'star', message.favorite ? 'Убрать из избранного' : 'В избранное');
-      }
-      addAction('compress-message', message.compressed ? 'chevrons-down' : 'chevrons-up', message.compressed ? 'Развернуть ответ' : 'Сжать текст');
+      if (hasContent) addAction('tts-message', 'volume-2', 'Озвучить текст');
+      if (hasContent) addAction('favorite', 'star', message.favorite ? 'Убрать из избранного' : 'В избранное');
       addAction('regenerate', 'rotate-cw', 'Повторить ответ');
-      addAction('tts-message', 'volume-2', 'Озвучить текст');
-      if (!streaming && displayContent.trim()) actions.append(createGenerationMetadata(message));
+
+      const moreActions = [];
+      const collectAction = (action, icon, label) => {
+        const button = document.createElement('button');
+        button.className = 'message-action icon-action';
+        button.type = 'button';
+        button.dataset.action = action;
+        button.dataset.messageId = message.id;
+        button.dataset.icon = icon;
+        button.dataset.label = label;
+        button.title = t(label);
+        button.setAttribute('aria-label', t(label));
+        if (action === 'compress-message' && (streaming || !String(message.content || '').trim())) button.disabled = true;
+        if (action === 'compress-message' && message.compressed) button.classList.add('active');
+        if ((action === 'like' && message.feedback === 'like') || (action === 'dislike' && message.feedback === 'dislike')) {
+          button.classList.add('active');
+        }
+        button.innerHTML = `<i data-lucide="${icon}"></i><span></span>`;
+        button.querySelector('span').textContent = t(label);
+        moreActions.push(button);
+      };
+      collectAction('like', 'thumbs-up', 'Нравится ответ');
+      collectAction('dislike', 'thumbs-down', 'Не нравится ответ');
+      if (hasContent) {
+        collectAction('download-message-md', 'file-text', 'Скачать ответ .md');
+        collectAction('download-message-txt', 'file', 'Скачать ответ .txt');
+        collectAction('add-to-scratchpad', 'notebook-pen', 'В блокнот');
+        collectAction('share-answer-card', 'share-2', 'Поделиться карточкой');
+      }
+      collectAction('compress-message', message.compressed ? 'chevrons-down' : 'chevrons-up', message.compressed ? 'Развернуть ответ' : 'Сжать текст');
+
+      if (moreActions.length > 0) {
+        const moreWrap = document.createElement('div');
+        moreWrap.className = 'message-more-wrap';
+        const moreButton = document.createElement('button');
+        moreButton.className = 'message-action icon-action message-more-button';
+        moreButton.type = 'button';
+        moreButton.setAttribute('aria-label', t('Ещё действия'));
+        moreButton.setAttribute('aria-haspopup', 'menu');
+        moreButton.setAttribute('aria-expanded', 'false');
+        moreButton.innerHTML = '<span class="message-more-dots">•••</span><span></span>';
+        moreButton.querySelector('span:last-child').textContent = t('Ещё');
+        const moreMenu = document.createElement('div');
+        moreMenu.className = 'message-more-menu';
+        moreMenu.setAttribute('role', 'menu');
+        moreMenu.hidden = true;
+        moreActions.forEach((btn) => moreMenu.append(btn));
+        moreButton.addEventListener('click', (event) => {
+          event.stopPropagation();
+          const willOpen = moreMenu.hidden;
+          moreMenu.hidden = !willOpen;
+          moreButton.setAttribute('aria-expanded', String(willOpen));
+        });
+        moreWrap.append(moreButton, moreMenu);
+        actions.append(moreWrap);
+      }
+      if (hasContent) actions.append(createGenerationMetadata(message));
       content.append(actions);
       if (!streaming && isLast && message.finishReason === 'length') {
         const continueButton = document.createElement('button');
@@ -4502,7 +4550,7 @@ ${SITE_READER_RULE_EN}`;
         continueButton.querySelector('span').textContent = t('Продолжить');
         content.append(continueButton);
       }
-      if (!streaming && displayContent.trim() && appSettings.followUpChips) {
+      if (!streaming && displayContent.trim() && displayContent.trim().length >= 80 && appSettings.followUpChips) {
         content.append(createFollowUpChips(message));
       }
       body.append(content);
@@ -7675,6 +7723,16 @@ ${SITE_READER_RULE_EN}`;
       if (!event.target.closest('.attachment-picker')) closeAttachmentMenu();
       document.querySelectorAll('.chat-context-menu').forEach((menu) => {
         if (!event.target.closest('.chat-actions')) menu.hidden = true;
+      });
+      document.querySelectorAll('.message-more-menu').forEach((menu) => {
+        const clickedInside = event.target.closest('.message-more-wrap');
+        const clickedAction = event.target.closest('.message-more-menu [data-action]');
+        if (!clickedInside || clickedAction) {
+          menu.hidden = true;
+          const wrap = menu.closest('.message-more-wrap');
+          const btn = wrap ? wrap.querySelector('.message-more-button') : null;
+          if (btn) btn.setAttribute('aria-expanded', 'false');
+        }
       });
     });
     refs.welcomeHeroScene.addEventListener('pointermove', handleHeroPointer);
