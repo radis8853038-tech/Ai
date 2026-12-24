@@ -11684,3 +11684,57 @@ html[data-theme="light"] .palette-card {
     transform: none !important;
   }
 }
+
+#welcome-screen {
+  padding-top: 28px;
+}
+
+#welcome-screen .welcome-hero-scene,
+#welcome-screen .welcome-hero-logo {
+  width: 88px;
+  height: 88px;
+}
+
+#welcome-screen .welcome-hero-scene {
+  margin-bottom: 8px;
+}
+
+#welcome-screen .welcome-greeting {
+  margin: 12px auto 10px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+#welcome-screen .welcome-description {
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+#welcome-screen .welcome-auth-gate {
+  margin-top: 16px;
+}
+
+#welcome-screen .welcome-auth-gate-copy strong {
+  margin-top: 0;
+}
+
+#welcome-screen .welcome-features {
+  margin-top: 14px;
+}
+
+@media (max-width: 640px) {
+  #welcome-screen {
+    padding-top: 20px;
+  }
+
+  #welcome-screen .welcome-hero-scene,
+  #welcome-screen .welcome-hero-logo {
+    width: 72px;
+    height: 72px;
+  }
+
+  #welcome-screen .welcome-greeting {
+    margin: 10px auto 8px;
+    font-size: 14px;
+  }
+}
