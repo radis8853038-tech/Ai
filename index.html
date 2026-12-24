@@ -31,10 +31,11 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=38">
+  <link rel="stylesheet" href="style.css?v=39">
   <link rel="stylesheet" href="legal.css">
 </head>
 <body>
+  <a class="skip-link" href="#conversation" data-i18n="Перейти к диалогу">Перейти к диалогу</a>
   <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id="qa-ring" x1="14" y1="76" x2="70" y2="20" gradientUnits="userSpaceOnUse">
@@ -68,6 +69,9 @@
       <span class="ambient-orb ambient-orb-indigo"></span>
       <span class="ambient-orb ambient-orb-blue"></span>
       <span class="ambient-orb ambient-orb-violet"></span>
+      <span class="ambient-beam ambient-beam-primary"></span>
+      <span class="ambient-beam ambient-beam-secondary"></span>
+      <span class="ambient-halo"></span>
     </div>
     <aside class="sidebar" id="sidebar" aria-label="Боковая панель" data-i18n-aria-label="Боковая панель">
       <div class="sidebar-inner">
@@ -294,6 +298,9 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <button class="icon-button topbar-help" id="hotkeys-button" type="button" aria-label="Горячие клавиши" data-i18n-aria-label="Горячие клавиши" data-i18n-title="Горячие клавиши" title="Горячие клавиши">
+            <i data-lucide="command"></i>
+          </button>
           <button class="focus-mode-button" id="focus-mode-toggle" type="button" aria-pressed="false" aria-label="Включить фокус-режим" data-i18n-aria-label="Включить фокус-режим" title="Фокус-режим"><span aria-hidden="true">⛶</span><span data-i18n="Фокус">Фокус</span></button>
           <span class="model-pill" id="top-model-pill">⚡ Quasar Flash</span>
           <button class="language-toggle" id="language-toggle" type="button" aria-label="Переключить язык" data-i18n-aria-label="Переключить язык">
@@ -338,24 +345,35 @@
                 </div>
               </div>
             </div>
+            <div class="welcome-kicker"><span class="welcome-kicker-icon" aria-hidden="true"><i data-lucide="sparkles"></i></span><span data-i18n="Quasar Intelligence">Quasar Intelligence</span></div>
             <h2><span class="welcome-title-word">Quasar</span> <span class="welcome-title-ai">AI</span></h2>
             <p class="welcome-subtitle welcome-greeting" id="welcome-greeting">Чем помочь сегодня?</p>
             <div class="welcome-badge"><span class="welcome-online-dot" aria-hidden="true"></span><span data-i18n="Российская ИИ-платформа · Работает без VPN">Российская ИИ-платформа · Работает без VPN</span></div>
+            <p class="welcome-description" data-i18n="Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.">Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.</p>
+            <div class="welcome-features" aria-label="Преимущества" data-i18n-aria-label="Преимущества">
+              <span><i data-lucide="zap" aria-hidden="true"></i><span data-i18n="Мгновенные ответы">Мгновенные ответы</span></span>
+              <span><i data-lucide="brain" aria-hidden="true"></i><span data-i18n="Глубокий разбор">Глубокий разбор</span></span>
+              <span><i data-lucide="shield-check" aria-hidden="true"></i><span data-i18n="Работает без VPN">Работает без VPN</span></span>
+            </div>
             <div class="prompt-grid">
               <button class="prompt-card" type="button" data-prompt="Сделай мини-игру на HTML: реализуй игровой процесс, правила и управление в одном файле" data-prompt-en="Make a mini HTML game with gameplay, rules, and controls in one file" data-prompt-mode="coder">
-                <span class="prompt-card-copy"><strong data-i18n="💻 Сделай мини-игру на HTML">💻 Сделай мини-игру на HTML</strong><small data-i18n="HTML, CSS и JavaScript — готовый интерактивный прототип">HTML, CSS и JavaScript — готовый интерактивный прототип</small></span>
+                <span class="prompt-icon prompt-icon-cyan" aria-hidden="true"><i data-lucide="code-2"></i></span>
+                <span class="prompt-card-copy"><strong data-i18n="Сделай мини-игру на HTML">Сделай мини-игру на HTML</strong><small data-i18n="HTML, CSS и JavaScript — готовый интерактивный прототип">HTML, CSS и JavaScript — готовый интерактивный прототип</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
               <button class="prompt-card" type="button" data-prompt="Разбери сложную задачу по шагам: сформулируй условия, выполни рассуждение и проверь ответ" data-prompt-en="Break down a complex task step by step: define the conditions, reason through it, and verify the answer" data-prompt-mode="think">
-                <span class="prompt-card-copy"><strong data-i18n="📚 Разбери сложную задачу по шагам">📚 Разбери сложную задачу по шагам</strong><small data-i18n="Пошаговый разбор с проверкой каждого шага">Пошаговый разбор с проверкой каждого шага</small></span>
+                <span class="prompt-icon prompt-icon-violet" aria-hidden="true"><i data-lucide="list-checks"></i></span>
+                <span class="prompt-card-copy"><strong data-i18n="Разбери сложную задачу по шагам">Разбери сложную задачу по шагам</strong><small data-i18n="Пошаговый разбор с проверкой каждого шага">Пошаговый разбор с проверкой каждого шага</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
               <button class="prompt-card" type="button" data-prompt="Напиши продающий пост или текст для продвижения моего продукта" data-prompt-en="Write a selling post or copy for promoting my product">
-                <span class="prompt-card-copy"><strong data-i18n="✍️ Напиши продающий пост или текст">✍️ Напиши продающий пост или текст</strong><small data-i18n="Убедительный текст с сильным призывом к действию">Убедительный текст с сильным призывом к действию</small></span>
+                <span class="prompt-icon prompt-icon-pink" aria-hidden="true"><i data-lucide="pen-line"></i></span>
+                <span class="prompt-card-copy"><strong data-i18n="Напиши продающий пост или текст">Напиши продающий пост или текст</strong><small data-i18n="Убедительный текст с сильным призывом к действию">Убедительный текст с сильным призывом к действию</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
               <button class="prompt-card" type="button" data-prompt="Объясни сложную тему простыми словами с примерами и аналогиями" data-prompt-en="Explain a complex topic in simple words with examples and analogies">
-                <span class="prompt-card-copy"><strong data-i18n="🔍 Объясни сложную тему простыми словами">🔍 Объясни сложную тему простыми словами</strong><small data-i18n="Понятные объяснения, примеры и аналогии">Понятные объяснения, примеры и аналогии</small></span>
+                <span class="prompt-icon prompt-icon-indigo" aria-hidden="true"><i data-lucide="lightbulb"></i></span>
+                <span class="prompt-card-copy"><strong data-i18n="Объясни сложную тему простыми словами">Объясни сложную тему простыми словами</strong><small data-i18n="Понятные объяснения, примеры и аналогии">Понятные объяснения, примеры и аналогии</small></span>
                 <i class="prompt-arrow" data-lucide="arrow-up-right"></i>
               </button>
             </div>
@@ -402,7 +420,7 @@
             </div>
             <div class="attachment-preview" id="attachment-preview" hidden></div>
             <div class="composer-input-row">
-              <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" enterkeyhint="send" spellcheck="true"></textarea>
+              <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" aria-describedby="composer-shortcut composer-disclaimer" enterkeyhint="send" spellcheck="true"></textarea>
               <button class="clear-input-button" id="clear-input-button" type="button" aria-label="Очистить поле" title="Очистить поле" hidden><span aria-hidden="true">×</span></button>
             </div>
             <input id="file-input" type="file" accept="image/*" hidden>
@@ -461,7 +479,11 @@
             </div>
           </div>
         </form>
-        <p class="ai-disclaimer composer-disclaimer" role="note">Quasar AI может допускать ошибки. Проверяйте важную информацию.</p>
+        <div class="composer-meta">
+          <span class="composer-shortcut" id="composer-shortcut" data-i18n="Enter — отправить · Shift+Enter — строка">Enter — отправить · Shift+Enter — строка</span>
+          <output class="composer-counter" id="composer-counter" for="message-input" aria-label="Количество символов">0 / 16 000</output>
+        </div>
+        <p class="ai-disclaimer composer-disclaimer" id="composer-disclaimer" role="note">Quasar AI может допускать ошибки. Проверяйте важную информацию.</p>
       </div>
     </main>
   </div>
@@ -704,6 +726,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=46"></script>
+  <script defer src="app.js?v=47"></script>
 </body>
 </html>
