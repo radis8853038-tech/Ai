@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=43">
+  <link rel="stylesheet" href="style.css?v=44">
   <link rel="stylesheet" href="legal.css">
 </head>
 <body>
@@ -306,6 +306,10 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <div class="topbar-auth-actions" id="topbar-auth-actions" aria-label="Авторизация" data-i18n-aria-label="Авторизация">
+            <button class="topbar-auth-button topbar-login-button" id="topbar-login-button" type="button" data-auth-open="login" data-i18n="Войти">Войти</button>
+            <button class="topbar-auth-button topbar-register-button" id="topbar-register-button" type="button" data-auth-open="register" data-i18n="Зарегистрироваться">Зарегистрироваться</button>
+          </div>
           <button class="icon-button palette-button" id="palette-button" type="button" aria-label="Открыть командную палитру" data-i18n-aria-label="Открыть командную палитру" data-i18n-title="Командная палитра" title="Командная палитра">
             <i data-lucide="search"></i>
           </button>
@@ -361,6 +365,17 @@
             <p class="welcome-subtitle welcome-greeting" id="welcome-greeting">Чем помочь сегодня?</p>
             <div class="welcome-badge"><span class="welcome-online-dot" aria-hidden="true"></span><span data-i18n="Российская ИИ-платформа · Работает без VPN">Российская ИИ-платформа · Работает без VPN</span></div>
             <p class="welcome-description" data-i18n="Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.">Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.</p>
+            <div class="welcome-auth-gate" id="welcome-auth-gate">
+              <div class="welcome-auth-gate-copy">
+                <span class="modal-eyebrow">Quasar AI</span>
+                <strong data-i18n="Начните с аккаунта">Начните с аккаунта</strong>
+                <p data-i18n="Войдите или создайте аккаунт, чтобы Quasar обращался к вам по имени и начал новый чат.">Войдите или создайте аккаунт, чтобы Quasar обращался к вам по имени и начал новый чат.</p>
+              </div>
+              <div class="welcome-auth-gate-actions">
+                <button class="primary-button" type="button" data-auth-open="register" data-i18n="Зарегистрироваться">Зарегистрироваться</button>
+                <button class="secondary-button" type="button" data-auth-open="login" data-i18n="Войти">Войти</button>
+              </div>
+            </div>
             <div class="welcome-features" aria-label="Преимущества" data-i18n-aria-label="Преимущества">
               <span><i data-lucide="zap" aria-hidden="true"></i><span data-i18n="Мгновенные ответы">Мгновенные ответы</span></span>
               <span><i data-lucide="brain" aria-hidden="true"></i><span data-i18n="Глубокий разбор">Глубокий разбор</span></span>
@@ -810,6 +825,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=50"></script>
+  <script defer src="app.js?v=51"></script>
 </body>
 </html>
