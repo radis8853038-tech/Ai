@@ -978,3 +978,292 @@ html[data-theme="light"] .workspace-project-card {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+
+:root {
+  --quasar-aurora-primary: rgba(56, 189, 248, 0.18);
+  --quasar-aurora-secondary: rgba(129, 140, 248, 0.2);
+  --quasar-aurora-tertiary: rgba(167, 139, 250, 0.12);
+  --quasar-topbar-bg: linear-gradient(180deg, rgba(15, 23, 40, 0.94), rgba(7, 11, 20, 0.8));
+  --quasar-sidebar-bg: linear-gradient(180deg, rgba(18, 29, 50, 0.95), rgba(8, 14, 26, 0.86));
+  --quasar-nav-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(129, 140, 248, 0.1));
+  --quasar-nav-bg-hover: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(129, 140, 248, 0.18));
+  --quasar-card-bg: linear-gradient(135deg, rgba(22, 32, 52, 0.94), rgba(10, 17, 30, 0.88));
+  --quasar-card-border: linear-gradient(135deg, rgba(125, 211, 252, 0.55), rgba(129, 140, 248, 0.18) 45%, rgba(186, 230, 253, 0.5));
+  --quasar-item-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.025));
+  --quasar-item-bg-hover: linear-gradient(135deg, rgba(56, 189, 248, 0.1), rgba(129, 140, 248, 0.08));
+  --quasar-bubble-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(129, 140, 248, 0.19));
+  --quasar-glass-line: rgba(125, 211, 252, 0.18);
+  --quasar-glass-line-strong: rgba(125, 211, 252, 0.42);
+  --quasar-active-text: #bae6fd;
+  --quasar-send-bg: linear-gradient(135deg, #7dd3fc, #818cf8);
+  --quasar-send-text: #05060a;
+  --quasar-backdrop: radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.08), transparent 55%), rgba(2, 6, 15, 0.76);
+}
+
+html[data-theme="light"] {
+  --quasar-aurora-primary: rgba(56, 189, 248, 0.1);
+  --quasar-aurora-secondary: rgba(129, 140, 248, 0.1);
+  --quasar-aurora-tertiary: rgba(125, 211, 252, 0.12);
+  --quasar-topbar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(242, 245, 251, 0.92));
+  --quasar-sidebar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(248, 250, 253, 0.92));
+  --quasar-nav-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.12), rgba(129, 140, 248, 0.08));
+  --quasar-nav-bg-hover: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(129, 140, 248, 0.14));
+  --quasar-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.97), rgba(242, 245, 251, 0.92));
+  --quasar-card-border: linear-gradient(135deg, rgba(2, 132, 199, 0.35), rgba(129, 140, 248, 0.2) 45%, rgba(56, 189, 248, 0.35));
+  --quasar-item-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.88), rgba(248, 250, 253, 0.72));
+  --quasar-item-bg-hover: linear-gradient(135deg, rgba(56, 189, 248, 0.12), rgba(129, 140, 248, 0.1));
+  --quasar-bubble-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.17), rgba(129, 140, 248, 0.13));
+  --quasar-glass-line: rgba(2, 132, 199, 0.16);
+  --quasar-glass-line-strong: rgba(2, 132, 199, 0.32);
+  --quasar-active-text: #0369a1;
+  --quasar-send-bg: linear-gradient(135deg, #0ea5e9, #6366f1);
+  --quasar-send-text: #ffffff;
+  --quasar-backdrop: radial-gradient(ellipse at 50% 0%, rgba(2, 132, 199, 0.06), transparent 55%), rgba(30, 41, 59, 0.3);
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(56, 189, 248, 0.28) !important;
+  color: var(--text) !important;
+}
+
+.app-shell {
+  background:
+    radial-gradient(ellipse at 8% -10%, var(--quasar-aurora-primary), transparent 44%),
+    radial-gradient(ellipse at 92% -8%, var(--quasar-aurora-secondary), transparent 46%),
+    radial-gradient(ellipse at 50% 115%, var(--quasar-aurora-tertiary), transparent 54%),
+    var(--bg) !important;
+}
+
+.ambient-orb {
+  filter: blur(140px);
+}
+
+.ambient-orb-indigo {
+  opacity: 0.18 !important;
+}
+
+.ambient-orb-blue {
+  opacity: 0.15 !important;
+}
+
+.ambient-orb-violet {
+  opacity: 0.16 !important;
+}
+
+html[data-theme="light"] .ambient-orb-indigo,
+html[data-theme="light"] .ambient-orb-blue,
+html[data-theme="light"] .ambient-orb-violet {
+  opacity: 0.08 !important;
+}
+
+.topbar {
+  background: var(--quasar-topbar-bg) !important;
+  border-bottom-color: var(--quasar-glass-line) !important;
+  backdrop-filter: blur(36px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(180%) !important;
+}
+
+.sidebar {
+  background: var(--quasar-sidebar-bg) !important;
+  border-right-color: var(--quasar-glass-line) !important;
+  backdrop-filter: blur(36px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(180%) !important;
+}
+
+.sidebar-nav-button {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-nav-bg) !important;
+  transition: transform 0.25s var(--ease-spring), border-color 0.25s ease, box-shadow 0.25s ease !important;
+}
+
+.sidebar-nav-button::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.16) 45%, transparent 70%);
+  content: "";
+  pointer-events: none;
+  transform: translateX(-120%);
+  transition: transform 0.55s ease;
+}
+
+.sidebar-nav-button:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-nav-bg-hover) !important;
+  box-shadow: 0 16px 38px rgba(2, 132, 199, 0.18), inset 0 1px 0 var(--glass-highlight) !important;
+  transform: translateY(-2px) !important;
+}
+
+.sidebar-nav-button:hover::after {
+  transform: translateX(120%);
+}
+
+.new-chat-button {
+  background: var(--quasar-nav-bg-hover) !important;
+  box-shadow: 0 14px 36px rgba(2, 132, 199, 0.18), inset 0 1px 0 var(--glass-highlight) !important;
+}
+
+.new-chat-button:hover {
+  box-shadow: 0 18px 44px rgba(2, 132, 199, 0.26), inset 0 1px 0 var(--glass-highlight) !important;
+  transform: translateY(-2px) !important;
+}
+
+.composer-box {
+  border-color: var(--quasar-glass-line-strong) !important;
+}
+
+.composer-box:focus-within {
+  border-color: var(--quasar-glass-line-strong) !important;
+}
+
+.mode-button.active {
+  background: var(--quasar-nav-bg-hover) !important;
+  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.16), inset 0 1px 0 var(--glass-highlight) !important;
+  color: var(--quasar-active-text) !important;
+}
+
+.send-button:not(.stop) {
+  background: var(--quasar-send-bg) !important;
+  box-shadow: 0 10px 28px rgba(56, 189, 248, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.7) !important;
+  color: var(--quasar-send-text) !important;
+}
+
+.send-button:not(.stop):hover:not(:disabled) {
+  box-shadow: 0 14px 34px rgba(56, 189, 248, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.75) !important;
+  transform: translateY(-2px) scale(1.04) !important;
+}
+
+.send-button:not(.stop) svg {
+  color: var(--quasar-send-text) !important;
+}
+
+.user-bubble {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-bubble-bg) !important;
+}
+
+.message-action {
+  border: 1px solid transparent !important;
+  transition: transform 0.18s var(--ease-spring), border-color 0.18s ease, background 0.18s ease, color 0.18s ease !important;
+}
+
+.message-action:hover:not(:disabled) {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  color: var(--text) !important;
+  transform: translateY(-1px) !important;
+}
+
+.profile-card {
+  border-color: var(--quasar-glass-line-strong) !important;
+  box-shadow: 0 16px 44px rgba(2, 132, 199, 0.12), inset 0 1px 0 var(--glass-highlight) !important;
+}
+
+.glass-workspace-card {
+  border: 1px solid transparent !important;
+  background:
+    radial-gradient(circle at 12% 0%, var(--quasar-aurora-primary), transparent 44%) padding-box,
+    radial-gradient(circle at 92% 100%, var(--quasar-aurora-secondary), transparent 42%) padding-box,
+    var(--quasar-card-bg) padding-box,
+    var(--quasar-card-border) border-box !important;
+}
+
+.workspace-chat-item,
+.workspace-project-card {
+  border-color: var(--quasar-glass-line) !important;
+  background: var(--quasar-item-bg) !important;
+  transition: transform 0.22s var(--ease-spring), border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease !important;
+}
+
+.workspace-chat-item:hover,
+.workspace-chat-item:focus-within,
+.workspace-project-card:hover {
+  border-color: var(--quasar-glass-line-strong) !important;
+  background: var(--quasar-item-bg-hover) !important;
+  box-shadow: 0 14px 34px rgba(2, 132, 199, 0.14), inset 0 1px 0 var(--glass-highlight) !important;
+  transform: translateY(-2px) !important;
+}
+
+.workspace-context-menu {
+  border-color: var(--quasar-glass-line-strong) !important;
+  animation: quasarMenuIn 0.18s ease both;
+}
+
+.modal-backdrop {
+  background: var(--quasar-backdrop) !important;
+  backdrop-filter: blur(28px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(150%) !important;
+}
+
+.glass-workspace-body,
+.conversation,
+.chat-list {
+  scrollbar-color: var(--quasar-glass-line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.glass-workspace-body::-webkit-scrollbar,
+.conversation::-webkit-scrollbar,
+.chat-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.glass-workspace-body::-webkit-scrollbar-thumb,
+.conversation::-webkit-scrollbar-thumb,
+.chat-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--quasar-glass-line-strong), var(--quasar-aurora-secondary));
+}
+
+.sidebar-nav-button:focus-visible,
+.workspace-chat-open:focus-visible,
+.workspace-project-card:focus-visible,
+.mode-button:focus-visible,
+.send-button:focus-visible {
+  outline: 2px solid var(--quasar-glass-line-strong) !important;
+  outline-offset: 3px !important;
+}
+
+@keyframes quasarMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-nav-button,
+  .sidebar-nav-button::after,
+  .workspace-chat-item,
+  .workspace-project-card,
+  .message-action,
+  .send-button {
+    transition: none !important;
+  }
+
+  .sidebar-nav-button::after {
+    display: none !important;
+  }
+
+  .workspace-context-menu {
+    animation: none !important;
+  }
+}
+
+.app-shell.focus-mode .topbar {
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
