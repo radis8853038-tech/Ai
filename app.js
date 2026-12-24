@@ -818,7 +818,6 @@ ${SITE_READER_RULE_EN}`;
     'Команды': 'Commands',
     'Выбор': 'Select',
     'Выполнить': 'Run',
-    'Отпустите изображение': 'Drop image here',
     'Фокус-режим': 'Focus mode',
     'Фокус на поле сообщения': 'Focus message input',
     'Ничего не найдено': 'Nothing found',
@@ -1792,7 +1791,6 @@ ${SITE_READER_RULE_EN}`;
   let lastGreetingPhrase = '';
   let paletteActiveIndex = 0;
   let paletteFilteredCommands = [];
-  let composerDragDepth = 0;
   let cursorFrame = null;
   let activeSettingsTab = 'ai';
   let dangerArmedKey = null;
@@ -7575,35 +7573,6 @@ ${SITE_READER_RULE_EN}`;
       }, { passive: true });
       document.querySelectorAll('.new-chat-button, .send-button, .prompt-card').forEach(bindMagnetic);
     }
-    const box = refs.chatForm.querySelector('.composer-box');
-    if (!box) return;
-    const hasFiles = (event) => {
-      const types = event.dataTransfer ? Array.from(event.dataTransfer.types || []) : [];
-      return types.includes('Files');
-    };
-    box.addEventListener('dragenter', (event) => {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
-      composerDragDepth += 1;
-      box.classList.add('drag-over');
-    });
-    box.addEventListener('dragover', (event) => {
-      if (!hasFiles(event)) return;
-      event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
-    });
-    box.addEventListener('dragleave', () => {
-      if (!box.classList.contains('drag-over')) return;
-      composerDragDepth = Math.max(0, composerDragDepth - 1);
-      if (!composerDragDepth) box.classList.remove('drag-over');
-    });
-    box.addEventListener('drop', (event) => {
-      event.preventDefault();
-      composerDragDepth = 0;
-      box.classList.remove('drag-over');
-      const file = event.dataTransfer && event.dataTransfer.files[0];
-      if (file) handleFileSelection(file);
-    });
   }
 
   function bindEvents() {
@@ -8950,7 +8919,7 @@ ${SITE_READER_RULE_EN}`;
     title.textContent = 'Юридическая информация и реквизиты';
     const owner = document.createElement('p');
     owner.className = 'settings-legal-owner';
-    owner.textContent = 'Вахитов Радис Ренатович · Самозанятый (НПД) · ИНН 165130804891 · г. Нижнекамск · vakhitov.radisik@mail.ru';
+    owner.textContent = 'Владелец платформы: Вахитов Радис · г. Нижнекамск · Поддержка: vakhitov.radisik@mail.ru';
     const disclaimer = document.createElement('p');
     disclaimer.className = 'settings-legal-disclaimer';
     disclaimer.textContent = 'Ответы ИИ носят справочный характер и не являются медицинской, юридической или финансовой консультацией.';
