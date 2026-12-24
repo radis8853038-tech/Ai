@@ -1025,6 +1025,7 @@ ${SITE_READER_RULE_EN}`;
     fileInput: $('file-input'),
     cameraInput: $('camera-input'),
     siteReaderToggle: $('site-reader-toggle'),
+    coderModeToggle: $('coder-mode-toggle'),
     attachmentPreview: $('attachment-preview'),
     quickUsageLabel: $('quick-usage-label'),
     quickUsageValue: $('quick-usage-value'),
@@ -3438,6 +3439,13 @@ ${SITE_READER_RULE_EN}`;
     refs.siteReaderToggle.title = t(label);
   }
 
+  function renderCoderMode() {
+    if (!refs.coderModeToggle) return;
+    const active = selectedModel === 'coder';
+    refs.coderModeToggle.classList.toggle('active', active);
+    refs.coderModeToggle.setAttribute('aria-pressed', String(active));
+  }
+
   function renderMode() {
     document.querySelectorAll('[data-mode]').forEach((button) => {
       const active = button.dataset.mode === currentMode;
@@ -3446,6 +3454,7 @@ ${SITE_READER_RULE_EN}`;
     });
     refs.topModelPill.textContent = MODE_CONFIG[currentMode].label;
     renderSiteReader();
+    renderCoderMode();
     renderAmbientMode();
   }
 
@@ -3540,7 +3549,7 @@ ${SITE_READER_RULE_EN}`;
       button.disabled = !authenticated || (!refs.messageInput.value.trim() && !pendingAttachment);
       button.innerHTML = `<i data-lucide="arrow-up"></i><span>${t('Отправить')}</span>`;
     }
-    document.querySelectorAll('[data-mode], [data-site-reader]').forEach((modeButton) => {
+    document.querySelectorAll('[data-mode], [data-site-reader], [data-coder-mode]').forEach((modeButton) => {
       modeButton.disabled = isGenerating || !authenticated;
     });
     refs.attachButton.disabled = isGenerating || !ENABLE_VISION || !authenticated;
@@ -8991,6 +9000,18 @@ ${SITE_READER_RULE_EN}`;
     if (refs.sidebarHistoryButton) refs.sidebarHistoryButton.addEventListener('click', openHistoryWorkspace);
     if (refs.sidebarProjectsButton) refs.sidebarProjectsButton.addEventListener('click', () => openProjectsWorkspace());
     if (refs.sidebarFavoritesNav) refs.sidebarFavoritesNav.addEventListener('click', openFavorites);
+    if (refs.coderModeToggle) {
+      refs.coderModeToggle.addEventListener('click', () => {
+        if (isGenerating) return;
+        selectedModel = selectedModel === 'coder' ? 'v1' : 'coder';
+        currentMode = 'quick';
+        writeStorage(STORAGE.model, selectedModel);
+        writeStorage(STORAGE.mode, currentMode);
+        renderModelSelector();
+        renderMode();
+        renderComposerState();
+      });
+    }
     if (refs.topbarProfileButton) {
       refs.topbarProfileButton.addEventListener('click', () => {
         if (window.matchMedia('(max-width: 900px)').matches) {
