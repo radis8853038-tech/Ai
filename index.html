@@ -414,6 +414,9 @@
             <div class="composer-input-row">
               <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" aria-describedby="composer-disclaimer" enterkeyhint="send" spellcheck="true"></textarea>
               <button class="clear-input-button" id="clear-input-button" type="button" aria-label="Очистить поле" title="Очистить поле" hidden><span aria-hidden="true">×</span></button>
+              <button class="send-button" id="send-button" type="submit" aria-label="Отправить сообщение" data-i18n-aria-label="Отправить сообщение">
+                <i data-lucide="arrow-up"></i>
+              </button>
             </div>
             <input id="file-input" type="file" accept="image/*" hidden>
             <input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
@@ -439,9 +442,6 @@
                     <button type="button" data-image-source="camera" hidden><span aria-hidden="true">📷</span><span data-i18n="Сделать фото">Сделать фото</span></button>
                   </div>
                 </div>
-                <button class="send-button" id="send-button" type="submit" aria-label="Отправить сообщение" data-i18n-aria-label="Отправить сообщение">
-                  <i data-lucide="arrow-up"></i><span data-i18n="Отправить">Отправить</span>
-                </button>
               </div>
             </div>
           </div>
