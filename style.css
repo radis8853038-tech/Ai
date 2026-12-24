@@ -13679,3 +13679,108 @@ html[data-theme="light"] .workspace-context-menu {
 .workspace-search[hidden] {
   display: none !important;
 }
+
+:root {
+  --glass-bg: var(--glass-surface);
+  --glass-border: var(--glass-line);
+  --accent-glow: rgba(56, 189, 248, 0.22);
+  --radius-lg: 24px;
+  --radius-md: 16px;
+  --radius-sm: 12px;
+  --radius-pill: 999px;
+}
+
+html[data-theme="light"] {
+  --accent-glow: rgba(2, 132, 199, 0.16);
+}
+
+html {
+  overflow-x: hidden;
+}
+
+.app-shell,
+.composer-area {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.message-body,
+.assistant-content,
+.markdown-body,
+.user-text,
+.profile-copy,
+.workspace-chat-item,
+.workspace-project-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.markdown-body,
+.user-text,
+.assistant-content {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+button,
+.topbar,
+.sidebar-nav-button,
+.mode-switch,
+.plan-badge,
+.count-badge {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.composer-counter,
+.message-meta time,
+.generation-stats,
+.code-lines,
+.usage-label {
+  font-variant-numeric: tabular-nums;
+}
+
+html body .app-shell:not(.focus-mode) .composer-disclaimer {
+  display: block !important;
+  width: 100%;
+  max-width: 820px;
+  margin: 2px auto 0 !important;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9px !important;
+  line-height: 1.25 !important;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html body .toast-region {
+  top: max(64px, env(safe-area-inset-top)) !important;
+  right: max(12px, env(safe-area-inset-right)) !important;
+  bottom: auto !important;
+}
+
+@media (max-width: 640px) {
+  html body .toast-region {
+    top: max(56px, env(safe-area-inset-top)) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .app-shell,
+  html body .toast-region,
+  html body .modal,
+  html body .workspace-context-menu,
+  html body .skip-link {
+    scroll-behavior: auto !important;
+  }
+
+  html body .app-shell *,
+  html body .toast-region *,
+  html body .modal *,
+  html body .workspace-context-menu *,
+  html body .skip-link {
+    animation: none !important;
+    transition: none !important;
+  }
+}
