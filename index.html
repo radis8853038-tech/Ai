@@ -31,8 +31,8 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=49">
-  <link rel="stylesheet" href="interface.css?v=4">
+  <link rel="stylesheet" href="style.css?v=50">
+  <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css">
 </head>
 <body>
@@ -617,11 +617,16 @@
           <span class="modal-eyebrow">Quasar</span>
           <h2 id="history-title">🗂 <span data-i18n="История диалогов">История диалогов</span></h2>
         </div>
-        <button class="icon-button" type="button" data-close-modal="history-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+        <div class="glass-workspace-head-actions">
+          <button class="icon-button" id="history-search-toggle" type="button" aria-label="Поиск по диалогам" data-i18n-aria-label="Поиск по диалогам" data-i18n-title="Поиск по диалогам" title="Поиск по диалогам" aria-expanded="false" aria-controls="history-search-row">
+            <i data-lucide="search"></i>
+          </button>
+          <button class="icon-button" type="button" data-close-modal="history-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+        </div>
       </div>
-      <div class="workspace-search">
+      <div class="workspace-search" id="history-search-row" hidden>
         <i data-lucide="search" aria-hidden="true"></i>
-        <input id="history-search" type="search" placeholder="🔍 Поиск по всем чатам..." data-i18n-placeholder="Поиск по всем чатам..." autocomplete="off" aria-label="Поиск по всем чатам" data-i18n-aria-label="Поиск по всем чатам" data-autofocus>
+        <input id="history-search" type="search" placeholder="🔍 Поиск по всем чатам..." data-i18n-placeholder="Поиск по всем чатам..." autocomplete="off" aria-label="Поиск по всем чатам" data-i18n-aria-label="Поиск по всем чатам">
         <button class="search-clear-button" id="history-search-clear" type="button" aria-label="Очистить поиск" data-i18n-aria-label="Очистить поиск" title="Очистить поиск" hidden><i data-lucide="x"></i></button>
       </div>
       <div class="glass-workspace-body" id="history-list"></div>
@@ -826,6 +831,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=58"></script>
+  <script defer src="app.js?v=59"></script>
 </body>
 </html>

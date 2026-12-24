@@ -980,6 +980,8 @@ ${SITE_READER_RULE_EN}`;
     chatCount: $('chat-count'),
     historyModal: $('history-modal'),
     historySearch: $('history-search'),
+    historySearchRow: $('history-search-row'),
+    historySearchToggle: $('history-search-toggle'),
     historySearchClear: $('history-search-clear'),
     historyList: $('history-list'),
     projectsWorkspaceModal: $('projects-workspace-modal'),
@@ -3178,6 +3180,7 @@ ${SITE_READER_RULE_EN}`;
     if (id === 'edit-message-modal') editingMessageId = null;
     if (id === 'history-modal' || id === 'projects-workspace-modal') {
       closeWorkspaceContextMenu();
+      if (id === 'history-modal') setHistorySearchVisible(false);
       if (id === 'projects-workspace-modal') workspaceProjectId = null;
     }
     if (lastFocusedElement && lastFocusedElement.isConnected) {
@@ -8739,16 +8742,26 @@ ${SITE_READER_RULE_EN}`;
     if (others.length) refs.historyList.append(createWorkspaceChatSection(t('Все диалоги'), others, normalizedQuery, false));
   }
 
+  function setHistorySearchVisible(visible, focusInput = false) {
+    if (!refs.historySearchRow || !refs.historySearchToggle) return;
+    refs.historySearchRow.hidden = !visible;
+    refs.historySearchToggle.setAttribute('aria-expanded', String(visible));
+    if (!visible && refs.historySearch) {
+      refs.historySearch.value = '';
+      renderHistoryWorkspace();
+    }
+    if (visible && focusInput && refs.historySearch) {
+      setTimeout(() => refs.historySearch.focus(), 40);
+    }
+  }
+
   function openHistoryWorkspace() {
     closeMobileSidebar();
     toggleProfileMenu(false);
     closeWorkspaceContextMenu();
-    if (refs.historySearch) refs.historySearch.value = '';
+    setHistorySearchVisible(false);
     openModal('history-modal');
     renderHistoryWorkspace();
-    setTimeout(() => {
-      if (refs.historySearch) refs.historySearch.focus();
-    }, 60);
   }
 
   function renderProjectWorkspaceList() {
@@ -9022,6 +9035,12 @@ ${SITE_READER_RULE_EN}`;
         }
         toggleProfileMenu(true);
         if (refs.profileMoreButton) refs.profileMoreButton.focus();
+      });
+    }
+    if (refs.historySearchToggle) {
+      refs.historySearchToggle.addEventListener('click', () => {
+        const visible = refs.historySearchRow ? refs.historySearchRow.hidden : false;
+        setHistorySearchVisible(visible, true);
       });
     }
     if (refs.historySearch) refs.historySearch.addEventListener('input', renderHistoryWorkspace);
