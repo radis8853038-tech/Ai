@@ -11738,3 +11738,45 @@ html[data-theme="light"] .palette-card {
     font-size: 14px;
   }
 }
+
+.conversation.welcome-active {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.conversation.welcome-active #welcome-screen {
+  overflow: hidden;
+}
+
+.conversation.welcome-active #welcome-screen .welcome-content {
+  max-height: 100%;
+}
+
+.conversation.welcome-active #welcome-screen .welcome-description,
+.conversation.welcome-active #welcome-screen .welcome-features,
+.conversation.welcome-active #welcome-screen .onboarding-panel {
+  display: none;
+}
+
+@media (max-height: 700px) {
+  .conversation.welcome-active #welcome-screen {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .conversation.welcome-active #welcome-screen .welcome-hero-scene,
+  .conversation.welcome-active #welcome-screen .welcome-hero-logo {
+    width: 64px;
+    height: 64px;
+  }
+
+  .conversation.welcome-active #welcome-screen .welcome-greeting {
+    margin: 8px auto;
+    font-size: 14px;
+  }
+
+  .conversation.welcome-active #welcome-screen .welcome-auth-gate {
+    margin-top: 10px;
+    padding: 12px;
+  }
+}
