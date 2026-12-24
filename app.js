@@ -139,7 +139,8 @@ ${SITE_READER_RULE_EN}`;
     projects: 'quasar_projects_v1',
     scratchpad: 'quasar_scratchpad_v1',
     drafts: 'quasar_input_drafts_v1',
-    focus: 'quasar_focus_mode_v1'
+    focus: 'quasar_focus_mode_v1',
+    onboarding: 'quasar_onboarding_seen_v1'
   };
   const LEGACY_API_STORAGE_KEYS = [
     'customApiKey',
@@ -179,6 +180,7 @@ ${SITE_READER_RULE_EN}`;
     creativity: 'balanced',
     autoStructure: true,
     themeMode: 'auto',
+    amoled: false,
     accentColor: 'indigo',
     fontSize: 'normal',
     columnWidth: 'standard',
@@ -251,6 +253,11 @@ ${SITE_READER_RULE_EN}`;
     html: 'HTML', htm: 'HTML', js: 'JS', javascript: 'JS', jsx: 'JSX', ts: 'TS', typescript: 'TS',
     python: 'PYTHON', py: 'PYTHON', css: 'CSS', json: 'JSON', bash: 'BASH', shell: 'BASH',
     sql: 'SQL', xml: 'XML', yaml: 'YAML', yml: 'YAML', md: 'Markdown', markdown: 'Markdown'
+  };
+  const CODE_FILE_EXTENSIONS = {
+    html: 'html', htm: 'html', js: 'js', javascript: 'js', jsx: 'jsx', ts: 'ts', typescript: 'ts',
+    python: 'py', py: 'py', css: 'css', json: 'json', bash: 'sh', shell: 'sh', sql: 'sql',
+    xml: 'xml', yaml: 'yaml', yml: 'yml', md: 'md', markdown: 'md'
   };
   const PROMPT_TEMPLATE_TOKEN = '{{topic}}';
   const PROMPT_TEMPLATES = {
@@ -872,6 +879,10 @@ ${SITE_READER_RULE_EN}`;
     modelCodeIcon: $('model-code-icon'),
     modelDropdown: $('model-dropdown'),
     welcomeHeroScene: $('welcome-hero-scene'),
+    welcomeGreeting: $('welcome-greeting'),
+    onboardingPanel: $('onboarding-panel'),
+    onboardingClose: $('onboarding-close'),
+    onboardingDone: $('onboarding-done'),
     topModelPill: $('top-model-pill'),
     dynamicIsland: $('dynamic-island'),
     dynamicIslandLogo: $('dynamic-island-logo'),
@@ -910,6 +921,10 @@ ${SITE_READER_RULE_EN}`;
     planExpiry: $('plan-expiry'),
     profileCard: $('profile-card'),
     memoryButton: $('memory-button'),
+    favoritesButton: $('favorites-button'),
+    favoritesButtonLabel: $('favorites-button-label'),
+    favoritesModal: $('favorites-modal'),
+    favoritesList: $('favorites-list'),
     memoryButtonLabel: $('memory-button-label'),
     memoryModal: $('memory-modal'),
     memoryList: $('memory-list'),
@@ -1035,6 +1050,8 @@ ${SITE_READER_RULE_EN}`;
 
   function updateSetting(key, value) {
     appSettings[key] = value;
+    if (key === 'amoled' && value) appSettings.themeMode = 'dark';
+    if (key === 'themeMode' && value === 'light') appSettings.amoled = false;
     saveSettings();
     applySettings();
   }
@@ -1042,6 +1059,7 @@ ${SITE_READER_RULE_EN}`;
   function applySettings() {
     const root = document.documentElement;
     let theme = appSettings.themeMode === 'dark' || appSettings.themeMode === 'light' ? appSettings.themeMode : 'auto';
+    if (appSettings.amoled) theme = 'dark';
     if (theme === 'auto') {
       theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       try {
@@ -1053,6 +1071,7 @@ ${SITE_READER_RULE_EN}`;
       } catch (error) {}
     }
     root.dataset.theme = theme;
+    root.classList.toggle('amoled-mode', appSettings.amoled === true);
     syncThemeColor(theme);
     root.dataset.accent = appSettings.accentColor;
     root.dataset.glass = appSettings.glassBlur;
@@ -1283,6 +1302,7 @@ ${SITE_READER_RULE_EN}`;
             generationStartedAt: Number(message.generationStartedAt) || 0,
             generationDuration: Number(message.generationDuration) || 0,
             feedback: message.feedback === 'like' || message.feedback === 'dislike' ? message.feedback : null,
+            favorite: message.role === 'assistant' && message.favorite === true,
             compressed: message.compressed === true,
             compressedContent: String(message.compressedContent || ''),
             finishReason: typeof message.finishReason === 'string' && message.finishReason ? message.finishReason : null,
@@ -1507,6 +1527,137 @@ ${SITE_READER_RULE_EN}`;
       refs.memoryList.append(row);
     });
     refreshIcons();
+  }
+
+  function renderWelcomeGreeting() {
+    if (!refs.welcomeGreeting) return;
+    const hour = new Date().getHours();
+    const english = currentLanguage === 'en';
+    const greeting = english
+      ? hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : hour >= 18 && hour < 23 ? 'Good evening' : 'Good night'
+      : hour >= 5 && hour < 12 ? 'Доброе утро' : hour >= 12 && hour < 18 ? 'Добрый день' : hour >= 18 && hour < 23 ? 'Добрый вечер' : 'Доброй ночи';
+    const fact = userMemory.find((item) => item.category === 'nickname' || item.category === 'name');
+    const name = fact ? fact.value.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+    const salutation = name ? `${greeting}, ${name}!` : `${greeting}!`;
+    refs.welcomeGreeting.textContent = `${salutation} ${english ? 'What can I help with today?' : 'Чем помочь сегодня?'}`;
+  }
+
+  function dismissOnboarding() {
+    writeStorage(STORAGE.onboarding, true);
+    if (refs.onboardingPanel) refs.onboardingPanel.hidden = true;
+  }
+
+  function maybeShowOnboarding() {
+    if (!refs.onboardingPanel) return;
+    refs.onboardingPanel.hidden = readStorage(STORAGE.onboarding, false) === true;
+  }
+
+  function getFavoriteEntries() {
+    return chats.flatMap((chat) => chat.messages
+      .filter((message) => message.role === 'assistant' && message.favorite === true)
+      .map((message) => ({ chat, message })))
+      .sort((a, b) => (Number(b.message.createdAt) || 0) - (Number(a.message.createdAt) || 0));
+  }
+
+  function renderFavorites() {
+    const entries = getFavoriteEntries();
+    if (refs.favoritesButtonLabel) {
+      refs.favoritesButtonLabel.textContent = currentLanguage === 'en' ? `⭐ Favorites (${entries.length})` : `⭐ Избранное (${entries.length})`;
+    }
+    if (!refs.favoritesList) return;
+    refs.favoritesList.replaceChildren();
+    if (!entries.length) {
+      const empty = document.createElement('div');
+      empty.className = 'favorites-empty';
+      empty.textContent = currentLanguage === 'en' ? 'Star an answer to find it here.' : 'Отмечайте ответы звёздочкой, чтобы находить их здесь.';
+      refs.favoritesList.append(empty);
+      return;
+    }
+    entries.forEach(({ chat, message }) => {
+      const item = document.createElement('article');
+      item.className = 'favorite-item';
+      const head = document.createElement('div');
+      head.className = 'favorite-item-head';
+      const title = document.createElement('strong');
+      title.textContent = chat.title;
+      const remove = document.createElement('button');
+      remove.className = 'icon-button favorite-remove';
+      remove.type = 'button';
+      remove.dataset.favoriteRemove = 'true';
+      remove.dataset.chatId = chat.id;
+      remove.dataset.messageId = message.id;
+      remove.title = t('Убрать из избранного');
+      remove.setAttribute('aria-label', t('Убрать из избранного'));
+      remove.innerHTML = '<i data-lucide="x"></i>';
+      head.append(title, remove);
+      const excerpt = document.createElement('p');
+      excerpt.className = 'favorite-excerpt';
+      excerpt.textContent = (getDisplayMessageContent(message) || message.reasoning || '').replace(/\s+/g, ' ').trim().slice(0, 260) || t('Сохранённый ответ');
+      const actions = document.createElement('div');
+      actions.className = 'favorite-actions';
+      const open = document.createElement('button');
+      open.className = 'secondary-button';
+      open.type = 'button';
+      open.dataset.favoriteOpen = 'true';
+      open.dataset.chatId = chat.id;
+      open.dataset.messageId = message.id;
+      open.textContent = t('Открыть диалог');
+      const download = document.createElement('button');
+      download.className = 'secondary-button';
+      download.type = 'button';
+      download.dataset.favoriteDownload = 'true';
+      download.dataset.chatId = chat.id;
+      download.dataset.messageId = message.id;
+      download.textContent = t('Скачать .md');
+      actions.append(open, download);
+      item.append(head, excerpt, actions);
+      refs.favoritesList.append(item);
+    });
+    refreshIcons();
+  }
+
+  function setFavorite(chat, message, favorite) {
+    if (!chat || !message) return;
+    message.favorite = favorite === true;
+    chat.updatedAt = Date.now();
+    saveChats();
+    messageElementCache = new WeakMap();
+    renderMessages();
+    renderFavorites();
+  }
+
+  function toggleFavorite(message) {
+    const chat = getActiveChat();
+    if (!chat || !message) return;
+    const favorite = message.favorite !== true;
+    setFavorite(chat, message, favorite);
+    showToast(favorite ? 'Ответ добавлен в избранное' : 'Ответ убран из избранного', 'success');
+  }
+
+  function openFavorites() {
+    closeMobileSidebar();
+    renderFavorites();
+    openModal('favorites-modal');
+  }
+
+  function openFavorite(chatId, messageId) {
+    if (isGenerating) {
+      showToast('Сначала остановите текущую генерацию.', 'warning');
+      return;
+    }
+    const chat = chats.find((item) => item.id === chatId);
+    if (!chat || !chat.messages.some((message) => message.id === messageId)) return;
+    closeModal('favorites-modal');
+    switchChat(chatId);
+    setTimeout(() => {
+      const element = Array.from(refs.messageList.children).find((item) => item.dataset.messageId === messageId);
+      if (!element) return;
+      beginProgrammaticScroll();
+      const top = element.getBoundingClientRect().top - refs.conversation.getBoundingClientRect().top + refs.conversation.scrollTop;
+      refs.conversation.scrollTo({ top: Math.max(0, top - 12), behavior: 'smooth' });
+      element.classList.add('favorite-highlight');
+      setTimeout(() => element.classList.remove('favorite-highlight'), 1600);
+    }, 100);
   }
 
   function deleteMemoryFact(id) {
@@ -2138,8 +2289,7 @@ ${SITE_READER_RULE_EN}`;
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function downloadAssistantMessage(message, format) {
-    const chat = getActiveChat();
+  function downloadAssistantMessage(message, format, chat = getActiveChat()) {
     const text = getDisplayMessageContent(message) || message.content || '';
     if (!text) return;
     const title = (chat && chat.title ? chat.title : APP_NAME).replace(/[\\/:*?"<>|]/g, '_').slice(0, 60) || 'quasar-answer';
@@ -3030,6 +3180,17 @@ ${SITE_READER_RULE_EN}`;
     refreshIcons();
   }
 
+  function downloadCodeBlock(button) {
+    const block = button.closest('.code-block');
+    const code = block && block.querySelector('code');
+    if (!code) return;
+    const language = String(block.dataset.codeLanguage || 'code').toLowerCase();
+    const extension = CODE_FILE_EXTENSIONS[language] || 'txt';
+    const types = { html: 'text/html;charset=utf-8', js: 'text/javascript;charset=utf-8', jsx: 'text/javascript;charset=utf-8', ts: 'text/plain;charset=utf-8', py: 'text/x-python;charset=utf-8', css: 'text/css;charset=utf-8', json: 'application/json;charset=utf-8', sh: 'text/x-shellscript;charset=utf-8', sql: 'text/x-sql;charset=utf-8', xml: 'application/xml;charset=utf-8', yaml: 'text/yaml;charset=utf-8', yml: 'text/yaml;charset=utf-8', md: 'text/markdown;charset=utf-8' };
+    downloadFile(`quasar-code.${extension}`, code.textContent || '', types[extension] || 'text/plain;charset=utf-8');
+    showToast('Код подготовлен к скачиванию.', 'success');
+  }
+
   function enhanceCodeBlocks(container, cleanFences = false, messageId = '', streaming = false) {
     container.querySelectorAll('pre').forEach((pre, index) => {
       if (pre.parentElement && pre.parentElement.classList.contains('code-block')) return;
@@ -3050,6 +3211,7 @@ ${SITE_READER_RULE_EN}`;
       const wrapper = document.createElement('div');
       wrapper.className = 'code-block';
       wrapper.dataset.codeBlockKey = key;
+      wrapper.dataset.codeLanguage = language;
       const header = document.createElement('div');
       header.className = 'code-head';
       const codeMeta = document.createElement('span');
@@ -3083,6 +3245,14 @@ ${SITE_READER_RULE_EN}`;
       copyButton.dataset.label = 'Копировать код';
       copyButton.innerHTML = `<i data-lucide="copy"></i><span>${t('Копировать код')}</span>`;
       header.append(copyButton);
+      const downloadButton = document.createElement('button');
+      downloadButton.className = 'code-download';
+      downloadButton.type = 'button';
+      downloadButton.dataset.codeDownload = 'true';
+      downloadButton.title = t('Скачать код');
+      downloadButton.setAttribute('aria-label', t('Скачать код'));
+      downloadButton.innerHTML = `<i data-lucide="download"></i><span>${t('Скачать')}</span>`;
+      header.append(downloadButton);
       pre.replaceWith(wrapper);
       wrapper.append(header, pre);
       setCodeBlockExpanded(wrapper, state.expanded === true);
@@ -3221,6 +3391,30 @@ ${SITE_READER_RULE_EN}`;
     });
   }
 
+  function addAnswerTableOfContents(container, messageId) {
+    if (!messageId || container.querySelector('.answer-toc')) return;
+    const headings = Array.from(container.querySelectorAll('h2, h3')).filter((heading) => !heading.closest('pre, code'));
+    if (headings.length < 3) return;
+    const safeMessageId = String(messageId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80) || 'answer';
+    const details = document.createElement('details');
+    details.className = 'answer-toc';
+    const summary = document.createElement('summary');
+    summary.textContent = `📑 ${t('Содержание ответа')} · ${headings.length}`;
+    const nav = document.createElement('nav');
+    nav.setAttribute('aria-label', t('Содержание ответа'));
+    headings.forEach((heading, index) => {
+      const id = `quasar-${safeMessageId}-section-${index + 1}`;
+      heading.id = id;
+      const link = document.createElement('a');
+      link.href = `#${id}`;
+      link.dataset.tocTarget = id;
+      link.textContent = heading.textContent.trim() || `${t('Раздел')} ${index + 1}`;
+      nav.append(link);
+    });
+    details.append(summary, nav);
+    container.prepend(details);
+  }
+
   function renderMarkdownInto(element, markdown, streaming = false, messageId = '') {
     markdown = cleanStreamText(markdown);
     captureCodeBlockStates(element, messageId);
@@ -3252,6 +3446,7 @@ ${SITE_READER_RULE_EN}`;
       } else {
         renderMathFallback(element);
       }
+      addAnswerTableOfContents(element, messageId);
     }
     if (streaming) {
       if (typeof window.renderMathInElement !== 'function') renderMathFallback(element);
@@ -3756,7 +3951,7 @@ ${SITE_READER_RULE_EN}`;
         if (action === 'regenerate' && (!isLast || streaming)) button.disabled = true;
         if (action === 'compress-message' && (streaming || !String(message.content || '').trim())) button.disabled = true;
         if (action === 'compress-message' && message.compressed) button.classList.add('active');
-        if ((action === 'like' && message.feedback === 'like') || (action === 'dislike' && message.feedback === 'dislike')) {
+        if ((action === 'like' && message.feedback === 'like') || (action === 'dislike' && message.feedback === 'dislike') || (action === 'favorite' && message.favorite === true)) {
           button.classList.add('active');
         }
         button.innerHTML = `<i data-lucide="${icon}"></i><span></span>`;
@@ -3796,6 +3991,7 @@ ${SITE_READER_RULE_EN}`;
         addAction('download-message-txt', 'file', 'Скачать ответ .txt');
         addAction('add-to-scratchpad', 'notebook-pen', 'В блокнот');
         addAction('share-answer-card', 'share-2', 'Поделиться карточкой');
+        addAction('favorite', 'star', message.favorite ? 'Убрать из избранного' : 'В избранное');
       }
       addAction('compress-message', message.compressed ? 'chevrons-down' : 'chevrons-up', message.compressed ? 'Развернуть ответ' : 'Сжать текст');
       addAction('regenerate', 'rotate-cw', 'Повторить ответ');
@@ -3854,7 +4050,8 @@ ${SITE_READER_RULE_EN}`;
       && cached.generating === generating
       && cached.compressed === compressed
       && cached.compressedContent === compressedContent
-      && cached.finishReason === finishReason) {
+      && cached.finishReason === finishReason
+      && cached.favorite === (message.favorite === true)) {
       return cached.element;
     }
     const element = createMessageElement(message, isLast);
@@ -3869,7 +4066,8 @@ ${SITE_READER_RULE_EN}`;
       generating,
       compressed,
       compressedContent,
-      finishReason
+      finishReason,
+      favorite: message.favorite === true
     });
     return element;
   }
@@ -3962,6 +4160,9 @@ ${SITE_READER_RULE_EN}`;
     renderProjects();
     renderProfile();
     renderMemory();
+    renderFavorites();
+    renderWelcomeGreeting();
+    maybeShowOnboarding();
     renderModelSelector();
     renderMode();
     renderConversation();
@@ -6626,7 +6827,8 @@ ${SITE_READER_RULE_EN}`;
 
   function syncThemeColor(theme) {
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'light' ? '#f5f7fb' : '#05060a');
+    const amoled = document.documentElement.classList.contains('amoled-mode');
+    if (meta) meta.setAttribute('content', amoled ? '#000000' : theme === 'light' ? '#f5f7fb' : '#05060a');
   }
 
   function renderThemeControls() {
@@ -6642,7 +6844,9 @@ ${SITE_READER_RULE_EN}`;
 
   function toggleTheme() {
     const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    if (appSettings && appSettings.amoled && next === 'light') appSettings.amoled = false;
     document.documentElement.dataset.theme = next;
+    document.documentElement.classList.toggle('amoled-mode', Boolean(appSettings && appSettings.amoled));
     try {
       localStorage.setItem(STORAGE.theme, next);
     } catch (error) {}
@@ -6978,6 +7182,20 @@ ${SITE_READER_RULE_EN}`;
         if (block) setCodeBlockExpanded(block, block.classList.contains('code-collapsed'));
         return;
       }
+      const tocLink = event.target.closest('[data-toc-target]');
+      if (tocLink) {
+        event.preventDefault();
+        const target = document.getElementById(tocLink.dataset.tocTarget);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const details = tocLink.closest('details');
+        if (details) details.open = false;
+        return;
+      }
+      const codeDownload = event.target.closest('[data-code-download]');
+      if (codeDownload) {
+        downloadCodeBlock(codeDownload);
+        return;
+      }
       const codeButton = event.target.closest('[data-code-copy]');
       if (codeButton) {
         const block = codeButton.closest('.code-block');
@@ -7032,6 +7250,10 @@ ${SITE_READER_RULE_EN}`;
         renderMessages();
         return;
       }
+      if (action === 'favorite') {
+        toggleFavorite(message);
+        return;
+      }
       if (action === 'copy-user-message') {
         const copied = await copyText(getMessageText(message));
         if (copied) showCopiedAction(actionButton);
@@ -7075,6 +7297,28 @@ ${SITE_READER_RULE_EN}`;
         return;
       }
     });
+    if (refs.favoritesButton) refs.favoritesButton.addEventListener('click', openFavorites);
+    if (refs.favoritesList) refs.favoritesList.addEventListener('click', (event) => {
+      const open = event.target.closest('[data-favorite-open]');
+      const download = event.target.closest('[data-favorite-download]');
+      const remove = event.target.closest('[data-favorite-remove]');
+      if (open) openFavorite(open.dataset.chatId, open.dataset.messageId);
+      if (download) {
+        const chat = chats.find((item) => item.id === download.dataset.chatId);
+        const message = chat && chat.messages.find((item) => item.id === download.dataset.messageId);
+        if (chat && message) downloadAssistantMessage(message, 'md', chat);
+      }
+      if (remove) {
+        const chat = chats.find((item) => item.id === remove.dataset.chatId);
+        const message = chat && chat.messages.find((item) => item.id === remove.dataset.messageId);
+        if (chat && message) {
+          setFavorite(chat, message, false);
+          showToast('Ответ убран из избранного', 'success');
+        }
+      }
+    });
+    if (refs.onboardingClose) refs.onboardingClose.addEventListener('click', dismissOnboarding);
+    if (refs.onboardingDone) refs.onboardingDone.addEventListener('click', dismissOnboarding);
     if (refs.memoryButton) refs.memoryButton.addEventListener('click', () => {
       renderMemory();
       openModal('memory-modal');
@@ -7800,6 +8044,7 @@ ${SITE_READER_RULE_EN}`;
         { value: 'light', label: 'Светлая (Apple Frost)' },
         { value: 'auto', label: 'Авто (системная)' }
       ]),
+      settingToggle('amoled', '🌑 AMOLED-режим', 'Полностью чёрный фон #000000 для экономии энергии'),
       settingChoice('accentColor', '🎨 Акцентный цвет подсветки', 'Цвет акцентов интерфейса', [
         { value: 'ice', label: 'Ледяной голубой' },
         { value: 'indigo', label: 'Сапфировый индиго' },
