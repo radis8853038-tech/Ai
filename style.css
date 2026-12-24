@@ -13675,3 +13675,7 @@ html[data-theme="light"] .workspace-context-menu {
     padding-bottom: 9px;
   }
 }
+
+.workspace-search[hidden] {
+  display: none !important;
+}
