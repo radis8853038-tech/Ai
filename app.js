@@ -174,8 +174,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const DEEP_THINK_MAX_TOKENS = 4000;
   const DEEP_THINK_MIN_ANSWER_TOKENS = 20;
   const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
-  const FIRST_BYTE_TIMEOUT_MS = 15000;
-  const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 60000;
+  const FIRST_BYTE_TIMEOUT_MS = 45000;
+  const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 90000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
   const COMPLEX_STREAM_STALL_TIMEOUT_MS = 60000;
   const INITIAL_STREAM_STALL_TIMEOUT_MS = 40000;
@@ -1641,6 +1641,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
             id: String(message.id || createId()),
             role: message.role,
             content: String(message.content || ''),
+            errorText: String(message.errorText || ''),
             reasoning: String(message.reasoning || ''),
             createdAt: Number(message.createdAt) || Date.now(),
             reasoningDuration: Number(message.reasoningDuration) || 0,
@@ -4106,7 +4107,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function getDisplayMessageContent(message) {
-    const content = message.compressed && message.compressedContent ? message.compressedContent : message.content || '';
+    const content = message.compressed && message.compressedContent ? message.compressedContent : message.content || message.errorText || '';
     return cleanStreamText(content);
   }
 
@@ -4547,6 +4548,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const generating = isGenerating;
     const compressed = message.compressed === true;
     const compressedContent = message.compressedContent || '';
+    const errorText = message.errorText || '';
     const finishReason = message.finishReason || null;
     const siteStateKey = getMessageSiteStateKey(message);
     if (cached
@@ -4559,6 +4561,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       && cached.generating === generating
       && cached.compressed === compressed
       && cached.compressedContent === compressedContent
+      && cached.errorText === errorText
       && cached.finishReason === finishReason
       && cached.favorite === (message.favorite === true)) {
       return cached.element;
@@ -4575,6 +4578,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       generating,
       compressed,
       compressedContent,
+      errorText,
       finishReason,
       favorite: message.favorite === true
     });
@@ -5567,6 +5571,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     });
   }
 
+  function isFailedAssistantMessage(message) {
+    return Boolean(message && message.role === 'assistant' && message.connectionError
+      && !String(message.content || '').trim() && !String(message.reasoning || '').trim());
+  }
+
   function toApiMessage(message) {
     if (ENABLE_VISION && message.role === 'user' && message.attachment && message.attachment.type === 'image') {
       return {
@@ -6231,7 +6240,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     });
   }
 
-  function createResponseWithFirstChunk(response, reader, firstChunk) {
+  function createResponseWithFirstChunk(response, reader, firstChunk, onCancel = () => {}, onDone = () => {}) {
+    let finished = false;
+    const finish = (reason, abort) => {
+      if (finished) return;
+      finished = true;
+      if (abort) onCancel(reason);
+      onDone();
+    };
     const body = new ReadableStream({
       start(controller) {
         controller.enqueue(firstChunk.value);
@@ -6240,15 +6256,18 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         try {
           const { done, value } = await reader.read();
           if (done) {
+            finish();
             controller.close();
             return;
           }
           controller.enqueue(value);
         } catch (error) {
+          finish(error, true);
           controller.error(error);
         }
       },
       async cancel(reason) {
+        finish(reason, true);
         try {
           await reader.cancel(reason);
         } catch (error) {}
@@ -6265,8 +6284,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     let timeoutId = null;
     let timedOut = false;
     let timeoutError = null;
+    let returnedResponse = false;
     const startedAt = Date.now();
-    const signal = controller.signal;
+    const attemptController = new AbortController();
+    const onAbort = () => attemptController.abort(controller.signal.reason);
+    if (controller.signal.aborted) onAbort();
+    else controller.signal.addEventListener('abort', onAbort, { once: true });
+    const cleanup = () => controller.signal.removeEventListener('abort', onAbort);
     const timeout = new Promise((_, reject) => {
       timeoutId = setTimeout(() => {
         timedOut = true;
@@ -6274,41 +6298,82 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         timeoutError.name = 'AbortError';
         timeoutError.code = 'FIRST_BYTE_TIMEOUT';
         reject(timeoutError);
-        controller.abort(timeoutError);
+        attemptController.abort(timeoutError);
       }, milliseconds);
     });
     try {
       const response = await Promise.race([
-        fetchWithRetry(url, { ...options, signal }),
+        fetchWithRetry(url, { ...options, signal: attemptController.signal }),
         timeout
       ]);
-      if (!response.ok || !response.body) return response;
+      if (!response.ok || !response.body) {
+        cleanup();
+        return response;
+      }
       const reader = response.body.getReader();
       const firstChunk = await Promise.race([reader.read(), timeout]);
       if (firstChunk.done) {
         reader.cancel().catch(() => {});
+        cleanup();
         throw new Error('EMPTY_RESPONSE');
       }
-      return createResponseWithFirstChunk(response, reader, firstChunk);
+      returnedResponse = true;
+      return createResponseWithFirstChunk(
+        response,
+        reader,
+        firstChunk,
+        (reason) => {
+          if (!attemptController.signal.aborted) attemptController.abort(reason);
+          cleanup();
+        },
+        cleanup
+      );
     } catch (error) {
+      cleanup();
       if (timedOut) {
         annotateConnectionError(timeoutError, url, startedAt, milliseconds);
         throw timeoutError;
+      }
+      if (controller.signal.aborted) {
+        const abortError = new Error('Запрос отменён');
+        abortError.name = 'AbortError';
+        throw abortError;
       }
       annotateConnectionError(error, url, startedAt);
       throw error;
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
+      if (!returnedResponse) cleanup();
     }
   }
 
   async function fetchWithBusyRetry(url, options, controller, onRetry, milliseconds = FIRST_BYTE_TIMEOUT_MS) {
+    const startedAt = Date.now();
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const response = await fetchWithFirstByteTimeout(url, options, controller, milliseconds);
-      if (response.status !== 429 || attempt === 2 || !appSettings.autoRetry) return response;
-      if (response.body) await response.body.cancel().catch(() => {});
-      if (onRetry) onRetry(attempt + 1);
-      await delayWithAbort(2500, controller.signal);
+      if (controller.signal.aborted) {
+        const error = new Error('Запрос отменён');
+        error.name = 'AbortError';
+        throw error;
+      }
+      try {
+        const response = await fetchWithFirstByteTimeout(url, options, controller, milliseconds);
+        const retryableStatus = response.status === 429 || response.status >= 500;
+        if (!retryableStatus || attempt === 2 || !appSettings.autoRetry) return response;
+        if (response.body) await response.body.cancel().catch(() => {});
+        if (onRetry) onRetry(attempt + 1);
+        await delayWithAbort(2500, controller.signal);
+      } catch (error) {
+        const code = getErrorCode(error);
+        const retryable = code === 'FIRST_BYTE_TIMEOUT' || code === 'NETWORK_ERROR' || code === 'EMPTY_RESPONSE';
+        if (!retryable || attempt >= 1 || !appSettings.autoRetry || controller.signal.aborted) {
+          error.waitMs = Math.max(0, Date.now() - startedAt);
+          error.waitSeconds = error.waitMs / 1000;
+          if (url && !error.workerUrl) error.workerUrl = String(url).slice(0, 2048);
+          throw error;
+        }
+        if (onRetry) onRetry(attempt + 1);
+        await delayWithAbort(2500, controller.signal);
+      }
     }
     throw new Error('HTTP_429');
   }
@@ -6404,7 +6469,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function buildRequestMessages(chat, assistantId, systemPrompt, contextOptions = {}) {
     const systemMessage = { role: 'system', content: systemPrompt };
-    const eligibleMessages = chat.messages.filter((message) => message.id !== assistantId);
+    const eligibleMessages = chat.messages.filter((message) => message.id !== assistantId && !isFailedAssistantMessage(message));
     const messages = eligibleMessages.map((message) => toApiMessage(message));
     const newQuestion = messages.pop();
     if (!newQuestion) return null;
@@ -6424,7 +6489,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (messageIndex < 0) return null;
     const language = assistantMessage.language === 'en' ? 'en' : 'ru';
     const systemMessage = { role: 'system', content: systemPrompt };
-    const messages = chat.messages.slice(0, messageIndex + 1).map((message) => {
+    const messages = chat.messages.slice(0, messageIndex + 1).filter((message) => !isFailedAssistantMessage(message)).map((message) => {
       if (message.id === assistantMessage.id) {
         return { role: 'assistant', content: message.content || message.reasoning || '' };
       }
@@ -6493,6 +6558,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
             id: createId(),
             role: 'assistant',
             content: '',
+            errorText: '',
             reasoning: '',
             createdAt: Date.now(),
             reasoningDuration: 0,
@@ -6519,6 +6585,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     assistantMessage.generationMode = requestMode === 'think' ? 'DeepThink' : requestSelectedModel === 'coder' ? 'Coder' : assistantMessage.model === DEFAULT_MODEL ? 'Quasar Pro' : 'Quasar Flash';
     assistantMessage.generationDuration = 0;
     assistantMessage.connectionError = null;
+    assistantMessage.errorText = '';
     if (!isContinuation && !isRegeneration) chat.messages.push(assistantMessage);
     chat.updatedAt = Date.now();
     const state = createStreamState(chat, assistantMessage, isContinuation, requestMode === 'think');
@@ -6740,6 +6807,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       if (aiRequestStarted && !isAbort && !['MESSAGE_TOO_LARGE', 'DAILY_LIMIT_EXCEEDED'].includes(errorCode)) {
         annotateConnectionError(error, PROXY_URL, generationStartedAt);
         assistantMessage.connectionError = serializeConnectionError(error);
+        if (!hasNewResponse) assistantMessage.errorText = getConnectionErrorReason(assistantMessage.connectionError);
       }
       const preserveFailedMessage = !isContinuation && !isRegeneration && !isAbort
         && (Boolean(assistantMessage.connectionError) || assistantMessage.siteStatus === 'error' || assistantMessage.siteStatus === 'partial');
