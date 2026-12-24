@@ -911,7 +911,32 @@ ${SITE_READER_RULE_EN}`;
     'Компьютер': 'Computer',
     'Скачать .html': 'Download .html',
     'Размер экрана': 'Screen size',
-    'Предпросмотр не найден': 'Preview not found'
+    'Предпросмотр не найден': 'Preview not found',
+    'Навигация': 'Navigation',
+    'Проекты': 'Projects',
+    'Избранное': 'Favorites',
+    'Профиль и настройки': 'Profile and settings',
+    'Поиск по всем чатам...': 'Search all chats...',
+    'Поиск по всем чатам': 'Search all chats',
+    'Все диалоги': 'All chats',
+    'Новый проект': 'New project',
+    'Проектов пока нет': 'No projects yet',
+    'Назад к проектам': 'Back to projects',
+    'Редактировать проект': 'Edit project',
+    'Инструкция проекта': 'Project instruction',
+    'Инструкция не добавлена': 'No instruction added',
+    'Новый чат в этом проекте': 'New chat in this project',
+    'В этом проекте пока нет чатов': 'No chats in this project yet',
+    'Убрать из проекта': 'Remove from project',
+    'Чат убран из проекта': 'Chat removed from project',
+    'Переименовать': 'Rename',
+    'Переместить в проект': 'Move to project',
+    'Сохранить чат в HTML': 'Save chat as HTML',
+    'Закрепить': 'Pin',
+    'Открепить': 'Unpin',
+    'Чат закреплён': 'Chat pinned',
+    'Чат откреплён': 'Chat unpinned',
+    'Чат перемещён в проект.': 'Chat moved to project.'
   };
 
   function t(text, vars = {}) {
@@ -935,9 +960,16 @@ ${SITE_READER_RULE_EN}`;
     sidebarToggle: $('sidebar-toggle'),
     newChatButton: $('new-chat-button'),
     topbarNewChat: $('topbar-new-chat'),
+    sidebarHistoryButton: $('sidebar-history-button'),
+    sidebarProjectsButton: $('sidebar-projects-button'),
+    sidebarFavoritesNav: $('sidebar-favorites-nav'),
+    sidebarHistoryCount: $('sidebar-history-count'),
+    sidebarProjectsCount: $('sidebar-projects-count'),
+    sidebarFavoritesCount: $('sidebar-favorites-count'),
     focusModeToggle: $('focus-mode-toggle'),
     hotkeysButton: $('hotkeys-button'),
     paletteButton: $('palette-button'),
+    topbarProfileButton: $('topbar-profile-button'),
     paletteModal: $('palette-modal'),
     paletteInput: $('palette-input'),
     paletteResults: $('palette-results'),
@@ -946,6 +978,13 @@ ${SITE_READER_RULE_EN}`;
     chatSearchClear: $('chat-search-clear'),
     chatList: $('chat-list'),
     chatCount: $('chat-count'),
+    historyModal: $('history-modal'),
+    historySearch: $('history-search'),
+    historySearchClear: $('history-search-clear'),
+    historyList: $('history-list'),
+    projectsWorkspaceModal: $('projects-workspace-modal'),
+    projectsWorkspaceBody: $('projects-workspace-body'),
+    workspaceNewProject: $('workspace-new-project'),
     brandName: $('brand-name'),
     brandStatus: $('brand-status'),
     currentChatTitle: $('current-chat-title'),
@@ -1833,6 +1872,12 @@ ${SITE_READER_RULE_EN}`;
   let activeProjectId = null;
   let editingProjectId = null;
   let moveChatId = null;
+  let workspaceProjectId = null;
+  let workspaceContextMenu = null;
+  let workspaceMenuChatId = null;
+  let workspaceMenuAnchor = null;
+  let workspaceMenuInProject = false;
+  let workspaceDeleteConfirmId = null;
   let pendingQuote = '';
   let selectionPillTimer = null;
   let projectsCollapsed = readStorage('quasar_projects_collapsed_v1', false) === true;
@@ -2031,6 +2076,8 @@ ${SITE_READER_RULE_EN}`;
     if (refs.favoritesButtonLabel) {
       refs.favoritesButtonLabel.textContent = currentLanguage === 'en' ? `⭐ Favorites (${entries.length})` : `⭐ Избранное (${entries.length})`;
     }
+    if (refs.sidebarFavoritesNav) refs.sidebarFavoritesNav.hidden = entries.length === 0;
+    if (refs.sidebarFavoritesCount) refs.sidebarFavoritesCount.textContent = String(entries.length);
     if (!refs.favoritesList) return;
     refs.favoritesList.replaceChildren();
     if (!entries.length) {
@@ -3128,6 +3175,10 @@ ${SITE_READER_RULE_EN}`;
     }
     if (id === 'memory-modal') resetClearMemoryConfirmation();
     if (id === 'edit-message-modal') editingMessageId = null;
+    if (id === 'history-modal' || id === 'projects-workspace-modal') {
+      closeWorkspaceContextMenu();
+      if (id === 'projects-workspace-modal') workspaceProjectId = null;
+    }
     if (lastFocusedElement && lastFocusedElement.isConnected) {
       lastFocusedElement.focus();
     }
@@ -3270,6 +3321,7 @@ ${SITE_READER_RULE_EN}`;
       })
       .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
     refs.chatCount.textContent = String(chats.length);
+    if (refs.sidebarHistoryCount) refs.sidebarHistoryCount.textContent = String(chats.length);
     refs.chatList.replaceChildren();
     if (!filtered.length) {
       const empty = document.createElement('div');
@@ -4701,6 +4753,8 @@ ${SITE_READER_RULE_EN}`;
     renderProfile();
     renderMemory();
     renderFavorites();
+    renderHistoryWorkspace();
+    renderProjectsWorkspace();
     renderWelcomeGreeting();
     maybeShowOnboarding();
     renderModelSelector();
@@ -8338,6 +8392,7 @@ ${SITE_READER_RULE_EN}`;
     }
     window.addEventListener('resize', syncViewportHeight);
     window.addEventListener('resize', updateConversationProgress, { passive: true });
+    bindWorkspaceEvents();
   }
 
   function loadProjects() {
@@ -8373,6 +8428,7 @@ ${SITE_READER_RULE_EN}`;
   function renderProjects() {
     if (!refs.projectsList) return;
     refs.projectsCount.textContent = String(projects.length);
+    if (refs.sidebarProjectsCount) refs.sidebarProjectsCount.textContent = String(projects.length);
     refs.projectsList.replaceChildren();
     const allRow = document.createElement('button');
     allRow.type = 'button';
@@ -8505,6 +8561,7 @@ ${SITE_READER_RULE_EN}`;
     closeModal('project-modal');
     renderProjects();
     renderChatList();
+    renderProjectsWorkspace();
   }
 
   function deleteProject() {
@@ -8565,6 +8622,404 @@ ${SITE_READER_RULE_EN}`;
     closeModal('move-chat-modal');
     renderAll();
     showToast(projectId ? 'Чат перемещён в проект.' : 'Чат возвращён в общий список.', 'success');
+  }
+
+  function formatWorkspaceChatDate(chat) {
+    const timestamp = Number(chat.updatedAt || chat.createdAt) || Date.now();
+    return new Date(timestamp).toLocaleString(currentLanguage === 'en' ? 'en-GB' : 'ru-RU', {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
+
+  function getWorkspaceChatPreview(chat, query = '') {
+    if (query) {
+      const snippet = getChatSearchSnippet(chat, query);
+      if (snippet) return snippet;
+    }
+    const messages = Array.isArray(chat.messages) ? chat.messages : [];
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const content = String(messages[index].content || '').replace(/\s+/g, ' ').trim();
+      if (content) return content.length > 160 ? `${content.slice(0, 160)}…` : content;
+    }
+    return t('Новый диалог');
+  }
+
+  function openWorkspaceChat(chatId) {
+    closeWorkspaceContextMenu();
+    switchChat(chatId);
+    if (activeChatId === chatId) {
+      closeModal('history-modal');
+      closeModal('projects-workspace-modal');
+    }
+  }
+
+  function createWorkspaceChatItem(chat, query, inProject) {
+    const item = document.createElement('article');
+    item.className = 'workspace-chat-item';
+    item.dataset.chatId = chat.id;
+    const open = document.createElement('button');
+    open.className = 'workspace-chat-open';
+    open.type = 'button';
+    const title = document.createElement('span');
+    title.className = 'workspace-chat-title';
+    title.textContent = chat.title;
+    const preview = document.createElement('span');
+    preview.className = 'workspace-chat-preview';
+    preview.textContent = getWorkspaceChatPreview(chat, query);
+    const date = document.createElement('span');
+    date.className = 'workspace-chat-date';
+    date.textContent = formatWorkspaceChatDate(chat);
+    open.append(title, preview, date);
+    open.addEventListener('click', () => openWorkspaceChat(chat.id));
+    const more = document.createElement('button');
+    more.className = 'workspace-chat-more';
+    more.type = 'button';
+    more.textContent = '•••';
+    more.title = t('Действия с чатом');
+    more.setAttribute('aria-label', t('Действия с чатом'));
+    more.setAttribute('aria-haspopup', 'menu');
+    more.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (workspaceMenuChatId === chat.id && workspaceContextMenu && !workspaceContextMenu.hidden) closeWorkspaceContextMenu();
+      else openWorkspaceChatMenu(chat.id, more, inProject);
+    });
+    item.append(open, more);
+    return item;
+  }
+
+  function createWorkspaceChatSection(title, items, query, inProject) {
+    const section = document.createElement('section');
+    section.className = 'workspace-chat-section';
+    const heading = document.createElement('h3');
+    heading.className = 'workspace-section-title';
+    heading.textContent = title;
+    const list = document.createElement('div');
+    list.className = 'workspace-chat-list';
+    items.forEach((chat) => list.append(createWorkspaceChatItem(chat, query, inProject)));
+    section.append(heading, list);
+    return section;
+  }
+
+  function renderHistoryWorkspace() {
+    if (!refs.historyModal || refs.historyModal.hidden || !refs.historyList) return;
+    const query = refs.historySearch ? refs.historySearch.value.trim() : '';
+    const normalizedQuery = query.toLocaleLowerCase(currentLanguage === 'en' ? 'en' : 'ru');
+    if (refs.historySearchClear) refs.historySearchClear.hidden = !query;
+    const filtered = chats
+      .filter((chat) => {
+        if (!normalizedQuery) return true;
+        const inTitle = chat.title.toLocaleLowerCase().includes(normalizedQuery);
+        const inMessages = chat.messages.some((message) => `${message.content || ''}\n${message.reasoning || ''}`.toLocaleLowerCase().includes(normalizedQuery));
+        return inTitle || inMessages;
+      })
+      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
+    refs.historyList.replaceChildren();
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'workspace-empty';
+      empty.textContent = t(query ? 'Ничего не найдено. Попробуйте другой запрос.' : 'Здесь появятся ваши диалоги.');
+      refs.historyList.append(empty);
+      return;
+    }
+    const pinned = filtered.filter((chat) => chat.pinned);
+    const others = filtered.filter((chat) => !chat.pinned);
+    if (pinned.length) refs.historyList.append(createWorkspaceChatSection(`📌 ${t('Закреплённые')}`, pinned, normalizedQuery, false));
+    if (others.length) refs.historyList.append(createWorkspaceChatSection(t('Все диалоги'), others, normalizedQuery, false));
+  }
+
+  function openHistoryWorkspace() {
+    closeMobileSidebar();
+    toggleProfileMenu(false);
+    closeWorkspaceContextMenu();
+    if (refs.historySearch) refs.historySearch.value = '';
+    openModal('history-modal');
+    renderHistoryWorkspace();
+    setTimeout(() => {
+      if (refs.historySearch) refs.historySearch.focus();
+    }, 60);
+  }
+
+  function renderProjectWorkspaceList() {
+    if (!projects.length) {
+      const empty = document.createElement('div');
+      empty.className = 'workspace-empty';
+      empty.textContent = t('Проектов пока нет');
+      refs.projectsWorkspaceBody.append(empty);
+      return;
+    }
+    const sorted = [...projects].sort((a, b) => a.name.localeCompare(b.name, currentLanguage === 'en' ? 'en' : 'ru'));
+    sorted.forEach((project) => {
+      const card = document.createElement('button');
+      card.className = `workspace-project-card project-color-${project.color}`;
+      card.type = 'button';
+      const icon = document.createElement('span');
+      icon.className = 'workspace-project-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = project.icon;
+      const copy = document.createElement('span');
+      copy.className = 'workspace-project-copy';
+      const name = document.createElement('strong');
+      name.textContent = project.name;
+      const instruction = document.createElement('small');
+      instruction.textContent = project.instruction || t('Инструкция не добавлена');
+      const count = document.createElement('small');
+      count.textContent = `${chats.filter((chat) => chat.projectId === project.id).length} ${t('Диалоги')}`;
+      copy.append(name, instruction, count);
+      const arrow = document.createElement('span');
+      arrow.className = 'workspace-project-arrow';
+      arrow.setAttribute('aria-hidden', 'true');
+      arrow.textContent = '→';
+      card.append(icon, copy, arrow);
+      card.addEventListener('click', () => {
+        workspaceProjectId = project.id;
+        renderProjectsWorkspace();
+      });
+      refs.projectsWorkspaceBody.append(card);
+    });
+  }
+
+  function renderProjectWorkspaceDetail(project) {
+    const back = document.createElement('button');
+    back.className = 'workspace-back-button';
+    back.type = 'button';
+    back.innerHTML = '<i data-lucide="arrow-left"></i><span></span>';
+    back.querySelector('span').textContent = t('Назад к проектам');
+    back.addEventListener('click', () => {
+      workspaceProjectId = null;
+      renderProjectsWorkspace();
+    });
+    const head = document.createElement('div');
+    head.className = `workspace-project-detail-head project-color-${project.color}`;
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'workspace-project-detail-title';
+    const icon = document.createElement('span');
+    icon.className = 'workspace-project-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = project.icon;
+    const name = document.createElement('h3');
+    name.textContent = project.name;
+    titleWrap.append(icon, name);
+    const edit = document.createElement('button');
+    edit.className = 'secondary-button';
+    edit.type = 'button';
+    edit.innerHTML = '<i data-lucide="pencil"></i><span></span>';
+    edit.querySelector('span').textContent = t('Редактировать проект');
+    edit.addEventListener('click', () => openProjectModal(project.id));
+    head.append(titleWrap, edit);
+    const instruction = document.createElement('div');
+    instruction.className = 'workspace-project-instruction';
+    const instructionLabel = document.createElement('small');
+    instructionLabel.textContent = t('Инструкция проекта');
+    const instructionText = document.createElement('p');
+    instructionText.textContent = project.instruction || t('Инструкция не добавлена');
+    instruction.append(instructionLabel, instructionText);
+    const newChatButton = document.createElement('button');
+    newChatButton.className = 'primary-button workspace-project-new-chat';
+    newChatButton.type = 'button';
+    newChatButton.innerHTML = '<span aria-hidden="true">＋</span><span></span>';
+    newChatButton.querySelector('span:last-child').textContent = t('Новый чат в этом проекте');
+    newChatButton.addEventListener('click', () => {
+      if (!requireAuth()) return;
+      setActiveProject(project.id);
+      closeModal('projects-workspace-modal');
+      newChat();
+    });
+    const projectChats = chats
+      .filter((chat) => chat.projectId === project.id)
+      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt);
+    const listTitle = document.createElement('h3');
+    listTitle.className = 'workspace-section-title';
+    listTitle.textContent = `${t('Все диалоги')} (${projectChats.length})`;
+    const list = document.createElement('div');
+    list.className = 'workspace-chat-list';
+    if (!projectChats.length) {
+      const empty = document.createElement('div');
+      empty.className = 'workspace-empty';
+      empty.textContent = t('В этом проекте пока нет чатов');
+      list.append(empty);
+    } else {
+      projectChats.forEach((chat) => list.append(createWorkspaceChatItem(chat, '', true)));
+    }
+    refs.projectsWorkspaceBody.append(back, head, instruction, newChatButton, listTitle, list);
+  }
+
+  function renderProjectsWorkspace() {
+    if (!refs.projectsWorkspaceModal || refs.projectsWorkspaceModal.hidden || !refs.projectsWorkspaceBody) return;
+    if (workspaceProjectId && !getProject(workspaceProjectId)) workspaceProjectId = null;
+    if (refs.workspaceNewProject) refs.workspaceNewProject.hidden = Boolean(workspaceProjectId);
+    refs.projectsWorkspaceBody.replaceChildren();
+    if (workspaceProjectId) renderProjectWorkspaceDetail(getProject(workspaceProjectId));
+    else renderProjectWorkspaceList();
+    refreshIcons();
+  }
+
+  function openProjectsWorkspace(projectId = null) {
+    closeMobileSidebar();
+    toggleProfileMenu(false);
+    closeWorkspaceContextMenu();
+    workspaceProjectId = projectId && getProject(projectId) ? projectId : null;
+    openModal('projects-workspace-modal');
+    renderProjectsWorkspace();
+  }
+
+  function getWorkspaceContextMenu() {
+    if (!workspaceContextMenu) {
+      workspaceContextMenu = document.createElement('div');
+      workspaceContextMenu.className = 'workspace-context-menu';
+      workspaceContextMenu.setAttribute('role', 'menu');
+      workspaceContextMenu.hidden = true;
+      document.body.append(workspaceContextMenu);
+    }
+    return workspaceContextMenu;
+  }
+
+  function closeWorkspaceContextMenu() {
+    if (workspaceContextMenu) workspaceContextMenu.hidden = true;
+    workspaceMenuChatId = null;
+    workspaceMenuAnchor = null;
+    workspaceMenuInProject = false;
+    workspaceDeleteConfirmId = null;
+  }
+
+  function positionWorkspaceContextMenu(menu, anchor) {
+    const rect = anchor.getBoundingClientRect();
+    const margin = 8;
+    menu.style.left = '0px';
+    menu.style.top = '0px';
+    const width = menu.offsetWidth;
+    const height = menu.offsetHeight;
+    const left = Math.max(margin, Math.min(rect.right - width, window.innerWidth - width - margin));
+    let top = rect.bottom + 6;
+    if (top + height > window.innerHeight - margin) top = rect.top - height - 6;
+    top = Math.max(margin, Math.min(top, window.innerHeight - height - margin));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  }
+
+  function showWorkspaceChatMenu(chatId, anchor, inProject) {
+    const chat = chats.find((item) => item.id === chatId);
+    if (!chat || !anchor || !anchor.isConnected) return;
+    workspaceMenuChatId = chatId;
+    workspaceMenuAnchor = anchor;
+    workspaceMenuInProject = inProject;
+    const menu = getWorkspaceContextMenu();
+    menu.replaceChildren();
+    const addAction = (action, emoji, label, danger = false) => {
+      const button = document.createElement('button');
+      button.className = `workspace-context-action${danger ? ' danger' : ''}`;
+      button.type = 'button';
+      button.setAttribute('role', 'menuitem');
+      const icon = document.createElement('span');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = emoji;
+      const copy = document.createElement('span');
+      copy.textContent = t(label);
+      button.append(icon, copy);
+      button.addEventListener('click', () => handleWorkspaceMenuAction(action));
+      menu.append(button);
+    };
+    if (workspaceDeleteConfirmId === chatId) {
+      addAction('delete-confirm', '🗑️', 'Точно удалить?', true);
+      addAction('cancel-delete', '✖️', 'Отмена');
+    } else if (inProject) {
+      addAction('remove-from-project', '📂', 'Убрать из проекта');
+      addAction('rename', '✏️', 'Переименовать');
+      addAction('delete', '🗑️', 'Удалить чат', true);
+    } else {
+      addAction(chat.pinned ? 'unpin' : 'pin', '📌', chat.pinned ? 'Открепить' : 'Закрепить');
+      addAction('rename', '✏️', 'Переименовать');
+      addAction('move-to-project', '📁', 'Переместить в проект');
+      addAction('export-html', '🌐', 'Сохранить чат в HTML');
+      addAction('delete', '🗑️', 'Удалить чат', true);
+    }
+    menu.hidden = false;
+    positionWorkspaceContextMenu(menu, anchor);
+  }
+
+  function openWorkspaceChatMenu(chatId, anchor, inProject) {
+    closeWorkspaceContextMenu();
+    showWorkspaceChatMenu(chatId, anchor, inProject);
+  }
+
+  function handleWorkspaceMenuAction(action) {
+    const chatId = workspaceMenuChatId;
+    const anchor = workspaceMenuAnchor;
+    const inProject = workspaceMenuInProject;
+    const chat = chats.find((item) => item.id === chatId);
+    if (!chat) {
+      closeWorkspaceContextMenu();
+      return;
+    }
+    if (action === 'delete') {
+      workspaceDeleteConfirmId = chatId;
+      showWorkspaceChatMenu(chatId, anchor, inProject);
+      return;
+    }
+    if (action === 'cancel-delete') {
+      workspaceDeleteConfirmId = null;
+      showWorkspaceChatMenu(chatId, anchor, inProject);
+      return;
+    }
+    closeWorkspaceContextMenu();
+    if (action === 'delete-confirm') {
+      deleteChat(chatId);
+      return;
+    }
+    if (action === 'pin' || action === 'unpin') {
+      chat.pinned = action === 'pin';
+      saveChats();
+      renderAll();
+      showToast(chat.pinned ? 'Чат закреплён' : 'Чат откреплён', 'success');
+      return;
+    }
+    if (action === 'rename') openRename(chatId);
+    if (action === 'move-to-project') openMoveChatModal(chatId);
+    if (action === 'export-html') exportChatHtml(chatId);
+    if (action === 'remove-from-project') {
+      chat.projectId = null;
+      chat.updatedAt = Date.now();
+      saveChats();
+      renderAll();
+      showToast('Чат убран из проекта', 'success');
+    }
+  }
+
+  function bindWorkspaceEvents() {
+    if (refs.sidebarHistoryButton) refs.sidebarHistoryButton.addEventListener('click', openHistoryWorkspace);
+    if (refs.sidebarProjectsButton) refs.sidebarProjectsButton.addEventListener('click', () => openProjectsWorkspace());
+    if (refs.sidebarFavoritesNav) refs.sidebarFavoritesNav.addEventListener('click', openFavorites);
+    if (refs.topbarProfileButton) {
+      refs.topbarProfileButton.addEventListener('click', () => {
+        if (window.matchMedia('(max-width: 900px)').matches) {
+          if (!refs.appShell.classList.contains('sidebar-open')) openMobileSidebar();
+        } else {
+          refs.appShell.classList.remove('sidebar-collapsed');
+          refs.sidebarToggle.setAttribute('aria-expanded', 'true');
+        }
+        toggleProfileMenu(true);
+        if (refs.profileMoreButton) refs.profileMoreButton.focus();
+      });
+    }
+    if (refs.historySearch) refs.historySearch.addEventListener('input', renderHistoryWorkspace);
+    if (refs.historySearchClear) {
+      refs.historySearchClear.addEventListener('click', () => {
+        if (!refs.historySearch) return;
+        refs.historySearch.value = '';
+        renderHistoryWorkspace();
+        refs.historySearch.focus();
+      });
+    }
+    if (refs.workspaceNewProject) refs.workspaceNewProject.addEventListener('click', () => openProjectModal());
+    document.addEventListener('click', (event) => {
+      if (!event.target.closest('.workspace-context-menu') && !event.target.closest('.workspace-chat-more')) closeWorkspaceContextMenu();
+    });
+    window.addEventListener('resize', closeWorkspaceContextMenu);
+    document.addEventListener('scroll', () => {
+      if (workspaceContextMenu && !workspaceContextMenu.hidden) closeWorkspaceContextMenu();
+    }, true);
   }
 
   function hideSelectionPill() {
@@ -8676,6 +9131,8 @@ ${SITE_READER_RULE_EN}`;
     if (action === 'auth-register') openAuth('register');
     if (action === 'logout') logout();
     if (action === 'new-chat') newChat();
+    if (action === 'history') openHistoryWorkspace();
+    if (action === 'projects') openProjectsWorkspace();
     if (action === 'limits') openFreeLimits();
     if (action === 'memory') {
       renderMemory();
