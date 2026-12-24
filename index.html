@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=39">
+  <link rel="stylesheet" href="style.css?v=40">
   <link rel="stylesheet" href="legal.css">
 </head>
 <body>
@@ -152,17 +152,21 @@
         <div class="sidebar-bottom">
           <div class="profile-card" id="profile-card">
             <div class="profile-head">
-              <div class="avatar" aria-hidden="true">Q</div>
+              <div class="avatar" id="profile-avatar" aria-hidden="true">Q</div>
               <div class="profile-copy">
                 <div class="profile-name-row">
-                  <strong data-i18n="Пользователь">Пользователь</strong>
+                  <strong id="profile-name">Пользователь</strong>
                   <span class="plan-badge" id="plan-badge">Free</span>
                 </div>
                 <small id="plan-expiry" data-i18n="Тариф: Free (Бесплатный доступ)">Тариф: Free (Бесплатный доступ)</small>
+                <small class="profile-email" id="profile-email" hidden></small>
               </div>
               <button class="profile-more-button" id="profile-more-button" type="button" aria-label="Меню профиля" data-i18n-aria-label="Меню профиля" aria-haspopup="menu" aria-expanded="false" aria-controls="profile-menu">•••</button>
             </div>
             <div class="profile-menu" id="profile-menu" role="menu" aria-label="Меню профиля" data-i18n-aria-label="Меню профиля" hidden>
+              <button type="button" role="menuitem" data-profile-action="auth-login" id="profile-auth-login"><span aria-hidden="true">🔐</span><span data-i18n="Войти">Войти</span></button>
+              <button type="button" role="menuitem" data-profile-action="auth-register" id="profile-auth-register"><span aria-hidden="true">✨</span><span data-i18n="Регистрация">Регистрация</span></button>
+              <button type="button" role="menuitem" data-profile-action="logout" id="profile-logout" hidden><span aria-hidden="true">↪</span><span data-i18n="Выйти">Выйти</span></button>
               <button type="button" role="menuitem" data-profile-action="new-chat"><span aria-hidden="true">➕</span><span data-i18n="Новый чат">Новый чат</span></button>
               <button type="button" role="menuitem" data-profile-action="limits"><span aria-hidden="true">📊</span><span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span></button>
               <button type="button" role="menuitem" data-profile-action="memory"><span aria-hidden="true">🧠</span><span id="profile-menu-memory-label">🧠 Память о пользователе (0)</span></button>
@@ -197,6 +201,10 @@
               <div class="progress-track"><div class="progress-fill upload-fill" id="upload-usage-bar"></div></div>
             </div>
           </div>
+          <button class="settings-button" id="auth-button" type="button">
+            <i data-lucide="log-in"></i>
+            <span id="auth-button-label">Войти или создать аккаунт</span>
+          </button>
           <button class="settings-button sidebar-theme-button" id="sidebar-theme-toggle" type="button">
             <i data-lucide="sun"></i>
             <span data-i18n="Сменить тему">Сменить тему</span>
@@ -652,6 +660,58 @@
     </section>
   </div>
 
+  <div class="modal auth-modal" id="auth-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="auth-modal"></div>
+    <section class="modal-card auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <div class="modal-head auth-head">
+        <div><span class="modal-eyebrow">Quasar AI</span><h2 id="auth-title">Вход в Quasar</h2></div>
+        <button class="icon-button" type="button" data-close-modal="auth-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <p class="modal-subtitle auth-subtitle" data-i18n="Войдите в аккаунт или создайте новый, чтобы персонализировать Quasar.">Войдите в аккаунт или создайте новый, чтобы персонализировать Quasar.</p>
+      <div class="auth-tabs" role="tablist" aria-label="Вход или регистрация" data-i18n-aria-label="Вход или регистрация">
+        <button id="auth-login-tab" type="button" role="tab" aria-selected="true" aria-controls="auth-login-panel" data-auth-tab="login" data-i18n="Вход">Вход</button>
+        <button id="auth-register-tab" type="button" role="tab" aria-selected="false" aria-controls="auth-register-panel" data-auth-tab="register" tabindex="-1" data-i18n="Регистрация">Регистрация</button>
+      </div>
+      <div class="auth-panel" id="auth-login-panel" role="tabpanel" aria-labelledby="auth-login-tab">
+        <form class="auth-form" id="login-form" novalidate>
+          <label class="field-label" for="login-email" data-i18n="Email">Email</label>
+          <input class="text-input" id="login-email" name="email" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com" required>
+          <label class="field-label" for="login-password" data-i18n="Пароль">Пароль</label>
+          <div class="auth-password-wrap">
+            <input class="text-input auth-password-input" id="login-password" name="password" type="password" maxlength="256" autocomplete="current-password" required>
+            <button class="auth-password-toggle" type="button" data-auth-toggle="login-password" aria-label="Показать пароль" aria-pressed="false" title="Показать пароль"><i data-lucide="eye"></i></button>
+          </div>
+          <p class="auth-error" id="login-error" role="alert" hidden></p>
+          <button class="primary-button auth-submit" type="submit" data-i18n="Войти">Войти</button>
+          <p class="auth-switch"><span data-i18n="Нет аккаунта?">Нет аккаунта?</span><button type="button" data-auth-switch="register" data-i18n="Создать аккаунт">Создать аккаунт</button></p>
+        </form>
+      </div>
+      <div class="auth-panel" id="auth-register-panel" role="tabpanel" aria-labelledby="auth-register-tab" hidden>
+        <form class="auth-form" id="register-form" novalidate>
+          <label class="field-label" for="register-name" data-i18n="Имя">Имя</label>
+          <input class="text-input" id="register-name" name="name" type="text" maxlength="40" autocomplete="name" placeholder="Как к вам обращаться?" data-i18n-placeholder="Как к вам обращаться?" required>
+          <label class="field-label" for="register-email" data-i18n="Email">Email</label>
+          <input class="text-input" id="register-email" name="email" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com" required>
+          <label class="field-label" for="register-password" data-i18n="Пароль">Пароль</label>
+          <div class="auth-password-wrap">
+            <input class="text-input auth-password-input" id="register-password" name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" aria-describedby="register-password-hint" required>
+            <button class="auth-password-toggle" type="button" data-auth-toggle="register-password" aria-label="Показать пароль" aria-pressed="false" title="Показать пароль"><i data-lucide="eye"></i></button>
+          </div>
+          <small class="auth-field-hint" id="register-password-hint" data-i18n="Не менее 8 символов">Не менее 8 символов</small>
+          <label class="field-label" for="register-confirm-password" data-i18n="Повторите пароль">Повторите пароль</label>
+          <div class="auth-password-wrap">
+            <input class="text-input auth-password-input" id="register-confirm-password" name="confirmPassword" type="password" maxlength="256" autocomplete="new-password" required>
+            <button class="auth-password-toggle" type="button" data-auth-toggle="register-confirm-password" aria-label="Показать пароль" aria-pressed="false" title="Показать пароль"><i data-lucide="eye"></i></button>
+          </div>
+          <p class="auth-error" id="register-error" role="alert" hidden></p>
+          <button class="primary-button auth-submit" type="submit" data-i18n="Создать аккаунт">Создать аккаунт</button>
+          <p class="auth-switch"><span data-i18n="Уже есть аккаунт?">Уже есть аккаунт?</span><button type="button" data-auth-switch="login" data-i18n="Войти">Войти</button></p>
+        </form>
+      </div>
+      <p class="auth-note" data-i18n="Демо-режим: аккаунт и хеш пароля хранятся только в этом браузере.">Демо-режим: аккаунт и хеш пароля хранятся только в этом браузере.</p>
+    </section>
+  </div>
+
   <div class="modal settings-modal" id="settings-modal" hidden>
     <div class="modal-backdrop" data-close-modal="settings-modal"></div>
     <section class="modal-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -726,6 +786,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=47"></script>
+  <script defer src="app.js?v=48"></script>
 </body>
 </html>
