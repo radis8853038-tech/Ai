@@ -982,6 +982,8 @@ ${SITE_READER_RULE_EN}`;
     dynamicIslandStatus: $('dynamic-island-status'),
     dynamicIslandTimer: $('dynamic-island-timer'),
     conversation: $('conversation'),
+    conversationProgress: $('conversation-progress'),
+    conversationProgressBar: $('conversation-progress-bar'),
     scrollDownButton: $('scroll-down-button'),
     welcomeScreen: $('welcome-screen'),
     messageList: $('message-list'),
@@ -3536,6 +3538,15 @@ ${SITE_READER_RULE_EN}`;
     refs.scrollDownButton.hidden = !userScrolledUp || !hasMessages;
   }
 
+  function updateConversationProgress() {
+    if (!refs.conversationProgress || !refs.conversationProgressBar) return;
+    const element = refs.conversation;
+    const maximum = element.scrollHeight - element.clientHeight;
+    const progress = maximum > 0 ? Math.min(1, Math.max(0, element.scrollTop / maximum)) : 0;
+    refs.conversationProgress.hidden = element.classList.contains('welcome-active') || maximum <= 0;
+    refs.conversationProgressBar.style.width = `${Math.round(progress * 100)}%`;
+  }
+
   function beginProgrammaticScroll() {
     isProgrammaticScroll = true;
     userScrolledUp = false;
@@ -3549,6 +3560,7 @@ ${SITE_READER_RULE_EN}`;
   }
 
   function handleConversationScroll() {
+    updateConversationProgress();
     refs.conversation.classList.add('is-scrolling');
     if (scrollbarTimer) clearTimeout(scrollbarTimer);
     scrollbarTimer = setTimeout(() => {
@@ -4670,6 +4682,7 @@ ${SITE_READER_RULE_EN}`;
     renderModelSelector();
     renderMode();
     renderConversation();
+    updateConversationProgress();
     renderAttachmentPreview();
     renderComposerState();
     renderDynamicIsland();
@@ -8328,6 +8341,7 @@ ${SITE_READER_RULE_EN}`;
       window.visualViewport.addEventListener('scroll', syncViewportHeight);
     }
     window.addEventListener('resize', syncViewportHeight);
+    window.addEventListener('resize', updateConversationProgress, { passive: true });
   }
 
   function loadProjects() {
