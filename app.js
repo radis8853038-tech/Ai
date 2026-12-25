@@ -174,7 +174,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const COMPLEX_STREAM_STALL_TIMEOUT_MS = 20000;
   const INITIAL_STREAM_STALL_TIMEOUT_MS = 15000;
   const COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS = 25000;
-  const STREAM_RENDER_INTERVAL_MS = 50;
+  const STREAM_MARKDOWN_RENDER_INTERVAL_MS = 40;
   const SITE_FETCH_TIMEOUT_MS = 7000;
   const SITE_MAX_LINKS = 30;
   const SITE_MAX_EXTRACTED_LINKS = 500;
@@ -1743,8 +1743,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let activeController = null;
   let activeGeneration = null;
   let renderFrame = null;
-  let renderFallback = null;
-  let lastStreamRenderAt = 0;
+  const streamMarkdownStates = new WeakMap();
+  let streamScrollFrame = null;
+  let streamAutoScroll = false;
   let isProgrammaticScroll = false;
   let userScrolledUp = false;
   let programmaticScrollTimer = null;
@@ -3611,6 +3612,47 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }, 1600);
   }
 
+  function cancelStreamAutoScroll() {
+    if (!streamAutoScroll && streamScrollFrame === null) return;
+    streamAutoScroll = false;
+    if (streamScrollFrame !== null) cancelAnimationFrame(streamScrollFrame);
+    streamScrollFrame = null;
+    isProgrammaticScroll = false;
+    userScrolledUp = true;
+    updateScrollControls();
+  }
+
+  function followStreamScroll() {
+    if (!appSettings.smartScroll || !isGenerating || userScrolledUp) return;
+    const element = refs.conversation;
+    if (!element) return;
+    const maximum = element.scrollHeight - element.clientHeight;
+    if (maximum <= 0) return;
+    streamAutoScroll = true;
+    isProgrammaticScroll = true;
+    if (streamScrollFrame !== null) return;
+    const step = () => {
+      streamScrollFrame = null;
+      if (!streamAutoScroll || !isGenerating || userScrolledUp) {
+        streamAutoScroll = false;
+        isProgrammaticScroll = false;
+        return;
+      }
+      isProgrammaticScroll = true;
+      const currentMaximum = element.scrollHeight - element.clientHeight;
+      const distance = currentMaximum - element.scrollTop;
+      if (distance <= 1) {
+        element.scrollTop = currentMaximum;
+        streamAutoScroll = false;
+        isProgrammaticScroll = false;
+        return;
+      }
+      element.scrollTop += Math.max(1, distance * 0.24);
+      streamScrollFrame = requestAnimationFrame(step);
+    };
+    streamScrollFrame = requestAnimationFrame(step);
+  }
+
   function handleConversationScroll() {
     updateConversationProgress();
     refs.conversation.classList.add('is-scrolling');
@@ -3635,6 +3677,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function scrollToBottom() {
+    streamAutoScroll = false;
+    if (streamScrollFrame !== null) cancelAnimationFrame(streamScrollFrame);
+    streamScrollFrame = null;
     beginProgrammaticScroll();
     refs.conversation.scrollTo({ top: refs.conversation.scrollHeight, behavior: 'smooth' });
   }
@@ -3651,6 +3696,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       }
     }
     const targetTop = target.getBoundingClientRect().top - refs.conversation.getBoundingClientRect().top + refs.conversation.scrollTop;
+    if (isGenerating && activeGeneration && activeGeneration.messageId === messageId) {
+      followStreamScroll();
+      return;
+    }
     beginProgrammaticScroll();
     refs.conversation.scrollTo({ top: Math.max(0, targetTop - 12), behavior: 'smooth' });
   }
@@ -4731,15 +4780,75 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     updateScrollControls();
   }
 
+  function safeStreamLength(text, length) {
+    const maximum = Math.max(0, Math.min(text.length, length));
+    if (maximum > 0 && maximum < text.length
+      && /[\uD800-\uDBFF]/.test(text[maximum - 1])
+      && /[\uDC00-\uDFFF]/.test(text[maximum])) return maximum - 1;
+    return maximum;
+  }
+
+  function renderStreamingMarkdown(element, message) {
+    const fullContent = cleanStreamText(message.content || '');
+    const now = Date.now();
+    let state = streamMarkdownStates.get(element);
+    const reset = !state || state.messageId !== message.id || fullContent.length < state.visibleLength;
+    if (reset) {
+      state = {
+        messageId: message.id,
+        visibleLength: fullContent.length,
+        renderedContent: '',
+        renderedLength: 0,
+        lastHeavyAt: 0,
+        lastFrameAt: now - 16,
+        tail: null
+      };
+      streamMarkdownStates.set(element, state);
+    }
+    const elapsed = Math.min(100, Math.max(1, now - state.lastFrameAt));
+    const backlog = Math.max(0, fullContent.length - state.visibleLength);
+    if (backlog > 0) {
+      const step = Math.max(1, Math.ceil(elapsed * 6 + backlog * 0.22));
+      state.visibleLength = safeStreamLength(fullContent, Math.min(fullContent.length, state.visibleLength + step));
+    }
+    state.lastFrameAt = now;
+    const visibleContent = fullContent.slice(0, state.visibleLength);
+    const heavyDue = reset
+      || (!state.renderedContent && Boolean(visibleContent))
+      || (state.renderedContent !== visibleContent && now - state.lastHeavyAt >= STREAM_MARKDOWN_RENDER_INTERVAL_MS);
+    let heavy = false;
+    if (heavyDue) {
+      renderMarkdownInto(element, visibleContent, true, message.id);
+      state.renderedContent = visibleContent;
+      state.renderedLength = visibleContent.length;
+      state.lastHeavyAt = now;
+      state.tail = null;
+      heavy = true;
+    }
+    if (!visibleContent) return { pending: state.visibleLength < fullContent.length, heavy };
+    const cursor = element.querySelector('.stream-cursor');
+    let tail = state.tail && state.tail.isConnected ? state.tail : null;
+    if (!tail) {
+      tail = document.createElement('span');
+      tail.className = 'stream-tail';
+      if (cursor) element.insertBefore(tail, cursor);
+      else element.append(tail);
+      state.tail = tail;
+    }
+    const pendingText = fullContent.slice(state.renderedLength, state.visibleLength);
+    if (tail.textContent !== pendingText) tail.textContent = pendingText;
+    return { pending: state.visibleLength < fullContent.length, heavy };
+  }
+
   function renderActiveStreamMessage() {
     const chat = getActiveChat();
-    if (!chat || !activeGeneration || activeGeneration.chatId !== chat.id) return;
+    if (!chat || !activeGeneration || activeGeneration.chatId !== chat.id) return false;
     const message = chat.messages.find((item) => item.id === activeGeneration.messageId);
-    if (!message) return;
+    if (!message) return false;
     const current = Array.from(refs.messageList.children).find((element) => element.dataset.messageId === message.id);
     if (!current) {
       renderMessages();
-      return;
+      return false;
     }
     const markdown = current.querySelector('.markdown-body');
     const hasThinkingBlock = Boolean(current.querySelector('.thinking-block'));
@@ -4758,10 +4867,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
           && activeGeneration.state.reasoningStartedAt && !activeGeneration.state.reasoningFinishedAt;
         block.classList.toggle('active', Boolean(active));
       }
-      renderMarkdownInto(markdown, message.content, true, message.id);
-      if (!message.content && !message.reasoning) appendTypingIndicator(markdown);
-      updateThinkingTimers();
-      return;
+      const result = renderStreamingMarkdown(markdown, message);
+      if (!message.content && !message.reasoning && !markdown.querySelector('.typing-indicator')) appendTypingIndicator(markdown);
+      if (result.heavy) updateThinkingTimers();
+      return result.pending;
     }
     const lastMessage = chat.messages[chat.messages.length - 1];
     const next = createMessageElement(message, Boolean(lastMessage && lastMessage.id === message.id));
@@ -4769,6 +4878,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     current.replaceWith(next);
     refreshIcons();
     updateThinkingTimers();
+    return false;
   }
 
   function renderConversation() {
@@ -6144,24 +6254,22 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function cancelScheduledStreamRender() {
     if (renderFrame !== null) cancelAnimationFrame(renderFrame);
-    if (renderFallback !== null) clearTimeout(renderFallback);
     renderFrame = null;
-    renderFallback = null;
+    streamAutoScroll = false;
+    isProgrammaticScroll = false;
+    if (streamScrollFrame !== null) cancelAnimationFrame(streamScrollFrame);
+    streamScrollFrame = null;
   }
 
   function scheduleStreamRender() {
-    if (renderFrame !== null || renderFallback !== null) return;
-    const render = () => {
-      cancelScheduledStreamRender();
+    if (renderFrame !== null) return;
+    renderFrame = requestAnimationFrame(() => {
+      renderFrame = null;
       if (!activeGeneration) return;
-      lastStreamRenderAt = Date.now();
-      renderActiveStreamMessage();
-    };
-    const delay = Math.max(0, STREAM_RENDER_INTERVAL_MS - (Date.now() - lastStreamRenderAt));
-    renderFallback = setTimeout(() => {
-      renderFallback = null;
-      renderFrame = requestAnimationFrame(render);
-    }, delay);
+      const pending = renderActiveStreamMessage();
+      followStreamScroll();
+      if (pending && activeGeneration) scheduleStreamRender();
+    });
   }
 
   async function consumeResponse(response, state, controller) {
@@ -6722,9 +6830,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const isComplexRequest = requestMode === 'think' || requestSelectedModel === 'coder';
     state.streamStallTimeoutMs = isComplexRequest ? COMPLEX_STREAM_STALL_TIMEOUT_MS : STREAM_STALL_TIMEOUT_MS;
     state.initialStreamStallTimeoutMs = isComplexRequest ? COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS : INITIAL_STREAM_STALL_TIMEOUT_MS;
-    if (appSettings.smartScroll && !isContinuation) {
-      setTimeout(() => scrollToAnswer(assistantMessage.id), 80);
-    }
     const initialContent = state.content;
     const initialReasoning = state.reasoning;
     const initialFinishReason = assistantMessage.finishReason;
@@ -6793,7 +6898,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     assistantMessage.generationStartedAt = generationStartedAt;
     saveChats();
     renderAll();
-    requestAnimationFrame(() => scrollToAnswer(assistantMessage.id));
+    if (appSettings.smartScroll && !isContinuation) requestAnimationFrame(() => scrollToAnswer(assistantMessage.id));
     thinkingTimer = setInterval(updateThinkingTimers, 250);
     let aiRequestStarted = false;
     try {
@@ -8521,6 +8626,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       }
     });
     refs.conversation.addEventListener('scroll', handleConversationScroll, { passive: true });
+    ['wheel', 'touchmove', 'pointerdown'].forEach((type) => refs.conversation.addEventListener(type, cancelStreamAutoScroll, { passive: true }));
     refs.scrollDownButton.addEventListener('click', scrollToBottom);
     window.addEventListener('online', () => {
       updateConnectionStatus();
