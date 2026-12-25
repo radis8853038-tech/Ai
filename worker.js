@@ -11,16 +11,14 @@ const UPSTREAM_ERROR_BODY_TIMEOUT_MS = 1000;
 const SSE_HEARTBEAT_INTERVAL_MS = 5000;
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const FALLBACK_MODEL = 'deepseek-v4-1-flash';
-const MODEL_CHAIN = ['deepseek-v4-pro', 'deepseek-v4-pro-route-2', 'deepseek-v4-1-flash', 'deepseek-v4-1-flash-route-2'];
-const FAST_MODEL_CHAIN = [FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', DEFAULT_MODEL, 'deepseek-v4-pro-route-2'];
+const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
+const FAST_MODEL_CHAIN = [FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
 const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN]);
 const NORMAL_MAX_TOKENS = 2048;
 const DEEP_THINK_MAX_TOKENS = 4000;
-const DEEP_THINK_MIN_ANSWER_TOKENS = 20;
 const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
 const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
-const MAX_REASONING_RATIO = 0.6;
 const RATE_LIMIT_WINDOW_MS = 60000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
 const MAX_RATE_LIMIT_CLIENTS = 1000;
@@ -33,14 +31,6 @@ function buildUpstreamChatUrl(rawUrl) {
   if (/\/chat\/completions$/i.test(base)) return base;
   if (/\/v1$/i.test(base)) return `${base}/chat/completions`;
   return `${base}/v1/chat/completions`;
-}
-
-function buildUpstreamModelsUrl(rawUrl) {
-  let base = String(rawUrl || '').replace(/\s+/g, '').replace(/\/+$/, '');
-  if (!base) return '';
-  base = base.replace(/\/chat\/completions$/i, '');
-  if (/\/v1$/i.test(base)) return `${base}/models`;
-  return `${base}/v1/models`;
 }
 
 function withApiSubdomain(rawUrl) {
@@ -776,9 +766,7 @@ function applyTierLimits(payload, limits) {
   const modelChain = isDeepThinkRequest || isCoderRequest ? MODEL_CHAIN : FAST_MODEL_CHAIN;
   payload.model = modelChain[0];
   const tokenLimit = isDeepThinkRequest ? DEEP_THINK_MAX_TOKENS : NORMAL_MAX_TOKENS;
-  const requestedTokens = Number(payload.max_tokens);
-  const minimumTokens = isDeepThinkRequest ? DEEP_THINK_MIN_ANSWER_TOKENS : 1;
-  payload.max_tokens = Math.max(minimumTokens, Math.floor(Math.min(Number.isFinite(requestedTokens) && requestedTokens > 0 ? requestedTokens : tokenLimit, tokenLimit)));
+  payload.max_tokens = tokenLimit;
   payload.thinking = { type: isDeepThinkRequest ? 'enabled' : 'disabled' };
   delete payload.coder;
   delete payload.selectedModel;
@@ -790,23 +778,6 @@ function applyTierLimits(payload, limits) {
   delete payload.reasoning_max_tokens;
   delete payload.reasoning_effort;
   return { isDeepThinkRequest, isCoderRequest, modelChain };
-}
-
-function applyReasoningCorridor(payload, limits, { isDeepThinkRequest, isCoderRequest }) {
-  if (!isDeepThinkRequest) return;
-  const reasoningMaximum = Math.floor(payload.max_tokens * MAX_REASONING_RATIO);
-  const answerMinimum = payload.max_tokens - reasoningMaximum;
-  const rule = isCoderRequest
-    ? `Коридор DeepThink Coder: размышления не более ${reasoningMaximum} токенов (60% от max_tokens=${payload.max_tokens}); оставьте не менее ${answerMinimum} токенов (40%) на полный, завершённый программный код.`
-    : `Режим DeepThink: блок рассуждений и итоговый ответ должны содержать не менее ${DEEP_THINK_MIN_ANSWER_TOKENS} токенов даже при вопросе из одного слова. Итоговый ответ дай после анализа, не одним словом.`;
-  let dynamicMessage = [...payload.messages].reverse().find((message) => message.role === 'system' && message.content.includes(DYNAMIC_CONTEXT_MARKER));
-  if (!dynamicMessage) {
-    dynamicMessage = { role: 'system', content: `${DYNAMIC_CONTEXT_MARKER}\n` };
-    payload.messages.push(dynamicMessage);
-  }
-  const markerIndex = dynamicMessage.content.indexOf(DYNAMIC_CONTEXT_MARKER);
-  const body = markerIndex >= 0 ? dynamicMessage.content.slice(markerIndex + DYNAMIC_CONTEXT_MARKER.length) : dynamicMessage.content;
-  dynamicMessage.content = `${DYNAMIC_CONTEXT_MARKER}\n${`${rule}\n\n${body}`.slice(0, limits.dynamicContextCharacters)}`;
 }
 
 function createUpstreamPayload(payload, { isDeepThinkRequest = false } = {}) {
@@ -920,7 +891,6 @@ export default {
       return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
     }
     const tierResult = applyTierLimits(payload, limits);
-    applyReasoningCorridor(payload, limits, tierResult);
     payload.messages = trimMessages(payload.messages, limits);
     const { isDeepThinkRequest } = tierResult;
     const isComplexUpstreamRequest = tierResult.isDeepThinkRequest || tierResult.isCoderRequest;
@@ -954,7 +924,6 @@ export default {
     let upstream = null;
     let lastFailure = null;
     let lastNetworkError = null;
-    let discoveryEligible = isComplexUpstreamRequest;
 
     const isStreamStopped = () => streamCancelled || streamClosed || request.signal.aborted;
     const stopHeartbeat = () => {
@@ -1027,7 +996,6 @@ export default {
     const rememberFailure = async (response) => {
       const failure = await captureUpstreamFailure(response);
       lastFailure = failure;
-      if (failure.status !== 404 && !failure.html) discoveryEligible = false;
       if (response.body) await response.body.cancel().catch(() => {});
     };
     const rememberNetworkFailure = (attempt, error) => {
@@ -1091,64 +1059,6 @@ export default {
             const error = new Error('UPSTREAM_CANCELLED');
             error.name = 'AbortError';
             throw error;
-          }
-        }
-      }
-      if (discoveryEligible) {
-        const primaryModelsUrl = buildUpstreamModelsUrl(rawUpstreamBase);
-        const apiModelsUrl = withApiSubdomain(primaryModelsUrl);
-        const modelsUrls = apiModelsUrl && apiModelsUrl !== primaryModelsUrl
-          ? [primaryModelsUrl, apiModelsUrl]
-          : [primaryModelsUrl];
-        for (const modelsUrl of modelsUrls) {
-          const attempt = startUpstreamAttempt(getAttemptTimeout(''));
-          let modelsResponse;
-          try {
-            modelsResponse = await Promise.race([
-              fetch(modelsUrl, {
-                method: 'GET',
-                headers: {
-                  'Accept': 'application/json',
-                  'Authorization': 'Bearer ' + env.NEURALDEEP_API_KEY,
-                  'User-Agent': UPSTREAM_USER_AGENT
-                },
-                signal: attempt.controller.signal,
-                cache: 'no-store'
-              }),
-              attempt.timeoutPromise
-            ]);
-            if (attempt.timedOut) {
-              rememberNetworkFailure(attempt, new Error('UPSTREAM_TIMEOUT'));
-              continue;
-            }
-            clearAttemptHeaderTimeout(attempt);
-          } catch (error) {
-            if (isStreamStopped()) throw error;
-            if (activeUpstreamAttempt !== attempt && attempt.controller.signal.aborted && !attempt.timedOut) continue;
-            rememberNetworkFailure(attempt, error);
-            continue;
-          }
-          if (!modelsResponse.ok || isHtmlUpstreamResponse(modelsResponse)) {
-            await rememberFailure(modelsResponse);
-            continue;
-          }
-          const modelsData = await modelsResponse.json().catch(() => null);
-          const list = modelsData && Array.isArray(modelsData.data)
-            ? modelsData.data
-            : Array.isArray(modelsData) ? modelsData : [];
-          const preferred = list
-            .map((item) => String((item && item.id) || ''))
-            .find((id) => /deepseek|qwen|glm/i.test(id));
-          if (!preferred) continue;
-          for (const chatUrl of chatUrls) {
-            const discoveredAttempt = await fetchAttempt(chatUrl, preferred);
-            if (acceptUpstream(discoveredAttempt)) return upstream;
-            if (discoveredAttempt) await rememberFailure(discoveredAttempt.response);
-            if (isStreamStopped()) {
-              const error = new Error('UPSTREAM_CANCELLED');
-              error.name = 'AbortError';
-              throw error;
-            }
           }
         }
       }
