@@ -167,6 +167,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const PREVIEW_SCRIPT_LANGUAGES = ['js', 'javascript', 'jsx'];
   const PREVIEW_LANGUAGES = [...PREVIEW_HTML_LANGUAGES, ...PREVIEW_SCRIPT_LANGUAGES, 'css'];
   const PREVIEW_HTML_TAG_RE = /<!doctype|<html|<head|<body|<div|<span|<canvas|<button|<style|<script|<svg/i;
+  const DEFAULT_MODEL = 'deepseek-v4-pro';
+  const FLASH_MODEL = 'deepseek-v4-1-flash';
   const NORMAL_MAX_TOKENS = 2048;
   const DEEP_THINK_MAX_TOKENS = 1800;
   const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
@@ -193,10 +195,12 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   ]);
   const MODE_CONFIG = {
     quick: {
-      label: '⚡ Quasar Flash'
+      label: '⚡ Quasar Flash',
+      model: FLASH_MODEL
     },
     think: {
-      label: '🧠 Quasar DeepThink'
+      label: '🧠 Quasar DeepThink',
+      model: DEFAULT_MODEL
     }
   };
   const MODEL_CONFIG = {
@@ -1664,16 +1668,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return { siteStatus, siteRequested: requested, siteSources: sources, siteErrors: errors, connectionError };
   }
 
-  function normalizeMessageModel(message) {
-    if (message.role !== 'assistant') return '';
-    const isPro = message.generationMode === 'Quasar Pro'
-      || message.generationMode === 'DeepThink'
-      || message.generationMode === 'Coder'
-      || message.mode === 'think'
-      || message.selectedModel === 'coder';
-    return isPro ? 'pro' : 'quick';
-  }
-
   function normalizeChats(value) {
     if (!Array.isArray(value)) return [];
     return value
@@ -1708,7 +1702,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
             mode: message.mode === 'think' || (!message.mode && message.finishReason === 'length') ? 'think' : 'quick',
             selectedModel: message.selectedModel === 'coder' ? 'coder' : 'v1',
             language: message.language === 'en' ? 'en' : 'ru',
-            model: normalizeMessageModel(message),
+            model: String(message.model || ''),
             continuationInThink: message.continuationInThink === true,
             thinkingOpen: false,
             variants: normalizeMessageVariants(message.variants),
@@ -4692,7 +4686,7 @@ body{display:grid;place-items:center;padding:24px}
     if (message.generationMode) return message.generationMode;
     if (message.mode === 'think') return 'DeepThink';
     if (message.selectedModel === 'coder') return 'Coder';
-    if (message.model === 'pro') return 'Quasar Pro';
+    if (message.model === DEFAULT_MODEL) return 'Quasar Pro';
     return 'Quasar Flash';
   }
 
@@ -7094,7 +7088,7 @@ body{display:grid;place-items:center;padding:24px}
             mode: currentMode,
             selectedModel,
             language: currentLanguage,
-            model: 'pro',
+            model: DEFAULT_MODEL,
             continuationInThink: false,
             thinkingOpen: appSettings.autoOpenThoughts === true,
             siteStatus: 'idle',
@@ -7105,8 +7099,8 @@ body{display:grid;place-items:center;padding:24px}
             variants: [],
             activeVariantIndex: 0
           };
-    assistantMessage.model = requestMode === 'think' || requestSelectedModel === 'coder' ? 'pro' : 'quick';
-    assistantMessage.generationMode = requestMode === 'think' ? 'DeepThink' : requestSelectedModel === 'coder' ? 'Coder' : assistantMessage.model === 'pro' ? 'Quasar Pro' : 'Quasar Flash';
+    assistantMessage.model = requestMode === 'think' || requestSelectedModel === 'coder' ? DEFAULT_MODEL : FLASH_MODEL;
+    assistantMessage.generationMode = requestMode === 'think' ? 'DeepThink' : requestSelectedModel === 'coder' ? 'Coder' : assistantMessage.model === DEFAULT_MODEL ? 'Quasar Pro' : 'Quasar Flash';
     assistantMessage.generationDuration = 0;
     assistantMessage.connectionError = null;
     assistantMessage.errorText = '';
@@ -7120,6 +7114,7 @@ body{display:grid;place-items:center;padding:24px}
     const initialReasoning = state.reasoning;
     const initialFinishReason = assistantMessage.finishReason;
     const controller = new AbortController();
+    const requestModel = assistantMessage.model;
     const systemPrompt = getSystemPrompt({ model: requestSelectedModel, language: requestLanguage, mode: requestMode });
     const requestContextOptions = { model: requestSelectedModel, language: requestLanguage, mode: requestMode };
     const initialRequestMessages = isContinuation
@@ -7259,6 +7254,7 @@ body{display:grid;place-items:center;padding:24px}
         mode: 'cors',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          model: requestModel,
           messages: requestMessages,
           stream: true,
           max_tokens: requestMode === 'think' ? DEEP_THINK_MAX_TOKENS : NORMAL_MAX_TOKENS,
