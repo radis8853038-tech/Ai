@@ -11,11 +11,25 @@ const UPSTREAM_ERROR_BODY_TIMEOUT_MS = 1000;
 const SSE_HEARTBEAT_INTERVAL_MS = 5000;
 const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 15000;
 const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
-const DEFAULT_MODEL = 'deepseek-v4-pro';
-const FALLBACK_MODEL = 'deepseek-v4-1-flash';
-const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
-const FAST_MODEL_CHAIN = [FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
-const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN]);
+function parseUpstreamModelChain(value) {
+  return String(value || '')
+    .split(',')
+    .map((model) => model.trim())
+    .filter(Boolean);
+}
+
+function getUpstreamModelConfig(env = {}) {
+  const defaultModel = String(env.UPSTREAM_DEFAULT_MODEL || '').trim();
+  const fallbackModel = String(env.UPSTREAM_FALLBACK_MODEL || '').trim();
+  const fastModelChain = parseUpstreamModelChain(env.UPSTREAM_FAST_MODEL_CHAIN);
+  if (!defaultModel || !fallbackModel || !fastModelChain.length) return null;
+  return {
+    defaultModel,
+    fallbackModel,
+    modelChain: [defaultModel, fallbackModel],
+    fastModelChain
+  };
+}
 const NORMAL_MAX_TOKENS = 2048;
 const DEEP_THINK_MAX_TOKENS = 1800;
 const ACTIVE_TIER = 'free';
@@ -765,14 +779,14 @@ function trimMessages(messages, limits) {
   return result;
 }
 
-function applyTierLimits(payload, limits) {
+function applyTierLimits(payload, limits, modelConfig) {
   const isDeepThinkRequest = payload.deep_thinking === true
     || payload.thinking === 'enabled'
     || Boolean(payload.thinking && typeof payload.thinking === 'object' && payload.thinking.type === 'enabled');
   const isCoderRequest = payload.coder === true
     || payload.selectedModel === 'coder'
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
-  const modelChain = isDeepThinkRequest || isCoderRequest ? MODEL_CHAIN : FAST_MODEL_CHAIN;
+  const modelChain = isDeepThinkRequest || isCoderRequest ? modelConfig.modelChain : modelConfig.fastModelChain;
   payload.model = modelChain[0];
   const tokenLimit = isDeepThinkRequest ? DEEP_THINK_MAX_TOKENS : NORMAL_MAX_TOKENS;
   payload.max_tokens = tokenLimit;
@@ -857,6 +871,7 @@ export default {
     }
 
     const rawUpstreamBase = String(env.UPSTREAM_API_URL || '').trim();
+    const modelConfig = getUpstreamModelConfig(env);
     const contentLength = Number(request.headers.get('content-length'));
     if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BODY_BYTES) {
       return jsonResponse({ error: 'Request body too large' }, 413);
@@ -882,30 +897,33 @@ export default {
       return handleWebSearch(request, payload, jsonResponse);
     }
 
-    if (!env.NEURALDEEP_API_KEY) {
-      return jsonResponse({ error: 'Missing NEURALDEEP_API_KEY' }, 500);
+    if (!env.UPSTREAM_API_KEY) {
+      return jsonResponse({ error: 'Missing UPSTREAM_API_KEY' }, 500);
     }
     if (!rawUpstreamBase) {
       return jsonResponse({ error: 'Missing UPSTREAM_API_URL' }, 500);
+    }
+    if (!modelConfig) {
+      return jsonResponse({ error: 'Missing upstream model configuration' }, 500);
     }
 
     if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) {
       return jsonResponse({ error: 'Field "messages" must be an array' }, 400);
     }
-    payload.model = ALLOWED_MODEL_IDS.has(payload.model) ? payload.model : DEFAULT_MODEL;
+    payload.model = modelConfig.defaultModel;
 
     const limits = TIER_LIMITS[ACTIVE_TIER];
     payload.messages = trimMessages(payload.messages, limits);
     if (!payload.messages) {
       return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
     }
-    const tierResult = applyTierLimits(payload, limits);
+    const tierResult = applyTierLimits(payload, limits, modelConfig);
     payload.messages = trimMessages(payload.messages, limits);
     const { isDeepThinkRequest } = tierResult;
     const isComplexUpstreamRequest = tierResult.isDeepThinkRequest || tierResult.isCoderRequest;
 
     if (!isComplexUpstreamRequest) {
-      payload.model = FALLBACK_MODEL;
+      payload.model = modelConfig.fallbackModel;
       payload.max_tokens = NORMAL_MAX_TOKENS;
       payload.thinking = { type: 'disabled' };
     }
@@ -988,7 +1006,7 @@ export default {
     };
     const getAttemptTimeout = (model) => {
       if (isComplexUpstreamRequest) return COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS;
-      return model === DEFAULT_MODEL ? PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS : UPSTREAM_ATTEMPT_TIMEOUT_MS;
+      return model === modelConfig.defaultModel ? PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS : UPSTREAM_ATTEMPT_TIMEOUT_MS;
     };
     const fetchUpstreamAt = (chatUrl, requestBody, signal) => fetch(chatUrl, {
       method: 'POST',
@@ -996,7 +1014,7 @@ export default {
         'Content-Type': 'application/json',
         'Accept': 'text/event-stream',
         'Cache-Control': 'no-cache',
-        'Authorization': 'Bearer ' + env.NEURALDEEP_API_KEY,
+        'Authorization': 'Bearer ' + env.UPSTREAM_API_KEY,
         'User-Agent': UPSTREAM_USER_AGENT
       },
       body: JSON.stringify(requestBody),
