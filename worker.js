@@ -4,18 +4,20 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'http://localhost'
 ];
 const UPSTREAM_USER_AGENT = 'QuasarAI-Proxy/1.0';
-const UPSTREAM_ATTEMPT_TIMEOUT_MS = 8000;
-const PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS = 10000;
+const UPSTREAM_ATTEMPT_TIMEOUT_MS = 10000;
+const PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS = 12000;
 const COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS = 12000;
 const UPSTREAM_ERROR_BODY_TIMEOUT_MS = 1000;
 const SSE_HEARTBEAT_INTERVAL_MS = 5000;
+const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 15000;
+const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const FALLBACK_MODEL = 'deepseek-v4-1-flash';
 const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
 const FAST_MODEL_CHAIN = [FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
 const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN]);
 const NORMAL_MAX_TOKENS = 2048;
-const DEEP_THINK_MAX_TOKENS = 4000;
+const DEEP_THINK_MAX_TOKENS = 1800;
 const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
 const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
@@ -23,7 +25,7 @@ const RATE_LIMIT_WINDOW_MS = 60000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
 const MAX_RATE_LIMIT_CLIENTS = 1000;
 const MAX_REQUEST_BODY_BYTES = 200000;
-const ALLOWED_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'thinking'];
+const ALLOWED_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'thinking', 'reasoning_effort'];
 const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
 function buildUpstreamChatUrl(rawUrl) {
   const base = String(rawUrl || '').replace(/\s+/g, '').replace(/\/+$/, '');
@@ -695,6 +697,7 @@ function trimMessages(messages, limits) {
   if (!remaining.length) return null;
   const lastMessage = remaining[remaining.length - 1];
   const lastUserMessage = [...remaining].reverse().find((message) => message.role === 'user') || null;
+  const firstUserMessage = remaining.find((message) => message.role === 'user') || null;
   const protectedCore = remaining.filter((message) => message === lastMessage || message === lastUserMessage);
   const history = remaining.filter((message) => !protectedCore.includes(message));
   if (lastUserMessage) lastUserMessage.content = capUserMessageContent(lastUserMessage.content, limits);
@@ -735,7 +738,13 @@ function trimMessages(messages, limits) {
   const size = () => result.reduce((total, message) => total + message.content.length, 0);
   const protectedMessages = 1 + protectedCore.length + (sourceMessage ? 1 : 0) + (dynamicMessage ? 1 : 0);
   while (result.length > protectedMessages && size() > limits.contextCharacters) {
-    result.splice(1, 1);
+    const removableIndex = result.findIndex((message, index) => index > 0
+      && message !== firstUserMessage
+      && !protectedCore.includes(message)
+      && message !== sourceMessage
+      && message !== dynamicMessage);
+    if (removableIndex < 0) break;
+    result.splice(removableIndex, 1);
   }
   if (size() > limits.contextCharacters) {
     const fixedSize = size() - lastMessage.content.length;
@@ -776,7 +785,7 @@ function applyTierLimits(payload, limits) {
   delete payload.repetition_penalty;
   delete payload.max_output_tokens;
   delete payload.reasoning_max_tokens;
-  delete payload.reasoning_effort;
+  payload.reasoning_effort = isDeepThinkRequest ? 'low' : 'none';
   return { isDeepThinkRequest, isCoderRequest, modelChain };
 }
 
@@ -902,7 +911,7 @@ export default {
     }
     payload.stream = true;
     if (!isDeepThinkRequest) {
-      for (const field of ['reasoning', 'reasoning_content', 'include_reasoning', 'think', 'reasoning_effort']) {
+      for (const field of ['reasoning', 'reasoning_content', 'include_reasoning', 'think']) {
         delete payload[field];
       }
     }
@@ -1018,10 +1027,41 @@ export default {
             html: false
           };
     };
+    const wrapResponseWithFirstChunk = (response, reader, firstChunk) => {
+      const body = new ReadableStream({
+        start(controller) {
+          if (firstChunk.value) controller.enqueue(firstChunk.value);
+        },
+        async pull(controller) {
+          try {
+            const { done, value } = await reader.read();
+            if (done) {
+              controller.close();
+              return;
+            }
+            if (value) controller.enqueue(value);
+          } catch (error) {
+            controller.error(error);
+          }
+        },
+        async cancel(reason) {
+          try {
+            await reader.cancel(reason);
+          } catch (error) {}
+        }
+      });
+      return new Response(body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers
+      });
+    };
     const fetchAttempt = async (chatUrl, model) => {
       const attempt = startUpstreamAttempt(getAttemptTimeout(model));
+      let response = null;
+      let reader = null;
       try {
-        const response = await Promise.race([
+        response = await Promise.race([
           fetchUpstreamAt(chatUrl, { ...upstreamPayload, model }, attempt.controller.signal),
           attempt.timeoutPromise
         ]);
@@ -1030,9 +1070,33 @@ export default {
           rememberNetworkFailure(attempt, new Error('UPSTREAM_TIMEOUT'));
           return null;
         }
+        if (isRetryableUpstreamResponse(response)) {
+          clearAttemptHeaderTimeout(attempt);
+          return { response, attempt };
+        }
+        if (!response.body) {
+          clearAttemptHeaderTimeout(attempt);
+          rememberNetworkFailure(attempt, new Error('EMPTY_RESPONSE'));
+          return null;
+        }
+        reader = response.body.getReader();
+        const firstChunk = await Promise.race([reader.read(), attempt.timeoutPromise]);
+        if (attempt.timedOut) {
+          await reader.cancel().catch(() => {});
+          clearAttemptHeaderTimeout(attempt);
+          rememberNetworkFailure(attempt, new Error('UPSTREAM_TIMEOUT'));
+          return null;
+        }
+        if (firstChunk.done) {
+          await reader.cancel().catch(() => {});
+          clearAttemptHeaderTimeout(attempt);
+          rememberNetworkFailure(attempt, new Error('EMPTY_RESPONSE'));
+          return null;
+        }
         clearAttemptHeaderTimeout(attempt);
-        return { response, attempt };
+        return { response: wrapResponseWithFirstChunk(response, reader, firstChunk), attempt };
       } catch (error) {
+        if (reader) await reader.cancel().catch(() => {});
         if (isStreamStopped()) throw error;
         if (activeUpstreamAttempt !== attempt && attempt.controller.signal.aborted && !attempt.timedOut) return null;
         rememberNetworkFailure(attempt, error);
@@ -1111,6 +1175,22 @@ export default {
         streamController.close();
       } catch (error) {}
     };
+    const readWithStreamTimeout = async (promise, timeoutMs) => {
+      let timeoutId = null;
+      const timeout = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => {
+          const error = new Error('UPSTREAM_STREAM_TIMEOUT');
+          error.name = 'AbortError';
+          error.code = 'STREAM_TIMEOUT';
+          reject(error);
+        }, timeoutMs);
+      });
+      try {
+        return await Promise.race([promise, timeout]);
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+      }
+    };
     const runUpstream = async () => {
       const selected = await selectUpstream();
       if (!selected) throw createUpstreamError(lastFailure || lastNetworkError);
@@ -1126,14 +1206,14 @@ export default {
         const reader = filteredBody.getReader();
         activeReader = reader;
         while (true) {
-          const { done, value } = await reader.read();
+          const { done, value } = await readWithStreamTimeout(reader.read(), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
           if (done) break;
           if (value) enqueueBytes(value);
         }
         activeReader = null;
         return;
       }
-      const text = await selected.text().catch(() => '');
+      const text = await readWithStreamTimeout(selected.text().catch(() => ''), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
       if (!text) {
         const error = new Error('EMPTY_RESPONSE');
         error.code = 'EMPTY_RESPONSE';
