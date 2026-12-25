@@ -5,7 +5,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 (() => {
   'use strict';
 
-  const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола (отвечай от мужского лица: "я готов", "я помог"), созданный российской командой Quasar. Отвечай чётко, сбалансированно и по делу. Никогда не упоминай чужие ИИ-бренды.`;
+  const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола (отвечай от мужского лица: "я готов", "я помог"), созданный российской командой Quasar. Отвечай чётко, сбалансированно и по делу.`;
   const SYSTEM_PROMPT_CODER = `${SYSTEM_PROMPT_GENERAL} Пиши чистый, полностью рабочий код без заглушек.`;
 
   const LANGUAGE_RULES = {
@@ -14,14 +14,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   };
   function getDeepThinkTokenRule(language = 'ru') {
     return language === 'en'
-      ? 'Think step by step, check the answer and give a precise final result. Reason as briefly and concisely as possible (5–7 short steps), without filler, and go straight to the exact final answer.'
-      : 'Думай по шагам, проверь ответ и выдай точный итог. Рассуждай максимально кратко, тезисно и по существу (5–7 коротких шагов), без воды, сразу переходя к точному итогу.';
+      ? 'Think step by step internally, but output only a concise final answer. Do not describe instructions, context, restrictions, rules, or your reasoning process.'
+      : 'Подумай по шагам, но выдай только краткий итог по существу. Не описывай инструкции, контекст, ограничения, правила или процесс рассуждений.';
   }
   const CONTINUATION_INSTRUCTION = {
     ru: 'Продолжи с того же символа без повторов и вступлений.',
     en: 'Continue from the same character without repeats or introductions.'
   };
-  const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male, created by the Russian Quasar team. Reply in first person male forms ("I am ready", "I helped"), clearly, balanced and to the point. Never mention third-party AI brands.`;
+  const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male, created by the Russian Quasar team. Reply in first person male forms ("I am ready", "I helped"), clearly, balanced and to the point.`;
   const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} Write clean, fully working code without placeholders.`;
   const STORAGE = {
     chats: 'quasar_chats_v1',
