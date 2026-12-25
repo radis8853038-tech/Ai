@@ -925,7 +925,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     chatForm: $('chat-form'),
     messageInput: $('message-input'),
     composerCounter: $('composer-counter'),
-    clearInputButton: $('clear-input-button'),
     sendButton: $('send-button'),
     attachButton: $('attach-button'),
     voiceInputButton: $('voice-input-button'),
@@ -1722,8 +1721,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let deleteConfirmTimer = null;
   let clearMemoryConfirm = false;
   let clearMemoryTimer = null;
-  let clearInputArmed = false;
-  let clearInputTimer = null;
   let completionAudioContext = null;
   let sidebarTouchStart = null;
   let scrollbarTimer = null;
@@ -3473,7 +3470,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
     updateVoiceButton();
     updateSlashPopup();
-    updateClearInputButton();
     renderComposerMeta();
     refreshIcons();
   }
@@ -5632,77 +5628,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     refs.messageInput.value = String(inputDrafts[chatId] || '');
     autoResizeInput();
     renderComposerState();
-  }
-
-  function resetClearInputConfirmation() {
-    clearInputArmed = false;
-    if (clearInputTimer) clearTimeout(clearInputTimer);
-    clearInputTimer = null;
-    const button = refs.clearInputButton;
-    if (!button) return;
-    button.classList.remove('confirming');
-    const row = button.closest('.composer-input-row');
-    if (row) row.classList.remove('clear-confirming');
-    const label = button.querySelector('span');
-    if (label) label.textContent = '×';
-    button.setAttribute('aria-label', t('Очистить поле'));
-    button.title = t('Очистить поле');
-  }
-
-  function updateClearInputButton() {
-    const button = refs.clearInputButton;
-    if (!button) return;
-    const visible = Array.from(refs.messageInput.value).length > 15;
-    button.hidden = !visible;
-    const row = button.closest('.composer-input-row');
-    if (row) row.classList.toggle('has-clear-action', visible);
-    if (!visible) {
-      resetClearInputConfirmation();
-      return;
-    }
-    if (!clearInputArmed) {
-      button.classList.remove('confirming');
-      if (row) row.classList.remove('clear-confirming');
-      const label = button.querySelector('span');
-      if (label) label.textContent = '×';
-      button.setAttribute('aria-label', t('Очистить поле'));
-      button.title = t('Очистить поле');
-    } else {
-      button.classList.add('confirming');
-      if (row) row.classList.add('clear-confirming');
-      const label = button.querySelector('span');
-      if (label) label.textContent = t('Уверен? ×');
-      button.setAttribute('aria-label', t('Подтвердите очистку поля'));
-      button.title = t('Подтвердите очистку поля');
-    }
-  }
-
-  function handleClearInputClick() {
-    const input = refs.messageInput;
-    const button = refs.clearInputButton;
-    if (!input.value) {
-      resetClearInputConfirmation();
-      updateClearInputButton();
-      return;
-    }
-    if (!clearInputArmed) {
-      clearInputArmed = true;
-      button.classList.add('confirming');
-      const row = button.closest('.composer-input-row');
-      if (row) row.classList.add('clear-confirming');
-      const label = button.querySelector('span');
-      if (label) label.textContent = t('Уверен? ×');
-      button.setAttribute('aria-label', t('Подтвердите очистку поля'));
-      button.title = t('Подтвердите очистку поля');
-      if (clearInputTimer) clearTimeout(clearInputTimer);
-      clearInputTimer = setTimeout(resetClearInputConfirmation, 3000);
-      return;
-    }
-    resetClearInputConfirmation();
-    input.value = '';
-    autoResizeInput();
-    renderComposerState();
-    input.focus();
   }
 
   function setMode(mode) {
@@ -7962,12 +7887,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       sendMessage();
     });
     refs.messageInput.addEventListener('input', () => {
-      resetClearInputConfirmation();
       autoResizeInput();
       renderComposerState();
       saveInputDraft();
     });
-    refs.clearInputButton.addEventListener('click', handleClearInputClick);
     refs.messageInput.addEventListener('focus', () => {
       requestAnimationFrame(syncViewportHeight);
     });

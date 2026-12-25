@@ -1347,7 +1347,6 @@ html[data-theme="light"] {
 
 .icon-button:hover:not(:disabled),
 .attach-button:hover:not(:disabled),
-.clear-input-button:hover:not(:disabled),
 .workspace-chat-more:hover:not(:disabled) {
   border-color: var(--quasar-glass-line-strong) !important;
   background: var(--quasar-item-bg-hover) !important;
@@ -1504,7 +1503,6 @@ html[data-theme="light"] .markdown-body a:hover {
   .secondary-button,
   .icon-button,
   .attach-button,
-  .clear-input-button,
   .workspace-chat-more,
   .prompt-card,
   .welcome-features span {

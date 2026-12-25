@@ -7268,69 +7268,6 @@ html[data-theme="light"] .scroll-down-button {
   position: relative;
 }
 
-.clear-input-button {
-  position: absolute;
-  z-index: 3;
-  top: 6px;
-  right: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 32px;
-  height: 32px;
-  padding: 0 7px;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--panel-raised);
-  color: var(--muted);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.12);
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease, transform 0.18s var(--ease-spring);
-}
-
-.clear-input-button:hover {
-  border-color: var(--accent);
-  background: var(--panel-hover);
-  color: var(--text);
-  transform: translateY(-1px);
-}
-
-.clear-input-button.confirming {
-  min-width: 76px;
-  color: var(--warning);
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-.clear-input-button span {
-  pointer-events: none;
-}
-
-.composer-input-row.has-clear-action textarea {
-  padding-right: 46px;
-}
-
-.composer-input-row.clear-confirming textarea {
-  padding-right: 108px;
-}
-
-@media (max-width: 640px) {
-  .clear-input-button {
-    right: 4px;
-    min-width: 36px;
-    height: 36px;
-  }
-
-  .composer-input-row.has-clear-action textarea {
-    padding-right: 50px;
-  }
-
-  .composer-input-row.clear-confirming textarea {
-    padding-right: 116px;
-  }
-}
-
 .settings-legal {
   display: grid;
   gap: 12px;
@@ -12031,17 +11968,6 @@ html[data-theme="light"] .sidebar {
   opacity: 0.45;
 }
 
-.clear-input-button {
-  border-radius: 50%;
-  transition: color 0.2s ease, background 0.2s ease, transform 0.2s var(--ease-spring);
-}
-
-.clear-input-button:hover {
-  background: var(--glass-surface);
-  color: var(--text);
-  transform: scale(1.08);
-}
-
 .composer-meta {
   font-size: 11px;
 }
@@ -12609,7 +12535,6 @@ html[data-theme="light"] .modal-backdrop {
   .mode-button,
   .attach-button,
   .send-button,
-  .clear-input-button,
   .message-avatar,
   .user-bubble,
   .message-action,
@@ -12633,7 +12558,6 @@ html[data-theme="light"] .modal-backdrop {
   .icon-button:hover:not(:disabled),
   .send-button:hover:not(:disabled),
   .send-button:active:not(:disabled),
-  .clear-input-button:hover,
   .message:hover .message-avatar,
   .primary-button:hover:not(:disabled),
   .primary-button:active:not(:disabled),
@@ -12766,12 +12690,6 @@ html[data-theme="light"] .modal-backdrop {
 
 .composer-input-row .send-button span {
   display: none !important;
-}
-
-.clear-input-button {
-  width: 28px !important;
-  height: 28px !important;
-  flex: 0 0 auto !important;
 }
 
 /* Toolbar: thin mode pills right below input */
