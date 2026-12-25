@@ -720,6 +720,7 @@
           </div>
           <p class="auth-error" id="login-error" role="alert" hidden></p>
           <button class="primary-button auth-submit" type="submit" data-i18n="Войти">Войти</button>
+          <p class="auth-login-consent">Входя в аккаунт, вы подтверждаете согласие с <a href="privacy.html" target="_blank" rel="noopener noreferrer">Политикой конфиденциальности</a> и <a href="offer.html" target="_blank" rel="noopener noreferrer">Пользовательским соглашением</a>.</p>
           <p class="auth-switch"><span data-i18n="Нет аккаунта?">Нет аккаунта?</span><button type="button" data-auth-switch="register" data-i18n="Создать аккаунт">Создать аккаунт</button></p>
         </form>
       </div>
@@ -741,6 +742,10 @@
             <button class="auth-password-toggle" type="button" data-auth-toggle="register-confirm-password" aria-label="Показать пароль" aria-pressed="false" title="Показать пароль"><i data-lucide="eye"></i></button>
           </div>
           <p class="auth-error" id="register-error" role="alert" hidden></p>
+          <label class="auth-consent" id="register-consent-label" for="register-consent">
+            <input class="auth-consent-checkbox" id="register-consent" name="consent" type="checkbox" required>
+            <span class="auth-consent-text">Я принимаю условия <a href="offer.html" target="_blank" rel="noopener noreferrer">Публичной оферты</a>, <a href="privacy.html" target="_blank" rel="noopener noreferrer">Политики конфиденциальности</a> и даю <a href="consent.html" target="_blank" rel="noopener noreferrer">Согласие на обработку персональных данных</a></span>
+          </label>
           <button class="primary-button auth-submit" type="submit" data-i18n="Создать аккаунт">Создать аккаунт</button>
           <p class="auth-switch"><span data-i18n="Уже есть аккаунт?">Уже есть аккаунт?</span><button type="button" data-auth-switch="login" data-i18n="Войти">Войти</button></p>
         </form>
