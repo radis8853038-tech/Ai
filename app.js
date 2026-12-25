@@ -163,6 +163,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     python: 'py', py: 'py', css: 'css', json: 'json', bash: 'sh', shell: 'sh', sql: 'sql',
     xml: 'xml', yaml: 'yaml', yml: 'yml', md: 'md', markdown: 'md'
   };
+  const PREVIEW_HTML_LANGUAGES = ['html', 'htm', 'xml', 'svg'];
+  const PREVIEW_SCRIPT_LANGUAGES = ['js', 'javascript', 'jsx'];
+  const PREVIEW_LANGUAGES = [...PREVIEW_HTML_LANGUAGES, ...PREVIEW_SCRIPT_LANGUAGES, 'css'];
+  const PREVIEW_HTML_TAG_RE = /<!doctype|<html|<head|<body|<div|<span|<canvas|<button|<style|<script|<svg/i;
   const DEFAULT_MODEL = 'deepseek-v4-pro';
   const FLASH_MODEL = 'deepseek-v4-1-flash';
   const NORMAL_MAX_TOKENS = 2048;
@@ -928,6 +932,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     conversationProgress: $('conversation-progress'),
     conversationProgressBar: $('conversation-progress-bar'),
     scrollDownButton: $('scroll-down-button'),
+    scrollUpButton: $('scroll-up-button'),
+    scrollDownDot: $('scroll-down-dot'),
     welcomeScreen: $('welcome-screen'),
     messageList: $('message-list'),
     chatForm: $('chat-form'),
@@ -1747,8 +1753,12 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const streamMarkdownStates = new WeakMap();
   let streamScrollFrame = null;
   let streamAutoScroll = false;
+  let streamScrollSuspended = false;
   let isProgrammaticScroll = false;
   let userScrolledUp = false;
+  let newContentWhileScrolledUp = false;
+  let lastConversationScrollTop = 0;
+  let conversationTouchStartY = null;
   let programmaticScrollTimer = null;
   let thinkingTimer = null;
   let thinkingStatusTimer = null;
@@ -3063,52 +3073,96 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   }
 
-  function getPreviewBlockContent(block) {
-    const code = block.querySelector('code');
-    const pre = block.querySelector('pre');
-    const codeText = code ? code.textContent || '' : '';
-    const raw = codeText.trim() ? codeText : pre ? pre.textContent || '' : codeText;
-    return raw.replace(/^\s*```[^\n]*\n/, '').replace(/\n```\s*$/, '');
-  }
-
-  function getPreviewBlockLanguage(block, content) {
-    const code = block.querySelector('code');
-    const languageClass = code && Array.from(code.classList).find((name) => name.startsWith('language-'));
-    const languageLabel = block.querySelector('.code-language');
-    const explicit = String(block.dataset.codeLanguage || (languageClass ? languageClass.replace('language-', '') : '') || (languageLabel ? languageLabel.textContent : '')).toLowerCase();
-    if (explicit && !['code', 'text', 'plaintext'].includes(explicit)) return explicit;
-    return /<!doctype|<html|<head|<body|<style|<script|<div|<span|<canvas|<button/i.test(content) ? 'html' : '';
-  }
-
-  function buildQuasarPreviewDocument(messageId, selectedBlock = null) {
-    const article = selectedBlock && selectedBlock.closest('.message')
-      ? selectedBlock.closest('.message')
-      : Array.from(document.querySelectorAll('.message')).find((element) => element.dataset.messageId === messageId);
-    if (!article) return '';
-    let html = '';
-    let css = '';
-    let js = '';
-    const appendBlock = (block) => {
-      const content = getPreviewBlockContent(block);
-      const language = getPreviewBlockLanguage(block, content);
-      if (language === 'html' || language === 'htm') {
-        if (!html) html = content;
-      } else if (language === 'css') {
-        css += `${content}\n`;
-      } else if (['js', 'javascript', 'jsx'].includes(language)) {
-        js += `${content}\n`;
-      }
-    };
-    if (selectedBlock) {
-      appendBlock(selectedBlock);
-      article.querySelectorAll('.code-block').forEach((block) => {
-        if (block !== selectedBlock) appendBlock(block);
-      });
-    } else {
-      article.querySelectorAll('.code-block').forEach(appendBlock);
+  const PREVIEW_BASE_CSS = 'html,body{margin:0;min-height:100%;background:#05060a;color:#f4f6fb;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body{min-height:100vh;box-sizing:border-box}img,svg,canvas{max-width:100%}';
+  const PREVIEW_JS_BOOTSTRAP = `
+(() => {
+  const output = document.getElementById('preview-output');
+  const status = document.getElementById('preview-runtime-status');
+  let failed = false;
+  const format = (value) => {
+    if (typeof value === 'string') return value;
+    if (value instanceof Error) return value.stack || value.message;
+    if (typeof value === 'undefined') return 'undefined';
+    try {
+      const serialized = JSON.stringify(value, null, 2);
+      return typeof serialized === 'undefined' ? String(value) : serialized;
+    } catch (error) {
+      return String(value);
     }
-    if (!html && !css && !js) return '';
-    const doc = new DOMParser().parseFromString(html || '', 'text/html');
+  };
+  const write = (type, args) => {
+    if (!output) return;
+    const empty = output.querySelector('.preview-empty');
+    if (empty) empty.remove();
+    const row = document.createElement('div');
+    row.className = 'preview-log preview-log-' + type;
+    const label = document.createElement('span');
+    label.className = 'preview-log-label';
+    label.textContent = type.toUpperCase();
+    const content = document.createElement('pre');
+    content.textContent = args.map(format).join(' ');
+    row.append(label, content);
+    output.append(row);
+    output.scrollTop = output.scrollHeight;
+    if (status) status.textContent = type === 'error' ? 'Ошибка' : 'Выполнение';
+    if (type === 'error') failed = true;
+  };
+  const originalLog = console.log.bind(console);
+  const originalError = console.error.bind(console);
+  const originalWarn = console.warn.bind(console);
+  console.log = (...args) => { write('log', args); originalLog(...args); };
+  console.error = (...args) => { write('error', args); originalError(...args); };
+  console.warn = (...args) => { write('warn', args); originalWarn(...args); };
+  window.alert = (...args) => { write('alert', args); };
+  window.addEventListener('error', (event) => {
+    if (event.error || event.message) write('error', [event.error || event.message]);
+  });
+  window.addEventListener('unhandledrejection', (event) => write('error', [event.reason]));
+  window.addEventListener('load', () => {
+    if (status && !failed) status.textContent = 'Готово';
+  });
+})();
+`;
+  const PREVIEW_RUNTIME_CSS = `
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 15% 0%,rgba(56,189,248,.16),transparent 38%),radial-gradient(circle at 90% 90%,rgba(129,140,248,.12),transparent 42%),#05060a;color:#f4f6fb;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.preview-runtime{width:min(760px,100%);min-height:100vh;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:14px}
+.preview-runtime-head{display:flex;align-items:center;gap:9px;padding:12px 14px;border:1px solid rgba(125,211,252,.2);border-radius:16px;background:rgba(15,23,42,.58);box-shadow:0 18px 50px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(24px)}
+.preview-runtime-dot{width:8px;height:8px;border-radius:50%;background:#38bdf8;box-shadow:0 0 16px rgba(56,189,248,.8)}
+.preview-runtime-head strong{font-size:13px}
+#preview-runtime-status{margin-left:auto;color:#93c5fd;font-size:11px}
+.preview-output{flex:1;min-height:240px;padding:14px;overflow:auto;border:1px solid rgba(125,211,252,.16);border-radius:18px;background:rgba(15,23,42,.46);box-shadow:0 24px 70px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(28px)}
+.preview-empty{display:grid;min-height:180px;place-items:center;color:#94a3b8;text-align:center;font-size:13px;line-height:1.6}
+.preview-log{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid rgba(148,163,184,.12)}
+.preview-log:last-child{border-bottom:0}
+.preview-log-label{color:#7dd3fc;font:700 10px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.08em}
+.preview-log pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#e2e8f0;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
+.preview-log-error .preview-log-label,.preview-log-error pre{color:#fda4af}
+.preview-log-warn .preview-log-label,.preview-log-warn pre{color:#fcd34d}
+.preview-log-alert .preview-log-label,.preview-log-alert pre{color:#c4b5fd}
+`;
+  const PREVIEW_CSS_DEMO_CSS = `
+*{box-sizing:border-box}
+body{display:grid;place-items:center;padding:24px}
+.css-demo{width:min(520px,100%)}
+.demo-card{padding:28px;border:1px solid rgba(125,211,252,.2);border-radius:24px;background:linear-gradient(135deg,rgba(30,41,59,.92),rgba(15,23,42,.82));box-shadow:0 24px 70px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.08)}
+.demo-kicker{color:#7dd3fc;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.demo-title{margin:10px 0;color:#f8fafc;font-size:28px;line-height:1.2}
+.demo-text{color:#cbd5e1;line-height:1.6}
+.demo-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.demo-button{min-height:40px;padding:0 16px;border:1px solid #38bdf8;border-radius:12px;background:#0ea5e9;color:#fff;cursor:pointer}
+.demo-button.secondary{border-color:rgba(186,230,253,.35);background:transparent;color:#bae6fd}
+`;
+
+  function isPreviewableCodeBlock(language, content) {
+    const normalized = String(language || '').trim().toLowerCase();
+    return PREVIEW_LANGUAGES.includes(normalized) || PREVIEW_HTML_TAG_RE.test(String(content || ''));
+  }
+
+  function createPreviewDocument(html, css = '', js = '') {
+    const source = /<html[\s>]/i.test(html) ? html : `<!doctype html><html><head></head><body>${html}</body></html>`;
+    const doc = new DOMParser().parseFromString(source || '<!doctype html><html><head></head><body></body></html>', 'text/html');
     if (!doc.head) {
       const head = doc.createElement('head');
       doc.documentElement.prepend(head);
@@ -3123,17 +3177,77 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       viewport.content = 'width=device-width, initial-scale=1';
       doc.head.append(viewport);
     }
-    const baseCss = 'html,body{margin:0;min-height:100%;background:#05060a;color:#f4f6fb;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body{min-height:100vh;box-sizing:border-box}img,svg,canvas{max-width:100%}';
-    const style = doc.createElement('style');
-    const safeCss = css.replace(/<\/style/gi, '<\\/style');
-    style.textContent = `${baseCss}\n${safeCss}`;
-    doc.head.append(style);
+    const baseStyle = doc.createElement('style');
+    baseStyle.textContent = PREVIEW_BASE_CSS;
+    doc.head.prepend(baseStyle);
+    if (css) {
+      const style = doc.createElement('style');
+      style.textContent = String(css).replace(/<\/style/gi, '<\\/style');
+      doc.head.append(style);
+    }
     if (js) {
       const script = doc.createElement('script');
-      script.textContent = js.replace(/<\/script/gi, '<\\/script');
+      script.textContent = String(js).replace(/<\/script/gi, '<\\/script');
       doc.body.append(script);
     }
     return `<!doctype html>\n${doc.documentElement.outerHTML}`;
+  }
+
+  function buildJavaScriptPreviewDocument(js, css = '') {
+    const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>JavaScript preview</title></head><body><main class="preview-runtime"><header class="preview-runtime-head"><span class="preview-runtime-dot"></span><strong>JavaScript</strong><span id="preview-runtime-status">Выполнение</span></header><section id="preview-output" class="preview-output" aria-live="polite"><div class="preview-empty">Результаты console.log, alert и ошибок появятся здесь.</div></section></main></body></html>`;
+    return createPreviewDocument(html, `${PREVIEW_RUNTIME_CSS}\n${css}`, `${PREVIEW_JS_BOOTSTRAP}\n${js}`);
+  }
+
+  function buildCssPreviewDocument(css, js = '') {
+    const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CSS preview</title></head><body><main class="css-demo"><section class="card demo-card"><span class="demo-kicker">CSS Playground</span><h1 class="demo-title">Демонстрационная карточка</h1><p class="demo-text">Текст и кнопки помогут сразу увидеть результат ваших стилей.</p><div class="demo-actions"><button class="demo-button" type="button">Основное действие</button><button class="demo-button secondary" type="button">Второе действие</button></div></section></main></body></html>`;
+    return createPreviewDocument(html, `${PREVIEW_CSS_DEMO_CSS}\n${css}`, js);
+  }
+
+  function getPreviewBlockContent(block) {
+    const code = block.querySelector('code');
+    const pre = block.querySelector('pre');
+    const codeText = code ? code.textContent || '' : '';
+    const raw = codeText.trim() ? codeText : pre ? pre.textContent || '' : codeText;
+    return raw.replace(/^\s*```[^\n]*\n/, '').replace(/\n```\s*$/, '');
+  }
+
+  function getPreviewBlockLanguage(block, content) {
+    const code = block.querySelector('code');
+    const languageClass = code && Array.from(code.classList).find((name) => name.startsWith('language-'));
+    const languageLabel = block.querySelector('.code-language');
+    const explicit = String(block.dataset.codeLanguage || (languageClass ? languageClass.replace('language-', '') : '') || (languageLabel ? languageLabel.textContent : '')).trim().toLowerCase();
+    if (explicit && !['code', 'text', 'plaintext'].includes(explicit)) return explicit;
+    return PREVIEW_HTML_TAG_RE.test(String(content || '')) ? 'html' : '';
+  }
+
+  function buildQuasarPreviewDocument(messageId, selectedBlock = null) {
+    const selectedArticle = selectedBlock && selectedBlock.closest('.message');
+    const article = selectedArticle || Array.from(document.querySelectorAll('.message')).find((element) => String(element.dataset.messageId) === String(messageId));
+    if (!article) return '';
+    const blocks = Array.from(article.querySelectorAll('.code-block'));
+    const orderedBlocks = selectedBlock ? [selectedBlock, ...blocks.filter((block) => block !== selectedBlock)] : blocks;
+    const items = orderedBlocks.map((block) => {
+      const content = getPreviewBlockContent(block);
+      return { block, content, language: getPreviewBlockLanguage(block, content) };
+    }).filter((item) => isPreviewableCodeBlock(item.language, item.content));
+    if (!items.length) return '';
+    const selectedItem = selectedBlock ? items.find((item) => item.block === selectedBlock) : null;
+    if (selectedBlock && !selectedItem) return '';
+    const primary = selectedItem || items.find((item) => PREVIEW_HTML_LANGUAGES.includes(item.language)) || items[0];
+    const supporting = items.filter((item) => item.block !== primary.block);
+    const css = [primary, ...supporting]
+      .filter((item) => item.language === 'css')
+      .map((item) => item.content)
+      .join('\n');
+    const js = [primary, ...supporting]
+      .filter((item) => PREVIEW_SCRIPT_LANGUAGES.includes(item.language))
+      .map((item) => item.content)
+      .join('\n');
+    if (PREVIEW_SCRIPT_LANGUAGES.includes(primary.language)) return buildJavaScriptPreviewDocument(js, css);
+    if (primary.language === 'css') return buildCssPreviewDocument(css, js);
+    const htmlItem = PREVIEW_HTML_LANGUAGES.includes(primary.language) ? primary : items.find((item) => PREVIEW_HTML_LANGUAGES.includes(item.language));
+    if (!htmlItem) return '';
+    return createPreviewDocument(htmlItem.content, css, js);
   }
 
   function setPreviewDevice(device) {
@@ -3146,27 +3260,46 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function releasePreviewObjectUrl() {
     if (!previewObjectUrl) return;
-    URL.revokeObjectURL(previewObjectUrl);
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(previewObjectUrl);
     previewObjectUrl = '';
+  }
+
+  function loadQuasarPreviewBlob(documentHtml) {
+    if (typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
+    releasePreviewObjectUrl();
+    try {
+      const blob = new Blob([documentHtml], { type: 'text/html;charset=utf-8' });
+      const objectUrl = URL.createObjectURL(blob);
+      previewObjectUrl = objectUrl;
+      refs.previewFrame.removeAttribute('srcdoc');
+      refs.previewFrame.src = objectUrl;
+      const loaded = Boolean(refs.previewFrame.src);
+      if (!loaded) releasePreviewObjectUrl();
+      return loaded;
+    } catch (error) {
+      releasePreviewObjectUrl();
+      return false;
+    }
   }
 
   function setQuasarPreviewFrameDocument(documentHtml) {
     if (!refs.previewFrame || !documentHtml) return;
     releasePreviewObjectUrl();
     refs.previewFrame.removeAttribute('src');
+    refs.previewFrame.removeAttribute('srcdoc');
+    if (loadQuasarPreviewBlob(documentHtml)) return;
+    refs.previewFrame.removeAttribute('src');
     if ('srcdoc' in refs.previewFrame) {
       refs.previewFrame.srcdoc = documentHtml;
       if (refs.previewFrame.srcdoc) return;
     }
-    const blob = new Blob([documentHtml], { type: 'text/html;charset=utf-8' });
-    previewObjectUrl = URL.createObjectURL(blob);
-    refs.previewFrame.removeAttribute('srcdoc');
-    refs.previewFrame.src = previewObjectUrl;
+    loadQuasarPreviewBlob(documentHtml);
   }
 
   function clearQuasarPreviewFrame() {
     releasePreviewObjectUrl();
     if (!refs.previewFrame) return;
+    refs.previewFrame.removeAttribute('src');
     refs.previewFrame.removeAttribute('srcdoc');
     refs.previewFrame.src = 'about:blank';
   }
@@ -3648,10 +3781,20 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function updateScrollControls() {
-    if (!refs.scrollDownButton) return;
+    const element = refs.conversation;
+    if (!element) return;
     const chat = getActiveChat();
     const hasMessages = Boolean(chat && chat.messages.length);
-    refs.scrollDownButton.hidden = !userScrolledUp || !hasMessages;
+    const maximum = element ? Math.max(0, element.scrollHeight - element.clientHeight) : 0;
+    const isLong = maximum > Math.max(120, element ? element.clientHeight * 0.35 : 120);
+    const showDown = hasMessages && isLong && maximum > 80 && userScrolledUp;
+    if (refs.scrollDownButton) {
+      refs.scrollDownButton.hidden = !showDown;
+      refs.scrollDownButton.classList.toggle('has-new-content', showDown && newContentWhileScrolledUp);
+    }
+    if (refs.scrollDownDot) refs.scrollDownDot.hidden = !(showDown && newContentWhileScrolledUp);
+    if (refs.scrollUpButton) refs.scrollUpButton.hidden = !(element && hasMessages && isLong && element.scrollTop > 80);
+    updateConversationProgress();
   }
 
   function updateConversationProgress() {
@@ -3663,10 +3806,15 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     refs.conversationProgressBar.style.width = `${Math.round(progress * 100)}%`;
   }
 
-  function beginProgrammaticScroll() {
+  function beginProgrammaticScroll(preserveUserScroll = false) {
+    streamAutoScroll = false;
+    if (streamScrollFrame !== null) cancelAnimationFrame(streamScrollFrame);
+    streamScrollFrame = null;
+    streamScrollSuspended = preserveUserScroll;
     isProgrammaticScroll = true;
-    userScrolledUp = false;
-    if (refs.scrollDownButton) refs.scrollDownButton.hidden = true;
+    userScrolledUp = preserveUserScroll;
+    if (refs.conversation) lastConversationScrollTop = refs.conversation.scrollTop;
+    updateScrollControls();
     if (programmaticScrollTimer) clearTimeout(programmaticScrollTimer);
     programmaticScrollTimer = setTimeout(() => {
       isProgrammaticScroll = false;
@@ -3675,18 +3823,31 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }, 1600);
   }
 
-  function cancelStreamAutoScroll() {
-    if (!streamAutoScroll && streamScrollFrame === null) return;
+  function cancelStreamAutoScroll(event) {
+    if (event) {
+      if (event.type === 'wheel' && event.deltaY >= 0) return;
+      if (event.type === 'touchmove') {
+        const touch = event.touches && event.touches[0];
+        if (!touch || conversationTouchStartY === null || touch.clientY <= conversationTouchStartY) return;
+      }
+    }
+    if (!streamAutoScroll && streamScrollFrame === null && !isGenerating) return;
     streamAutoScroll = false;
     if (streamScrollFrame !== null) cancelAnimationFrame(streamScrollFrame);
     streamScrollFrame = null;
+    if (programmaticScrollTimer) clearTimeout(programmaticScrollTimer);
+    programmaticScrollTimer = null;
+    streamScrollSuspended = true;
     isProgrammaticScroll = false;
     userScrolledUp = true;
     updateScrollControls();
   }
 
   function followStreamScroll() {
-    if (!appSettings.smartScroll || !isGenerating || userScrolledUp) return;
+    if (!appSettings.smartScroll || !isGenerating || userScrolledUp || streamScrollSuspended) {
+      updateScrollControls();
+      return;
+    }
     const element = refs.conversation;
     if (!element) return;
     const maximum = element.scrollHeight - element.clientHeight;
@@ -3696,9 +3857,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (streamScrollFrame !== null) return;
     const step = () => {
       streamScrollFrame = null;
-      if (!streamAutoScroll || !isGenerating || userScrolledUp) {
+      if (!streamAutoScroll || !isGenerating || userScrolledUp || streamScrollSuspended) {
         streamAutoScroll = false;
         isProgrammaticScroll = false;
+        updateScrollControls();
         return;
       }
       isProgrammaticScroll = true;
@@ -3708,6 +3870,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         element.scrollTop = currentMaximum;
         streamAutoScroll = false;
         isProgrammaticScroll = false;
+        userScrolledUp = false;
+        newContentWhileScrolledUp = false;
+        updateScrollControls();
         return;
       }
       element.scrollTop += Math.max(1, distance * 0.24);
@@ -3717,34 +3882,84 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function handleConversationScroll() {
+    const element = refs.conversation;
+    if (!element) return;
     updateConversationProgress();
-    refs.conversation.classList.add('is-scrolling');
+    element.classList.add('is-scrolling');
     if (scrollbarTimer) clearTimeout(scrollbarTimer);
     scrollbarTimer = setTimeout(() => {
-      refs.conversation.classList.remove('is-scrolling');
+      element.classList.remove('is-scrolling');
       scrollbarTimer = null;
     }, 550);
-    const distance = refs.conversation.scrollHeight - refs.conversation.scrollTop - refs.conversation.clientHeight;
+    const previousTop = lastConversationScrollTop;
+    const currentTop = element.scrollTop;
+    const distance = Math.max(0, element.scrollHeight - currentTop - element.clientHeight);
+    const movedUp = currentTop < previousTop - 1;
+    const movedDown = currentTop > previousTop + 1;
+    lastConversationScrollTop = currentTop;
+    if (movedUp && isGenerating && (streamAutoScroll || streamScrollFrame !== null || !isProgrammaticScroll)) {
+      cancelStreamAutoScroll();
+      return;
+    }
     if (isProgrammaticScroll) {
       if (distance <= 80) {
+        const preserveUserScroll = streamScrollSuspended;
         if (programmaticScrollTimer) clearTimeout(programmaticScrollTimer);
         isProgrammaticScroll = false;
         programmaticScrollTimer = null;
-        userScrolledUp = false;
+        if (!preserveUserScroll) {
+          userScrolledUp = false;
+          streamScrollSuspended = false;
+          newContentWhileScrolledUp = false;
+        }
         updateScrollControls();
       }
       return;
     }
+    if (distance <= 8 && movedDown && (streamScrollSuspended || userScrolledUp)) {
+      streamScrollSuspended = false;
+      userScrolledUp = false;
+      newContentWhileScrolledUp = false;
+      updateScrollControls();
+      if (isGenerating && appSettings.smartScroll) followStreamScroll();
+      return;
+    }
+    if (streamScrollSuspended) {
+      userScrolledUp = true;
+      updateScrollControls();
+      return;
+    }
     userScrolledUp = distance > 80;
+    if (distance <= 8) newContentWhileScrolledUp = false;
     updateScrollControls();
   }
 
   function scrollToBottom() {
+    const element = refs.conversation;
+    if (!element) return;
     streamAutoScroll = false;
     if (streamScrollFrame !== null) cancelAnimationFrame(streamScrollFrame);
     streamScrollFrame = null;
+    streamScrollSuspended = false;
+    newContentWhileScrolledUp = false;
     beginProgrammaticScroll();
-    refs.conversation.scrollTo({ top: refs.conversation.scrollHeight, behavior: 'smooth' });
+    element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
+    updateScrollControls();
+  }
+
+  function scrollToPreviousQuestion() {
+    const element = refs.conversation;
+    if (!element) return;
+    const viewportTop = element.getBoundingClientRect().top;
+    const questions = refs.messageList ? Array.from(refs.messageList.querySelectorAll('.user-message')) : [];
+    let target = null;
+    questions.forEach((question) => {
+      const top = question.getBoundingClientRect().top - viewportTop + element.scrollTop;
+      if (top < element.scrollTop - 24) target = question;
+    });
+    const targetTop = target ? target.getBoundingClientRect().top - viewportTop + element.scrollTop : 0;
+    beginProgrammaticScroll(true);
+    element.scrollTo({ top: Math.max(0, targetTop - 12), behavior: 'smooth' });
   }
 
   function scrollToAnswer(messageId) {
@@ -3907,13 +4122,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       toggleButton.type = 'button';
       toggleButton.dataset.codeToggle = 'true';
       header.append(codeMeta, toggleButton);
-      if (language === 'html' || language === 'htm') {
+      if (isPreviewableCodeBlock(language, code ? code.textContent || '' : pre.textContent || '')) {
         const previewButton = document.createElement('button');
         previewButton.className = 'code-preview-button';
         previewButton.type = 'button';
         previewButton.dataset.codePreview = 'true';
         previewButton.dataset.messageId = messageId;
-        previewButton.innerHTML = `<span aria-hidden="true">▶️</span><span>${t('Запустить')}</span>`;
+        previewButton.innerHTML = `<span aria-hidden="true">▶</span><span>${t('Запустить')}</span>`;
         header.append(previewButton);
       }
       const copyButton = document.createElement('button');
@@ -6330,7 +6545,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       renderFrame = null;
       if (!activeGeneration) return;
       const pending = renderActiveStreamMessage();
+      if (isGenerating && userScrolledUp) newContentWhileScrolledUp = true;
       followStreamScroll();
+      updateScrollControls();
       if (pending && activeGeneration) scheduleStreamRender();
     });
   }
@@ -8689,8 +8906,18 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       }
     });
     refs.conversation.addEventListener('scroll', handleConversationScroll, { passive: true });
-    ['wheel', 'touchmove', 'pointerdown'].forEach((type) => refs.conversation.addEventListener(type, cancelStreamAutoScroll, { passive: true }));
-    refs.scrollDownButton.addEventListener('click', scrollToBottom);
+    refs.conversation.addEventListener('wheel', cancelStreamAutoScroll, { passive: true });
+    refs.conversation.addEventListener('touchstart', (event) => {
+      conversationTouchStartY = event.touches && event.touches[0] ? event.touches[0].clientY : null;
+    }, { passive: true });
+    refs.conversation.addEventListener('touchmove', cancelStreamAutoScroll, { passive: true });
+    refs.conversation.addEventListener('touchend', () => { conversationTouchStartY = null; }, { passive: true });
+    refs.conversation.addEventListener('touchcancel', () => { conversationTouchStartY = null; }, { passive: true });
+    refs.conversation.addEventListener('keydown', (event) => {
+      if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) cancelStreamAutoScroll();
+    });
+    if (refs.scrollDownButton) refs.scrollDownButton.addEventListener('click', scrollToBottom);
+    if (refs.scrollUpButton) refs.scrollUpButton.addEventListener('click', scrollToPreviousQuestion);
     window.addEventListener('online', () => {
       updateConnectionStatus();
       showToast('Интернет-соединение восстановлено.', 'success');
