@@ -820,6 +820,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Текущий чат очищен': 'Current chat cleared',
     'Запустить': 'Run',
     'Живой предпросмотр': 'Live preview',
+    'Предпросмотр': 'Preview',
     'Телефон': 'Phone',
     'Компьютер': 'Computer',
     'Скачать .html': 'Download .html',
@@ -1789,6 +1790,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   if (!inputDrafts || typeof inputDrafts !== 'object' || Array.isArray(inputDrafts)) inputDrafts = {};
   let scratchpadCloseTimer = null;
   let previewDocument = '';
+  let previewObjectUrl = '';
   let previewReloadCounter = 0;
   let previewDevice = 'desktop';
   let activityTimer = null;
@@ -3061,44 +3063,77 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   }
 
-  function buildQuasarPreviewDocument(messageId) {
-    const article = Array.from(document.querySelectorAll('.message')).find((element) => element.dataset.messageId === messageId);
+  function getPreviewBlockContent(block) {
+    const code = block.querySelector('code');
+    const pre = block.querySelector('pre');
+    const codeText = code ? code.textContent || '' : '';
+    const raw = codeText.trim() ? codeText : pre ? pre.textContent || '' : codeText;
+    return raw.replace(/^\s*```[^\n]*\n/, '').replace(/\n```\s*$/, '');
+  }
+
+  function getPreviewBlockLanguage(block, content) {
+    const code = block.querySelector('code');
+    const languageClass = code && Array.from(code.classList).find((name) => name.startsWith('language-'));
+    const languageLabel = block.querySelector('.code-language');
+    const explicit = String(block.dataset.codeLanguage || (languageClass ? languageClass.replace('language-', '') : '') || (languageLabel ? languageLabel.textContent : '')).toLowerCase();
+    if (explicit && !['code', 'text', 'plaintext'].includes(explicit)) return explicit;
+    return /<!doctype|<html|<head|<body|<style|<script|<div|<span|<canvas|<button/i.test(content) ? 'html' : '';
+  }
+
+  function buildQuasarPreviewDocument(messageId, selectedBlock = null) {
+    const article = selectedBlock && selectedBlock.closest('.message')
+      ? selectedBlock.closest('.message')
+      : Array.from(document.querySelectorAll('.message')).find((element) => element.dataset.messageId === messageId);
     if (!article) return '';
     let html = '';
     let css = '';
     let js = '';
-    article.querySelectorAll('.code-block').forEach((block) => {
-      const code = block.querySelector('code');
-      const languageClass = code && Array.from(code.classList).find((name) => name.startsWith('language-'));
-      const languageLabel = block.querySelector('.code-language');
-      const language = (languageClass ? languageClass.replace('language-', '') : languageLabel ? languageLabel.textContent : '').toLowerCase();
-      const content = code ? code.textContent : block.querySelector('pre')?.textContent || '';
+    const appendBlock = (block) => {
+      const content = getPreviewBlockContent(block);
+      const language = getPreviewBlockLanguage(block, content);
       if (language === 'html' || language === 'htm') {
         if (!html) html = content;
       } else if (language === 'css') {
         css += `${content}\n`;
-      } else if (language === 'js' || language === 'javascript' || language === 'jsx') {
+      } else if (['js', 'javascript', 'jsx'].includes(language)) {
         js += `${content}\n`;
       }
-    });
-    if (!html && (css || js)) html = '<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>';
-    if (!html) return '';
-    if (!/<html[\s>]/i.test(html)) {
-      html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>${html}</body></html>`;
+    };
+    if (selectedBlock) {
+      appendBlock(selectedBlock);
+      article.querySelectorAll('.code-block').forEach((block) => {
+        if (block !== selectedBlock) appendBlock(block);
+      });
+    } else {
+      article.querySelectorAll('.code-block').forEach(appendBlock);
     }
-    if (css) {
-      const style = `\n<style>\n${css}\n</style>\n`;
-      html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${style}</head>`) : style + html;
+    if (!html && !css && !js) return '';
+    const doc = new DOMParser().parseFromString(html || '', 'text/html');
+    if (!doc.head) {
+      const head = doc.createElement('head');
+      doc.documentElement.prepend(head);
     }
+    if (!doc.body) {
+      const body = doc.createElement('body');
+      doc.documentElement.append(body);
+    }
+    if (!doc.querySelector('meta[name="viewport"]')) {
+      const viewport = doc.createElement('meta');
+      viewport.name = 'viewport';
+      viewport.content = 'width=device-width, initial-scale=1';
+      doc.head.append(viewport);
+    }
+    const baseCss = 'html,body{margin:0;min-height:100%;background:#05060a;color:#f4f6fb;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body{min-height:100vh;box-sizing:border-box}img,svg,canvas{max-width:100%}';
+    const style = doc.createElement('style');
+    const safeCss = css.replace(/<\/style/gi, '<\\/style');
+    style.textContent = `${baseCss}\n${safeCss}`;
+    doc.head.append(style);
     if (js) {
-      const safeJs = js.replace(/<\/script/gi, '<\\/script');
-      const script = `\n<script>\n${safeJs}\n</script>\n`;
-      html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${script}</body>`) : html + script;
+      const script = doc.createElement('script');
+      script.textContent = js.replace(/<\/script/gi, '<\\/script');
+      doc.body.append(script);
     }
-    if (!/name=["']viewport/i.test(html) && /<head[^>]*>/i.test(html)) {
-      html = html.replace(/<head[^>]*>/i, (match) => `${match}<meta name="viewport" content="width=device-width, initial-scale=1">`);
-    }
-    return html;
+    return `<!doctype html>\n${doc.documentElement.outerHTML}`;
   }
 
   function setPreviewDevice(device) {
@@ -3109,14 +3144,41 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     });
   }
 
-  function openQuasarPreview(messageId) {
-    const documentHtml = buildQuasarPreviewDocument(messageId);
+  function releasePreviewObjectUrl() {
+    if (!previewObjectUrl) return;
+    URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = '';
+  }
+
+  function setQuasarPreviewFrameDocument(documentHtml) {
+    if (!refs.previewFrame || !documentHtml) return;
+    releasePreviewObjectUrl();
+    refs.previewFrame.removeAttribute('src');
+    if ('srcdoc' in refs.previewFrame) {
+      refs.previewFrame.srcdoc = documentHtml;
+      if (refs.previewFrame.srcdoc) return;
+    }
+    const blob = new Blob([documentHtml], { type: 'text/html;charset=utf-8' });
+    previewObjectUrl = URL.createObjectURL(blob);
+    refs.previewFrame.removeAttribute('srcdoc');
+    refs.previewFrame.src = previewObjectUrl;
+  }
+
+  function clearQuasarPreviewFrame() {
+    releasePreviewObjectUrl();
+    if (!refs.previewFrame) return;
+    refs.previewFrame.removeAttribute('srcdoc');
+    refs.previewFrame.src = 'about:blank';
+  }
+
+  function openQuasarPreview(messageId, selectedBlock = null) {
+    const documentHtml = buildQuasarPreviewDocument(messageId, selectedBlock);
     if (!documentHtml) {
       showToast('Предпросмотр не найден', 'warning');
       return;
     }
     previewDocument = documentHtml;
-    if (refs.previewFrame) refs.previewFrame.srcdoc = previewDocument;
+    setQuasarPreviewFrameDocument(previewDocument);
     setPreviewDevice('desktop');
     openModal('quasar-preview-modal');
   }
@@ -3132,15 +3194,16 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       return;
     }
     previewReloadCounter += 1;
-    refs.previewFrame.srcdoc = `${previewDocument}\n<!-- quasar-reload-${previewReloadCounter} -->`;
+    setQuasarPreviewFrameDocument(`${previewDocument}\n<!-- quasar-reload-${previewReloadCounter} -->`);
     showToast('Превью перезагружено', 'success');
   }
 
   function updatePreviewFullscreenButton() {
     if (!refs.previewFullscreen || !refs.previewCard) return;
     const active = document.fullscreenElement === refs.previewCard || refs.previewCard.classList.contains('preview-fullscreen-fallback');
-    const label = refs.previewFullscreen.querySelector('span:last-child');
-    if (label) label.textContent = active ? 'Свернуть превью' : 'На весь экран';
+    const label = active ? 'Свернуть превью' : 'На весь экран';
+    refs.previewFullscreen.title = label;
+    refs.previewFullscreen.setAttribute('aria-label', label);
     refs.previewFullscreen.setAttribute('aria-pressed', String(active));
   }
 
@@ -3176,7 +3239,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (!modal) return;
     modal.hidden = true;
     if (id === 'quasar-preview-modal') {
-      if (refs.previewFrame) refs.previewFrame.srcdoc = '';
+      clearQuasarPreviewFrame();
       if (refs.previewCard) refs.previewCard.classList.remove('preview-fullscreen-fallback');
       if (document.fullscreenElement === refs.previewCard && document.exitFullscreen) {
         Promise.resolve(document.exitFullscreen()).catch(() => {});
@@ -8291,7 +8354,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       }
       const codePreview = event.target.closest('[data-code-preview]');
       if (codePreview) {
-        openQuasarPreview(codePreview.dataset.messageId);
+        openQuasarPreview(codePreview.dataset.messageId, codePreview.closest('.code-block'));
         return;
       }
       const codeToggle = event.target.closest('[data-code-toggle]');
