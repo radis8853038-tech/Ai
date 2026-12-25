@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=52">
+  <link rel="stylesheet" href="style.css?v=53">
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css">
 </head>
@@ -484,19 +484,21 @@
     <div class="modal-backdrop" data-close-modal="quasar-preview-modal"></div>
     <section class="preview-card" id="preview-card" role="dialog" aria-modal="true" aria-labelledby="preview-title">
       <div class="preview-head">
-        <div class="preview-title-copy"><span class="modal-eyebrow">Quasar Preview</span><h2 id="preview-title" data-i18n="Живой предпросмотр">Живой предпросмотр</h2></div>
+        <div class="preview-head-top">
+          <div class="preview-title-copy"><h2 id="preview-title" data-i18n="Предпросмотр">Предпросмотр</h2></div>
+          <button class="icon-button preview-close-button" type="button" data-close-modal="quasar-preview-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть" title="Закрыть"><span aria-hidden="true">×</span></button>
+        </div>
         <div class="preview-actions">
           <div class="preview-device-switch" role="group" aria-label="Размер экрана" data-i18n-aria-label="Размер экрана">
-            <button type="button" data-preview-device="phone"><span aria-hidden="true">📱</span><span data-i18n="Телефон">Телефон</span></button>
-            <button type="button" data-preview-device="desktop" class="active"><span aria-hidden="true">💻</span><span data-i18n="Компьютер">Компьютер</span></button>
+            <button type="button" data-preview-device="phone" aria-label="Телефон" title="Телефон"><span aria-hidden="true">📱</span></button>
+            <button type="button" data-preview-device="desktop" class="active" aria-label="Компьютер" title="Компьютер"><span aria-hidden="true">💻</span></button>
           </div>
-          <button class="preview-tool-button" id="preview-reload" type="button"><span aria-hidden="true">🔄</span><span data-i18n="Перезагрузить превью">Перезагрузить превью</span></button>
-          <button class="preview-tool-button" id="preview-fullscreen" type="button"><span aria-hidden="true">⛶</span><span data-i18n="На весь экран">На весь экран</span></button>
-          <button class="preview-download" id="preview-download" type="button"><i data-lucide="download"></i><span data-i18n="Скачать .html">Скачать .html</span></button>
-          <button class="icon-button" type="button" data-close-modal="quasar-preview-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+          <button class="preview-tool-button" id="preview-reload" type="button" aria-label="Перезагрузить превью" data-i18n-aria-label="Перезагрузить превью" title="Перезагрузить превью"><span aria-hidden="true">↻</span></button>
+          <button class="preview-tool-button" id="preview-fullscreen" type="button" aria-label="На весь экран" data-i18n-aria-label="На весь экран" title="На весь экран" aria-pressed="false"><span aria-hidden="true">⛶</span></button>
+          <button class="preview-download" id="preview-download" type="button" aria-label="Скачать .html" title="Скачать .html"><i data-lucide="download"></i><span class="preview-download-label" data-i18n="Скачать .html">Скачать .html</span></button>
         </div>
       </div>
-      <div class="preview-stage"><iframe id="quasar-preview-frame" sandbox="allow-scripts" title="Quasar Preview"></iframe></div>
+      <div class="preview-stage"><iframe id="quasar-preview-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups" title="Quasar Preview"></iframe></div>
     </section>
   </div>
 
@@ -817,6 +819,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=61"></script>
+  <script defer src="app.js?v=62"></script>
 </body>
 </html>
