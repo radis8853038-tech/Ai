@@ -14,8 +14,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   };
   function getDeepThinkTokenRule(language = 'ru') {
     return language === 'en'
-      ? 'Think step by step, check the answer and give a precise final result.'
-      : 'Думай по шагам, проверь ответ и выдай точный итог.';
+      ? 'Think step by step, check the answer and give a precise final result. Reason as briefly and concisely as possible (5–7 short steps), without filler, and go straight to the exact final answer.'
+      : 'Думай по шагам, проверь ответ и выдай точный итог. Рассуждай максимально кратко, тезисно и по существу (5–7 коротких шагов), без воды, сразу переходя к точному итогу.';
   }
   const CONTINUATION_INSTRUCTION = {
     ru: 'Продолжи с того же символа без повторов и вступлений.',
@@ -165,14 +165,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const DEFAULT_MODEL = 'deepseek-v4-pro';
   const FLASH_MODEL = 'deepseek-v4-1-flash';
   const NORMAL_MAX_TOKENS = 2048;
-  const DEEP_THINK_MAX_TOKENS = 4000;
+  const DEEP_THINK_MAX_TOKENS = 1800;
   const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
-  const FIRST_BYTE_TIMEOUT_MS = 45000;
-  const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 90000;
+  const FIRST_BYTE_TIMEOUT_MS = 12000;
+  const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 15000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
-  const COMPLEX_STREAM_STALL_TIMEOUT_MS = 60000;
-  const INITIAL_STREAM_STALL_TIMEOUT_MS = 40000;
-  const COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS = 60000;
+  const COMPLEX_STREAM_STALL_TIMEOUT_MS = 20000;
+  const INITIAL_STREAM_STALL_TIMEOUT_MS = 15000;
+  const COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS = 25000;
   const STREAM_RENDER_INTERVAL_MS = 50;
   const SITE_FETCH_TIMEOUT_MS = 7000;
   const SITE_MAX_LINKS = 30;
@@ -273,6 +273,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const ENABLE_VISION = false;
   const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
   const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
+  const COMPACT_MEMORY_MARKER = '[КРАТКАЯ ПАМЯТЬ ДИАЛОГА]';
+  const MAX_COMPACT_HISTORY_CHARACTERS = 5000;
+  const MAX_FIRST_USER_CHARACTERS = 600;
+  const MAX_MEMORY_SUMMARY_CHARACTERS = 500;
   const REQUEST_LOCK_KEY = 'quasar_request_lock_v1';
   const REQUEST_LOCK_TTL_MS = 120000;
   const DAY_DURATION_MS = 24 * 60 * 60 * 1000;
@@ -6414,18 +6418,82 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return { role: 'system', content: `${DYNAMIC_CONTEXT_MARKER}\n${dynamicContext}` };
   }
 
+  function capApiMessageContent(message, maxCharacters) {
+    if (!message || typeof message.content !== 'string') return message;
+    return { ...message, content: message.content.slice(0, maxCharacters) };
+  }
+
+  function apiMessageCharacters(message) {
+    return message && typeof message.content === 'string' ? message.content.length : 0;
+  }
+
+  function fitCompactHistory(history, recent) {
+    let total = history.reduce((sum, message) => sum + apiMessageCharacters(message), 0);
+    while (total > MAX_COMPACT_HISTORY_CHARACTERS && recent.length > 3) {
+      const removed = recent.shift();
+      const index = history.indexOf(removed);
+      if (index >= 0) history.splice(index, 1);
+      total -= apiMessageCharacters(removed);
+    }
+    let excess = total - MAX_COMPACT_HISTORY_CHARACTERS;
+    for (let index = 0; index < recent.length && excess > 0; index += 1) {
+      const message = recent[index];
+      const length = apiMessageCharacters(message);
+      if (!length) continue;
+      const nextLength = Math.max(0, length - excess);
+      const updated = capApiMessageContent(message, nextLength);
+      const historyIndex = history.indexOf(message);
+      if (historyIndex >= 0) history[historyIndex] = updated;
+      recent[index] = updated;
+      excess -= length - nextLength;
+    }
+  }
+
+  function createCompactMemorySummary(messages) {
+    const phrases = messages.flatMap((message) => {
+      if (typeof message.content !== 'string') return [];
+      return message.content.split(/(?<=[.!?])\s+/).map((part) => part.trim()).filter(Boolean);
+    });
+    const body = phrases.join(' · ').slice(0, Math.max(0, MAX_MEMORY_SUMMARY_CHARACTERS - COMPACT_MEMORY_MARKER.length - 1));
+    return body ? `${COMPACT_MEMORY_MARKER}\n${body}` : '';
+  }
+
+  function createCompactDialogueWindow(messages) {
+    if (!messages.length) return { history: [], current: null, memorySummary: '' };
+    const firstUser = messages.find((message) => message.role === 'user') || null;
+    const normalized = messages.map((message) => message === firstUser
+      ? capApiMessageContent(message, MAX_FIRST_USER_CHARACTERS)
+      : message);
+    const current = normalized[normalized.length - 1];
+    const firstUserNormalized = normalized.find((message) => message.role === 'user') || null;
+    if (normalized.length <= 6) {
+      const history = normalized.slice(0, -1);
+      fitCompactHistory(history, history.filter((message) => message !== firstUserNormalized));
+      return { history, current, memorySummary: '' };
+    }
+    const previous = normalized.slice(0, -1);
+    const recentPrevious = previous.slice(-5).filter((message) => message !== firstUserNormalized);
+    const recent = new Set([...recentPrevious, current]);
+    const middle = normalized.filter((message) => message !== firstUserNormalized && !recent.has(message));
+    const history = [];
+    if (firstUserNormalized && firstUserNormalized !== current) history.push(firstUserNormalized);
+    history.push(...recentPrevious);
+    fitCompactHistory(history, recentPrevious);
+    return { history, current, memorySummary: createCompactMemorySummary(middle) };
+  }
+
   function buildRequestMessages(chat, assistantId, systemPrompt, contextOptions = {}) {
-    const systemMessage = { role: 'system', content: systemPrompt };
     const eligibleMessages = chat.messages.filter((message) => message.id !== assistantId && !isFailedAssistantMessage(message));
-    const messages = eligibleMessages.map((message) => toApiMessage(message));
-    const newQuestion = messages.pop();
+    const { history, current: newQuestion, memorySummary } = createCompactDialogueWindow(eligibleMessages.map((message) => toApiMessage(message)));
     if (!newQuestion) return null;
-    const history = messages;
+    const systemMessage = { role: 'system', content: `${systemPrompt || ''}${memorySummary ? `\n\n${memorySummary}` : ''}` };
     const sourceMessage = createSourceContextMessage(eligibleMessages[eligibleMessages.length - 1]);
     const dynamicMessage = createDynamicContextMessage(getDynamicContext(chat, contextOptions));
     let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(newQuestion) + estimateMessageTokens(sourceMessage) + estimateMessageTokens(dynamicMessage) + history.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
-    while (history.length && total > getPlan().contextTokens) {
-      total -= estimateMessageTokens(history.shift());
+    while (total > getPlan().contextTokens && history.length > 3) {
+      const removeIndex = history.findIndex((_, index) => index > 0);
+      if (removeIndex < 0) break;
+      total -= estimateMessageTokens(history.splice(removeIndex, 1)[0]);
     }
     if (total > getPlan().contextTokens) return null;
     return [systemMessage, ...history, newQuestion, ...(sourceMessage ? [sourceMessage] : []), dynamicMessage];
@@ -6435,23 +6503,23 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const messageIndex = chat.messages.findIndex((message) => message.id === assistantMessage.id);
     if (messageIndex < 0) return null;
     const language = assistantMessage.language === 'en' ? 'en' : 'ru';
-    const systemMessage = { role: 'system', content: systemPrompt };
-    const messages = chat.messages.slice(0, messageIndex + 1).filter((message) => !isFailedAssistantMessage(message)).map((message) => {
-      if (message.id === assistantMessage.id) {
-        return { role: 'assistant', content: message.content || message.reasoning || '' };
-      }
-      return toApiMessage(message);
-    });
+    const eligibleMessages = chat.messages.slice(0, messageIndex + 1).filter((message) => !isFailedAssistantMessage(message));
+    const apiMessages = eligibleMessages.map((message) => message.id === assistantMessage.id
+      ? { role: 'assistant', content: message.content || message.reasoning || '' }
+      : toApiMessage(message));
+    const { history, current, memorySummary } = createCompactDialogueWindow(apiMessages);
+    if (!current) return null;
+    const systemMessage = { role: 'system', content: `${systemPrompt || ''}${memorySummary ? `\n\n${memorySummary}` : ''}` };
     const sourceMessage = createSourceContextMessage([...chat.messages.slice(0, messageIndex)].reverse().find((message) => message.role === 'user'));
     const dynamicMessage = createDynamicContextMessage(getDynamicContext(chat, { ...contextOptions, language, continuation: true }));
-    let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(sourceMessage) + estimateMessageTokens(dynamicMessage) + messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
-    while (messages.length > 1 && total > getPlan().contextTokens) {
-      const removed = messages.splice(1, 1)[0];
-      total -= estimateMessageTokens(removed);
+    let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(sourceMessage) + estimateMessageTokens(dynamicMessage) + history.reduce((sum, message) => sum + estimateMessageTokens(message), 0) + estimateMessageTokens(current);
+    while (total > getPlan().contextTokens && history.length > 3) {
+      const removeIndex = history.findIndex((_, index) => index > 0);
+      if (removeIndex < 0) break;
+      total -= estimateMessageTokens(history.splice(removeIndex, 1)[0]);
     }
-    const lastMessage = messages[messages.length - 1];
-    if (total > getPlan().contextTokens || !lastMessage || lastMessage.role !== 'assistant') return null;
-    return [systemMessage, ...messages, ...(sourceMessage ? [sourceMessage] : []), dynamicMessage];
+    if (total > getPlan().contextTokens || current.role !== 'assistant') return null;
+    return [systemMessage, ...history, current, ...(sourceMessage ? [sourceMessage] : []), dynamicMessage];
   }
 
   function getRequestTemperature(mode = currentMode, model = selectedModel) {
