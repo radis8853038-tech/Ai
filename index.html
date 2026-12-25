@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=53">
+  <link rel="stylesheet" href="style.css?v=54">
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css">
 </head>
@@ -418,8 +418,12 @@
       </section>
 
       <div class="composer-area">
+        <button class="scroll-down-button scroll-up-button" id="scroll-up-button" type="button" aria-label="Прокрутить к началу диалога" data-i18n-aria-label="Прокрутить к началу диалога" data-i18n-title="Прокрутить к началу диалога" title="Прокрутить к началу диалога" hidden>
+          <span class="scroll-nav-icon" aria-hidden="true">↑</span>
+        </button>
         <button class="scroll-down-button" id="scroll-down-button" type="button" aria-label="Прокрутить к концу диалога" data-i18n-aria-label="Прокрутить к концу диалога" data-i18n-title="Прокрутить к концу диалога" title="Прокрутить к концу диалога" hidden>
-          <i data-lucide="arrow-down"></i>
+          <span class="scroll-nav-icon" aria-hidden="true">↓</span>
+          <span class="scroll-down-dot" id="scroll-down-dot" aria-hidden="true" hidden></span>
         </button>
         <form class="composer" id="chat-form">
           <div class="composer-box">
@@ -484,19 +488,17 @@
     <div class="modal-backdrop" data-close-modal="quasar-preview-modal"></div>
     <section class="preview-card" id="preview-card" role="dialog" aria-modal="true" aria-labelledby="preview-title">
       <div class="preview-head">
-        <div class="preview-head-top">
-          <div class="preview-title-copy"><h2 id="preview-title" data-i18n="Предпросмотр">Предпросмотр</h2></div>
-          <button class="icon-button preview-close-button" type="button" data-close-modal="quasar-preview-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть" title="Закрыть"><span aria-hidden="true">×</span></button>
-        </div>
+        <div class="preview-title-copy"><h2 id="preview-title" data-i18n="Предпросмотр">Предпросмотр</h2></div>
         <div class="preview-actions">
           <div class="preview-device-switch" role="group" aria-label="Размер экрана" data-i18n-aria-label="Размер экрана">
-            <button type="button" data-preview-device="phone" aria-label="Телефон" title="Телефон"><span aria-hidden="true">📱</span></button>
-            <button type="button" data-preview-device="desktop" class="active" aria-label="Компьютер" title="Компьютер"><span aria-hidden="true">💻</span></button>
+            <button type="button" data-preview-device="phone" aria-label="Телефон" data-i18n-aria-label="Телефон" title="Телефон"><span aria-hidden="true">📱</span></button>
+            <button type="button" data-preview-device="desktop" class="active" aria-label="Компьютер" data-i18n-aria-label="Компьютер" title="Компьютер"><span aria-hidden="true">💻</span></button>
           </div>
           <button class="preview-tool-button" id="preview-reload" type="button" aria-label="Перезагрузить превью" data-i18n-aria-label="Перезагрузить превью" title="Перезагрузить превью"><span aria-hidden="true">↻</span></button>
           <button class="preview-tool-button" id="preview-fullscreen" type="button" aria-label="На весь экран" data-i18n-aria-label="На весь экран" title="На весь экран" aria-pressed="false"><span aria-hidden="true">⛶</span></button>
-          <button class="preview-download" id="preview-download" type="button" aria-label="Скачать .html" title="Скачать .html"><i data-lucide="download"></i><span class="preview-download-label" data-i18n="Скачать .html">Скачать .html</span></button>
+          <button class="preview-download" id="preview-download" type="button" aria-label="Скачать .html" data-i18n-aria-label="Скачать .html" title="Скачать .html"><i data-lucide="download"></i><span class="preview-download-label" data-i18n="Скачать .html">Скачать .html</span></button>
         </div>
+        <button class="icon-button preview-close-button" type="button" data-close-modal="quasar-preview-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть" title="Закрыть"><span aria-hidden="true">×</span></button>
       </div>
       <div class="preview-stage"><iframe id="quasar-preview-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups" title="Quasar Preview"></iframe></div>
     </section>
@@ -819,6 +821,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=62"></script>
+  <script defer src="app.js?v=63"></script>
 </body>
 </html>
