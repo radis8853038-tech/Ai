@@ -1,9 +1,3 @@
-/*
- * Промокод владельца: QUASAR-VIP-2026.
- * Чтобы сменить его, замените базовый код выше и укажите в PROMO_CODE_SHA256
- * SHA-256 хэш нового кода в верхнем регистре (UTF-8, без пробелов).
- * Для боевого доступа проверяйте промокод на бэкенде VDS; клиентская проверка — демо.
- */
 const PROXY_URL = "https://yellow-disk-0bcc.radis8853038.workers.dev/v1/chat/completions";
 const APP_NAME = "Quasar";
 const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" class="qa-logo" aria-hidden="true"><path d="M56 60L65 68L60 74L68 80L75 76L82 82L73 89L64 83L69 77L59 70L64 65Z" fill="url(#qa-glass)" stroke="url(#qa-ring)" stroke-width="1.4" stroke-linejoin="round"/> <circle cx="42" cy="45" r="25" stroke="url(#qa-glass)" stroke-width="11" opacity="0.34"/> <circle cx="42" cy="45" r="28" stroke="url(#qa-ring)" stroke-width="1.5"/> <circle cx="42" cy="45" r="22" stroke="url(#qa-ring)" stroke-width="1.2" opacity="0.9"/> <circle cx="42" cy="45" r="25" stroke="#e0f2fe" stroke-width="0.8" opacity="0.42"/> <circle class="qa-shimmer" cx="42" cy="45" r="25" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-dasharray="26 131.1" opacity="0.42"/> <path d="M17 45A25 25 0 0 1 42 20" stroke="#ffffff" stroke-opacity="0.72" stroke-width="1.8" stroke-linecap="round"/> <path d="M67 45A25 25 0 0 1 42 70" stroke="#0ea5e9" stroke-opacity="0.42" stroke-width="1.6" stroke-linecap="round"/> <path d="M25 73L44 49L48 43L52 47L56 43L85 5L60 40L56 46L52 50L48 54L44 58Z" fill="url(#qa-beam)" opacity="0.24"/> <path d="M25 73L44 49L48 43L52 47L56 43L85 5L60 40L56 46L52 50L48 54L44 58Z" fill="url(#qa-beam)"/> <path d="M44 49L48 43L52 47L48 53Z" fill="#ffffff" opacity="0.78"/> <path d="M25 73L48 50M52 47L85 5" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round" opacity="0.72"/> <path class="qa-beam-glint" d="M25 73L85 5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="14 88"/> <path class="qa-spark" d="M70 11Q71.5 20.5 81 22Q71.5 23.5 70 33Q68.5 23.5 59 22Q68.5 20.5 70 11Z" fill="url(#qa-spark)"/> <path d="M27 64Q27.5 69.5 33 70Q27.5 70.5 27 76Q26.5 70.5 21 70Q26.5 69.5 27 64Z" fill="#bae6fd" opacity="0.82"/></svg>';
@@ -142,7 +136,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   };
   const SETTINGS_TABS = [
-    { id: 'plan', label: '🎟 Тариф и промокод' },
     { id: 'ai', label: '🧠 ИИ и свой промпт' },
     { id: 'appearance', label: '🎨 Внешний вид и дизайн' },
     { id: 'input', label: '⌨️ Ввод и управление' },
@@ -1728,8 +1721,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   usage.coder = Number(usage.coder) || 0;
   usage.think = Number(usage.think) || 0;
   usage.uploads = Number(usage.uploads) || 0;
-  let promoCodeState = normalizePromoCodeState(readStorage(STORAGE.promoCode, null));
-  let promoFeedback = { message: '', type: '' };
+  let promoCodeState = getInitialPromoCodeState();
   let requestTimestamps = readStorage(STORAGE.rate, []);
   if (!Array.isArray(requestTimestamps)) requestTimestamps = [];
   requestTimestamps = requestTimestamps.filter((timestamp) => Number.isFinite(Number(timestamp)) && Number(timestamp) > Date.now() - 60000);
@@ -2251,18 +2243,40 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function normalizePromoCodeState(value) {
-    const state = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    const rawValue = typeof value === 'string' ? value.trim() : value;
+    const state = typeof rawValue === 'string'
+      ? { status: rawValue, promo_code: /^quasar-[a-z0-9-]+$/i.test(rawValue) ? rawValue : '' }
+      : rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue) ? rawValue : {};
     const hash = String(state.promo_code_hash || '').toLowerCase();
+    const code = typeof state.promo_code === 'string' ? state.promo_code.trim().slice(0, 128) : '';
+    const statusText = [state.promo_plan, state.plan, state.status, state.plan_label, state.label, state.name]
+      .filter((item) => typeof item === 'string')
+      .join(' ');
+    const unlimitedStatus = state.unlimited === true
+      || state.promo_plan === 'quasar_pro_unlimited'
+      || state.plan === 'promo'
+      || /quasar\s+pro\s*(?:·\s*)?(?:unlimited|безлимит)/iu.test(statusText);
+    const savedHash = state.active === true && hash === PROMO_CODE_SHA256;
     return {
-      active: state.active === true && hash === PROMO_CODE_SHA256,
-      promo_code: typeof state.promo_code === 'string' ? state.promo_code.slice(0, 128) : '',
+      active: unlimitedStatus || Boolean(code) || savedHash,
+      promo_code: code,
       promo_code_hash: hash,
       activated_at: typeof state.activated_at === 'string' ? state.activated_at : null
     };
   }
 
+  function getInitialPromoCodeState() {
+    const sources = [STORAGE.promoCode, STORAGE.authAccount, STORAGE.authSession, STORAGE.usage]
+      .map((key) => readStorage(key, null));
+    return sources.reduce((current, source) => {
+      const normalized = normalizePromoCodeState(source);
+      if (normalized.active && !current.active) return normalized;
+      return current.active ? current : normalized;
+    }, normalizePromoCodeState(null));
+  }
+
   function isPromoActive() {
-    return promoCodeState.active === true && promoCodeState.promo_code_hash === PROMO_CODE_SHA256;
+    return promoCodeState.active === true;
   }
 
   function getPromoProfile() {
@@ -2283,116 +2297,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       authSession = { ...authSession, ...profile };
       writeStorage(STORAGE.authSession, authSession);
     }
-  }
-
-  function normalizePromoCode(value) {
-    return String(value || '').trim().toUpperCase();
-  }
-
-  async function hashPromoCode(value) {
-    if (!globalThis.crypto || !globalThis.crypto.subtle) throw new Error('unsupported');
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-  }
-
-  function setPromoFeedback(message = '', type = '') {
-    promoFeedback = { message, type };
-    renderPromoCodeBlocks();
-  }
-
-  async function activatePromoCode(value) {
-    const code = normalizePromoCode(value);
-    const invalidMessage = 'Неверный или недействительный промокод';
-    if (!code) {
-      setPromoFeedback(invalidMessage, 'error');
-      showToast(invalidMessage, 'error');
-      return;
-    }
-    let hash;
-    try {
-      hash = await hashPromoCode(code);
-    } catch (error) {
-      const message = 'Не удалось проверить промокод в этом браузере.';
-      setPromoFeedback(message, 'error');
-      showToast(message, 'error');
-      return;
-    }
-    if (hash !== PROMO_CODE_SHA256) {
-      setPromoFeedback(invalidMessage, 'error');
-      showToast(invalidMessage, 'error');
-      return;
-    }
-    promoCodeState = {
-      active: true,
-      promo_code: code,
-      promo_code_hash: hash,
-      activated_at: new Date().toISOString()
-    };
-    writeStorage(STORAGE.promoCode, promoCodeState);
-    promoFeedback = { message: '', type: '' };
-    syncPromoProfile();
-    usage = { ...usage, plan: PROMO_PLAN.id, resetAt: null };
-    saveUsage();
-    renderProfile();
-    if (refs.settingsBody && activeSettingsTab === 'plan') renderSettings();
-    renderPromoCodeBlocks();
-    showToast('🎉 Промокод активирован! Открыт безлимитный доступ Quasar Pro', 'success');
-  }
-
-  function createPromoCodeBlock() {
-    const block = document.createElement('section');
-    block.className = 'promo-code-card';
-    block.dataset.promoCodeBlock = '';
-    const title = document.createElement('h3');
-    title.className = 'promo-code-title';
-    title.textContent = '🎟 Активировать промокод';
-    const form = document.createElement('form');
-    form.className = 'promo-code-form';
-    const input = document.createElement('input');
-    input.className = 'text-input promo-code-input';
-    input.type = 'text';
-    input.maxLength = 128;
-    input.placeholder = t('Введите промокод');
-    input.autocomplete = 'off';
-    input.spellcheck = false;
-    input.setAttribute('aria-label', t('Промокод'));
-    const button = document.createElement('button');
-    button.className = 'primary-button';
-    button.type = 'submit';
-    button.textContent = t('Применить');
-    const status = document.createElement('p');
-    status.className = 'promo-code-status';
-    status.dataset.promoStatus = '';
-    status.setAttribute('role', 'status');
-    status.setAttribute('aria-live', 'polite');
-    status.hidden = true;
-    form.append(input, button);
-    block.append(title, form, status);
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      await activatePromoCode(input.value);
-    });
-    input.addEventListener('input', () => {
-      if (promoFeedback.type === 'error') setPromoFeedback();
-    });
-    return block;
-  }
-
-  function renderPromoCodeBlocks() {
-    const active = isPromoActive();
-    document.querySelectorAll('[data-promo-code-block]').forEach((block) => {
-      block.classList.toggle('active', active);
-      const status = block.querySelector('[data-promo-status]');
-      if (status) {
-        const message = promoFeedback.message || (active ? 'Quasar Pro · Безлимит (Promo)' : '');
-        status.hidden = !message;
-        status.textContent = message;
-        status.classList.toggle('error', promoFeedback.type === 'error');
-        status.classList.toggle('success', active && promoFeedback.type !== 'error');
-      }
-      const input = block.querySelector('.promo-code-input');
-      if (input && active && !input.value) input.placeholder = t('Промокод активирован');
-    });
   }
 
   function refreshIcons() {
@@ -3517,7 +3421,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       const promptLimit = plan.customPromptLimit.toLocaleString(currentLanguage === 'en' ? 'en-US' : 'ru-RU');
       refs.profileMenuPromptLabel.textContent = t('Свой промпт для ИИ (до {limit} симв.)', { limit: promptLimit });
     }
-    renderPromoCodeBlocks();
     renderLimitsPlanState();
   }
 
@@ -9603,17 +9506,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return settingRow('📥 Импорт резервной копии (.json)', 'Восстановить чаты из файла', wrap);
   }
 
-  function buildPlanTab() {
-    const current = document.createElement('div');
-    current.className = 'settings-info';
-    current.textContent = `Текущий тариф: ${getPlan().label}`;
-    return [
-      current,
-      createPromoCodeBlock(),
-      settingButton('📊 Лимиты тарифа', 'Посмотреть условия и ограничения текущего доступа', 'Открыть тарифы', 'open-limits')
-    ];
-  }
-
   function buildAiTab() {
     return [
       buildCustomPromptBox(),
@@ -9786,7 +9678,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       refs.settingsTabs.append(button);
     });
     const builders = {
-      plan: buildPlanTab,
       ai: buildAiTab,
       appearance: buildAppearanceTab,
       input: buildInputTab,
@@ -9953,7 +9844,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
     if (action === 'test-voice') testVoiceNow();
     if (action === 'hotkeys') openModal('hotkeys-modal');
-    if (action === 'open-limits') openFreeLimits();
     if (action === 'open-memory') {
       renderMemory();
       openModal('memory-modal');
@@ -10051,8 +9941,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     initVoiceInput();
     resetUsageIfNeeded();
     bindEvents();
-    const limitsPromoSlot = $('limits-promo-slot');
-    if (limitsPromoSlot && !limitsPromoSlot.children.length) limitsPromoSlot.append(createPromoCodeBlock());
     applyFocusMode();
     refreshGatewayIndicator();
     applyVisionAvailability();
