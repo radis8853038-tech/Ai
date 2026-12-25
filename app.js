@@ -955,6 +955,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     authTitle: $('auth-title'),
     loginForm: $('login-form'),
     registerForm: $('register-form'),
+    registerConsent: $('register-consent'),
     loginError: $('login-error'),
     registerError: $('register-error'),
     memoryButton: $('memory-button'),
@@ -1153,9 +1154,19 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     element.hidden = !message;
   }
 
+  function setRegisterConsentError(invalid) {
+    const checkbox = refs.registerConsent;
+    if (!checkbox) return;
+    const label = checkbox.closest('.auth-consent');
+    if (label) label.classList.toggle('invalid', invalid);
+    if (invalid) checkbox.setAttribute('aria-invalid', 'true');
+    else checkbox.removeAttribute('aria-invalid');
+  }
+
   function clearAuthErrors() {
     setAuthError('login');
     setAuthError('register');
+    setRegisterConsentError(false);
   }
 
   function syncAuthPasswordButtons() {
@@ -1279,7 +1290,15 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const email = normalizeEmail($('register-email').value);
     const password = $('register-password').value;
     const confirmation = $('register-confirm-password').value;
+    const consentAccepted = Boolean(refs.registerConsent && refs.registerConsent.checked);
     clearAuthErrors();
+    if (!consentAccepted) {
+      const message = 'Пожалуйста, подтвердите согласие с политикой конфиденциальности и офертой.';
+      setRegisterConsentError(true);
+      setAuthError('register', message);
+      showToast(message, 'error');
+      return;
+    }
     if (!name) {
       setAuthError('register', 'Введите имя.');
       return;
@@ -1309,11 +1328,21 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     try {
       const salt = bytesToBase64(globalThis.crypto.getRandomValues(new Uint8Array(16)));
       const passwordHash = await hashAuthPassword(password, salt);
-      const account = { name, email, salt, passwordHash, createdAt: Date.now() };
+      const account = {
+        name,
+        email,
+        salt,
+        passwordHash,
+        createdAt: Date.now(),
+        consentAccepted: true,
+        consentDate: new Date().toISOString(),
+        consentVersion: 'v1.0'
+      };
       authAccount = account;
       writeStorage(STORAGE.authAccount, account);
       setAuthSession(account);
       refs.registerForm.reset();
+      setRegisterConsentError(false);
       resetAuthPasswordVisibility();
       closeModal('auth-modal');
       renderProfile();
@@ -7749,6 +7778,15 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     [refs.loginForm, refs.registerForm].forEach((form) => {
       if (!form) return;
       form.addEventListener('input', () => setAuthError(form === refs.loginForm ? 'login' : 'register'));
+    });
+    if (refs.registerConsent) {
+      refs.registerConsent.addEventListener('change', () => {
+        setRegisterConsentError(false);
+        setAuthError('register');
+      });
+    }
+    document.querySelectorAll('.auth-consent a, .auth-login-consent a').forEach((link) => {
+      link.addEventListener('click', (event) => event.stopPropagation());
     });
     if (refs.legalInfoButton) refs.legalInfoButton.addEventListener('click', () => openSettings('legal'));
     if (refs.focusModeToggle) refs.focusModeToggle.addEventListener('click', toggleFocusMode);
