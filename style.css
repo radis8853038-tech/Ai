@@ -13829,3 +13829,81 @@ html body .toast-region {
   justify-content: flex-end;
   gap: 8px;
 }
+
+.markdown-body.streaming {
+  overflow-anchor: none;
+  animation: streamTextFade 0.18s ease-out;
+}
+
+.markdown-body.streaming .stream-tail {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  animation: streamTailFade 0.16s ease-out;
+}
+
+.stream-cursor {
+  position: relative;
+  display: inline-block;
+  width: 7px;
+  height: 1.1em;
+  min-height: 17px;
+  max-height: 20px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f0f9ff, #7dd3fc 55%, #38bdf8);
+  box-shadow: 0 0 8px rgba(125, 211, 252, 0.55), 0 0 18px rgba(56, 189, 248, 0.24);
+  vertical-align: -0.15em;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: iceCursorPulse 1.1s ease-in-out infinite;
+}
+
+.stream-cursor::after {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: 24px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.72));
+  filter: blur(1px);
+  content: "";
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: iceCursorTrail 1.1s ease-in-out infinite;
+}
+
+@keyframes iceCursorPulse {
+  0%,
+  100% {
+    opacity: 0.48;
+    transform: scaleY(0.84);
+    box-shadow: 0 0 6px rgba(125, 211, 252, 0.35), 0 0 12px rgba(56, 189, 248, 0.16);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.08);
+    box-shadow: 0 0 10px rgba(125, 211, 252, 0.72), 0 0 22px rgba(56, 189, 248, 0.34);
+  }
+}
+
+@keyframes iceCursorTrail {
+  0%,
+  100% {
+    opacity: 0.18;
+    transform: translateY(-50%) scaleX(0.65);
+  }
+  50% {
+    opacity: 0.72;
+    transform: translateY(-50%) scaleX(1);
+  }
+}
+
+@keyframes streamTailFade {
+  from {
+    opacity: 0.68;
+  }
+  to {
+    opacity: 1;
+  }
+}

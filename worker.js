@@ -995,6 +995,7 @@ export default {
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'text/event-stream',
+        'Cache-Control': 'no-cache',
         'Authorization': 'Bearer ' + env.NEURALDEEP_API_KEY,
         'User-Agent': UPSTREAM_USER_AGENT
       },
@@ -1027,11 +1028,8 @@ export default {
             html: false
           };
     };
-    const wrapResponseWithFirstChunk = (response, reader, firstChunk) => {
+    const wrapResponseWithReader = (response, reader) => {
       const body = new ReadableStream({
-        start(controller) {
-          if (firstChunk.value) controller.enqueue(firstChunk.value);
-        },
         async pull(controller) {
           try {
             const { done, value } = await reader.read();
@@ -1080,21 +1078,8 @@ export default {
           return null;
         }
         reader = response.body.getReader();
-        const firstChunk = await Promise.race([reader.read(), attempt.timeoutPromise]);
-        if (attempt.timedOut) {
-          await reader.cancel().catch(() => {});
-          clearAttemptHeaderTimeout(attempt);
-          rememberNetworkFailure(attempt, new Error('UPSTREAM_TIMEOUT'));
-          return null;
-        }
-        if (firstChunk.done) {
-          await reader.cancel().catch(() => {});
-          clearAttemptHeaderTimeout(attempt);
-          rememberNetworkFailure(attempt, new Error('EMPTY_RESPONSE'));
-          return null;
-        }
         clearAttemptHeaderTimeout(attempt);
-        return { response: wrapResponseWithFirstChunk(response, reader, firstChunk), attempt };
+        return { response: wrapResponseWithReader(response, reader), attempt };
       } catch (error) {
         if (reader) await reader.cancel().catch(() => {});
         if (isStreamStopped()) throw error;
@@ -1205,12 +1190,21 @@ export default {
         const filteredBody = selected.body.pipeThrough(createBrandFilterTransform(cleanupUpstream, tierResult.isDeepThinkRequest));
         const reader = filteredBody.getReader();
         activeReader = reader;
+        let receivedChunk = false;
         while (true) {
           const { done, value } = await readWithStreamTimeout(reader.read(), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
           if (done) break;
-          if (value) enqueueBytes(value);
+          if (value && value.byteLength > 0) {
+            receivedChunk = true;
+            enqueueBytes(value);
+          }
         }
         activeReader = null;
+        if (!receivedChunk) {
+          const error = new Error('EMPTY_RESPONSE');
+          error.code = 'EMPTY_RESPONSE';
+          throw error;
+        }
         return;
       }
       const text = await readWithStreamTimeout(selected.text().catch(() => ''), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
