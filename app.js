@@ -1,3 +1,9 @@
+/*
+ * Промокод владельца: QUASAR-VIP-2026.
+ * Чтобы сменить его, замените базовый код выше и укажите в PROMO_CODE_SHA256
+ * SHA-256 хэш нового кода в верхнем регистре (UTF-8, без пробелов).
+ * Для боевого доступа проверяйте промокод на бэкенде VDS; клиентская проверка — демо.
+ */
 const PROXY_URL = "https://yellow-disk-0bcc.radis8853038.workers.dev/v1/chat/completions";
 const APP_NAME = "Quasar";
 const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" class="qa-logo" aria-hidden="true"><path d="M56 60L65 68L60 74L68 80L75 76L82 82L73 89L64 83L69 77L59 70L64 65Z" fill="url(#qa-glass)" stroke="url(#qa-ring)" stroke-width="1.4" stroke-linejoin="round"/> <circle cx="42" cy="45" r="25" stroke="url(#qa-glass)" stroke-width="11" opacity="0.34"/> <circle cx="42" cy="45" r="28" stroke="url(#qa-ring)" stroke-width="1.5"/> <circle cx="42" cy="45" r="22" stroke="url(#qa-ring)" stroke-width="1.2" opacity="0.9"/> <circle cx="42" cy="45" r="25" stroke="#e0f2fe" stroke-width="0.8" opacity="0.42"/> <circle class="qa-shimmer" cx="42" cy="45" r="25" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-dasharray="26 131.1" opacity="0.42"/> <path d="M17 45A25 25 0 0 1 42 20" stroke="#ffffff" stroke-opacity="0.72" stroke-width="1.8" stroke-linecap="round"/> <path d="M67 45A25 25 0 0 1 42 70" stroke="#0ea5e9" stroke-opacity="0.42" stroke-width="1.6" stroke-linecap="round"/> <path d="M25 73L44 49L48 43L52 47L56 43L85 5L60 40L56 46L52 50L48 54L44 58Z" fill="url(#qa-beam)" opacity="0.24"/> <path d="M25 73L44 49L48 43L52 47L56 43L85 5L60 40L56 46L52 50L48 54L44 58Z" fill="url(#qa-beam)"/> <path d="M44 49L48 43L52 47L48 53Z" fill="#ffffff" opacity="0.78"/> <path d="M25 73L48 50M52 47L85 5" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round" opacity="0.72"/> <path class="qa-beam-glint" d="M25 73L85 5" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="14 88"/> <path class="qa-spark" d="M70 11Q71.5 20.5 81 22Q71.5 23.5 70 33Q68.5 23.5 59 22Q68.5 20.5 70 11Z" fill="url(#qa-spark)"/> <path d="M27 64Q27.5 69.5 33 70Q27.5 70.5 27 76Q26.5 70.5 21 70Q26.5 69.5 27 64Z" fill="#bae6fd" opacity="0.82"/></svg>';
@@ -43,7 +49,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     onboarding: 'quasar_onboarding_seen_v1',
     authAccount: 'quasar_auth_account_v1',
     authSession: 'quasar_auth_session_v1',
-    authReset: 'quasar_auth_reset_v2'
+    authReset: 'quasar_auth_reset_v2',
+    promoCode: 'quasar_promo_code_v1'
   };
   const LEGACY_API_STORAGE_KEYS = [
     'customApiKey',
@@ -135,6 +142,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   };
   const SETTINGS_TABS = [
+    { id: 'plan', label: '🎟 Тариф и промокод' },
     { id: 'ai', label: '🧠 ИИ и свой промпт' },
     { id: 'appearance', label: '🎨 Внешний вид и дизайн' },
     { id: 'input', label: '⌨️ Ввод и управление' },
@@ -268,6 +276,15 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       userMessageCharacters: 20000,
       dynamicContextCharacters: 12000
     }
+  };
+  const PROMO_CODE_SHA256 = 'be904b67930a66a1fd81307caf74651ce416806fe1089d250a6d65afb059fc32';
+  const PROMO_PLAN = {
+    ...QUASAR_PLANS.pro,
+    id: 'promo',
+    name: 'Quasar Pro',
+    label: 'Quasar Pro · Безлимит (Promo)',
+    durationMs: null,
+    unlimited: true
   };
   const ACTIVE_PLAN = 'free';
   const ENABLE_VISION = false;
@@ -990,9 +1007,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     exportChatName: $('export-chat-name'),
     memoryAddForm: $('memory-add-form'),
     memoryAddInput: $('memory-add-input'),
-    editMessageModal: $('edit-message-modal'),
-    editMessageForm: $('edit-message-form'),
-    editMessageInput: $('edit-message-input'),
     lightboxModal: $('image-lightbox'),
     lightboxImage: $('lightbox-image'),
     previewModal: $('quasar-preview-modal'),
@@ -1080,7 +1094,12 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function getAuthSession() {
     const account = getAuthAccount();
     if (!account || !authSession || normalizeEmail(authSession.email) !== account.email) return null;
-    return { email: account.email, name: account.name };
+    return {
+      email: account.email,
+      name: account.name,
+      promo_code: authSession.promo_code || '',
+      promo_plan: authSession.promo_plan || null
+    };
   }
 
   function getAuthDisplayName() {
@@ -1109,8 +1128,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function setAuthSession(account) {
-    authSession = { email: account.email, signedInAt: Date.now() };
+    authSession = { email: account.email, signedInAt: Date.now(), ...getPromoProfile() };
     writeStorage(STORAGE.authSession, authSession);
+    syncPromoProfile();
     greetingPhrase = '';
     greetingLanguage = '';
   }
@@ -1340,7 +1360,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         createdAt: Date.now(),
         consentAccepted: true,
         consentDate: new Date().toISOString(),
-        consentVersion: 'v1.0'
+        consentVersion: 'v1.0',
+        ...getPromoProfile()
       };
       authAccount = account;
       writeStorage(STORAGE.authAccount, account);
@@ -1707,6 +1728,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   usage.coder = Number(usage.coder) || 0;
   usage.think = Number(usage.think) || 0;
   usage.uploads = Number(usage.uploads) || 0;
+  let promoCodeState = normalizePromoCodeState(readStorage(STORAGE.promoCode, null));
+  let promoFeedback = { message: '', type: '' };
   let requestTimestamps = readStorage(STORAGE.rate, []);
   if (!Array.isArray(requestTimestamps)) requestTimestamps = [];
   requestTimestamps = requestTimestamps.filter((timestamp) => Number.isFinite(Number(timestamp)) && Number(timestamp) > Date.now() - 60000);
@@ -2223,7 +2246,153 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function getPlan() {
+    if (isPromoActive()) return PROMO_PLAN;
     return QUASAR_PLANS[ACTIVE_PLAN] || QUASAR_PLANS.free;
+  }
+
+  function normalizePromoCodeState(value) {
+    const state = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    const hash = String(state.promo_code_hash || '').toLowerCase();
+    return {
+      active: state.active === true && hash === PROMO_CODE_SHA256,
+      promo_code: typeof state.promo_code === 'string' ? state.promo_code.slice(0, 128) : '',
+      promo_code_hash: hash,
+      activated_at: typeof state.activated_at === 'string' ? state.activated_at : null
+    };
+  }
+
+  function isPromoActive() {
+    return promoCodeState.active === true && promoCodeState.promo_code_hash === PROMO_CODE_SHA256;
+  }
+
+  function getPromoProfile() {
+    const active = isPromoActive();
+    return {
+      promo_code: active ? promoCodeState.promo_code : '',
+      promo_plan: active ? 'quasar_pro_unlimited' : null
+    };
+  }
+
+  function syncPromoProfile() {
+    const profile = getPromoProfile();
+    if (authAccount && typeof authAccount === 'object') {
+      authAccount = { ...authAccount, ...profile };
+      writeStorage(STORAGE.authAccount, authAccount);
+    }
+    if (authSession && typeof authSession === 'object') {
+      authSession = { ...authSession, ...profile };
+      writeStorage(STORAGE.authSession, authSession);
+    }
+  }
+
+  function normalizePromoCode(value) {
+    return String(value || '').trim().toUpperCase();
+  }
+
+  async function hashPromoCode(value) {
+    if (!globalThis.crypto || !globalThis.crypto.subtle) throw new Error('unsupported');
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  function setPromoFeedback(message = '', type = '') {
+    promoFeedback = { message, type };
+    renderPromoCodeBlocks();
+  }
+
+  async function activatePromoCode(value) {
+    const code = normalizePromoCode(value);
+    const invalidMessage = 'Неверный или недействительный промокод';
+    if (!code) {
+      setPromoFeedback(invalidMessage, 'error');
+      showToast(invalidMessage, 'error');
+      return;
+    }
+    let hash;
+    try {
+      hash = await hashPromoCode(code);
+    } catch (error) {
+      const message = 'Не удалось проверить промокод в этом браузере.';
+      setPromoFeedback(message, 'error');
+      showToast(message, 'error');
+      return;
+    }
+    if (hash !== PROMO_CODE_SHA256) {
+      setPromoFeedback(invalidMessage, 'error');
+      showToast(invalidMessage, 'error');
+      return;
+    }
+    promoCodeState = {
+      active: true,
+      promo_code: code,
+      promo_code_hash: hash,
+      activated_at: new Date().toISOString()
+    };
+    writeStorage(STORAGE.promoCode, promoCodeState);
+    promoFeedback = { message: '', type: '' };
+    syncPromoProfile();
+    usage = { ...usage, plan: PROMO_PLAN.id, resetAt: null };
+    saveUsage();
+    renderProfile();
+    if (refs.settingsBody && activeSettingsTab === 'plan') renderSettings();
+    renderPromoCodeBlocks();
+    showToast('🎉 Промокод активирован! Открыт безлимитный доступ Quasar Pro', 'success');
+  }
+
+  function createPromoCodeBlock() {
+    const block = document.createElement('section');
+    block.className = 'promo-code-card';
+    block.dataset.promoCodeBlock = '';
+    const title = document.createElement('h3');
+    title.className = 'promo-code-title';
+    title.textContent = '🎟 Активировать промокод';
+    const form = document.createElement('form');
+    form.className = 'promo-code-form';
+    const input = document.createElement('input');
+    input.className = 'text-input promo-code-input';
+    input.type = 'text';
+    input.maxLength = 128;
+    input.placeholder = t('Введите промокод');
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('aria-label', t('Промокод'));
+    const button = document.createElement('button');
+    button.className = 'primary-button';
+    button.type = 'submit';
+    button.textContent = t('Применить');
+    const status = document.createElement('p');
+    status.className = 'promo-code-status';
+    status.dataset.promoStatus = '';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.hidden = true;
+    form.append(input, button);
+    block.append(title, form, status);
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      await activatePromoCode(input.value);
+    });
+    input.addEventListener('input', () => {
+      if (promoFeedback.type === 'error') setPromoFeedback();
+    });
+    return block;
+  }
+
+  function renderPromoCodeBlocks() {
+    const active = isPromoActive();
+    document.querySelectorAll('[data-promo-code-block]').forEach((block) => {
+      block.classList.toggle('active', active);
+      const status = block.querySelector('[data-promo-status]');
+      if (status) {
+        const message = promoFeedback.message || (active ? 'Quasar Pro · Безлимит (Promo)' : '');
+        status.hidden = !message;
+        status.textContent = message;
+        status.classList.toggle('error', promoFeedback.type === 'error');
+        status.classList.toggle('success', active && promoFeedback.type !== 'error');
+      }
+      const input = block.querySelector('.promo-code-input');
+      if (input && active && !input.value) input.placeholder = t('Промокод активирован');
+    });
   }
 
   function refreshIcons() {
@@ -2626,16 +2795,19 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function showCopiedAction(button) {
     const label = button.dataset.label || 'Копировать ответ';
     const icon = button.dataset.icon || 'copy';
+    const labelMarkup = button.dataset.iconOnly === 'true' ? '' : '<span></span>';
     if (button.copyResetTimer) clearTimeout(button.copyResetTimer);
     button.classList.add('copied');
-    button.innerHTML = '<i data-lucide="check"></i><span></span>';
-    button.querySelector('span').textContent = t('Скопировано');
+    button.innerHTML = `<i data-lucide="check"></i>${labelMarkup}`;
+    const copiedLabel = button.querySelector('span');
+    if (copiedLabel) copiedLabel.textContent = t('Скопировано');
     refreshIcons();
     button.copyResetTimer = setTimeout(() => {
       if (!button.isConnected) return;
       button.classList.remove('copied');
-      button.innerHTML = `<i data-lucide="${icon}"></i><span></span>`;
-      button.querySelector('span').textContent = t(label);
+      button.innerHTML = `<i data-lucide="${icon}"></i>${labelMarkup}`;
+      const resetLabel = button.querySelector('span');
+      if (resetLabel) resetLabel.textContent = t(label);
       refreshIcons();
     }, 2000);
   }
@@ -3107,7 +3279,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       updatePreviewFullscreenButton();
     }
     if (id === 'memory-modal') resetClearMemoryConfirmation();
-    if (id === 'edit-message-modal') editingMessageId = null;
     if (id === 'history-modal' || id === 'projects-workspace-modal') {
       closeWorkspaceContextMenu();
       if (id === 'history-modal') setHistorySearchVisible(false);
@@ -3310,11 +3481,18 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     resetUsageIfNeeded();
     renderAuthState();
     const plan = getPlan();
-    refs.planBadge.textContent = plan.name;
+    refs.planBadge.textContent = plan.unlimited ? 'Quasar Pro · Promo' : plan.name;
+    refs.planBadge.title = plan.label;
     refs.planExpiry.textContent = `Тариф: ${plan.label}`;
-    refs.profileCard.classList.toggle('pro', plan.id === 'pro');
+    refs.profileCard.classList.toggle('pro', plan.id === 'pro' || plan.unlimited === true);
     refs.profileCard.classList.toggle('day', plan.id === 'day');
     const renderUsage = (key, labelElement, valueElement, barElement, label, limit) => {
+      if (plan.unlimited && key !== 'uploads') {
+        labelElement.textContent = `${t(label)}: ${t('Безлимит')}`;
+        valueElement.textContent = '∞';
+        barElement.style.width = '100%';
+        return;
+      }
       if (limit <= 0) {
         labelElement.textContent = `${t(label)}: ${t('временно отключены')}`;
         valueElement.textContent = '—';
@@ -3339,6 +3517,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       const promptLimit = plan.customPromptLimit.toLocaleString(currentLanguage === 'en' ? 'en-US' : 'ru-RU');
       refs.profileMenuPromptLabel.textContent = t('Свой промпт для ИИ (до {limit} симв.)', { limit: promptLimit });
     }
+    renderPromoCodeBlocks();
+    renderLimitsPlanState();
   }
 
   function renderModelSelector() {
@@ -4379,30 +4559,59 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
           bubble.append(file);
         }
       }
-      const copyButton = document.createElement('button');
-      copyButton.className = 'user-copy-button';
-      copyButton.type = 'button';
-      copyButton.dataset.action = 'copy-user-message';
-      copyButton.dataset.messageId = message.id;
-      copyButton.dataset.icon = 'copy';
-      copyButton.dataset.label = 'Копировать сообщение';
-      copyButton.title = t('Копировать сообщение');
-      copyButton.setAttribute('aria-label', t('Копировать сообщение'));
-      copyButton.innerHTML = '<i data-lucide="copy"></i><span></span>';
-      copyButton.querySelector('span').textContent = t('Копировать сообщение');
-      bubble.append(copyButton);
-      const editButton = document.createElement('button');
-      editButton.className = 'user-copy-button user-edit-button';
-      editButton.type = 'button';
-      editButton.dataset.action = 'edit-user-message';
-      editButton.dataset.messageId = message.id;
-      editButton.dataset.label = 'Редактировать вопрос';
-      editButton.title = t('Редактировать вопрос');
-      editButton.setAttribute('aria-label', t('Редактировать вопрос'));
-      editButton.innerHTML = '<i data-lucide="pencil"></i><span></span>';
-      editButton.querySelector('span').textContent = t('Редактировать вопрос');
-      bubble.append(editButton);
-      body.append(bubble);
+      if (editingMessageId === message.id) {
+        const editForm = document.createElement('form');
+        editForm.className = 'user-edit-form';
+        const editInput = document.createElement('textarea');
+        editInput.className = 'text-input user-edit-input';
+        editInput.rows = 5;
+        editInput.maxLength = 16000;
+        editInput.value = message.content || '';
+        editInput.setAttribute('aria-label', t('Текст вопроса'));
+        const editActions = document.createElement('div');
+        editActions.className = 'user-edit-form-actions';
+        const cancelButton = document.createElement('button');
+        cancelButton.className = 'secondary-button';
+        cancelButton.type = 'button';
+        cancelButton.dataset.action = 'cancel-edit-user-message';
+        cancelButton.dataset.messageId = message.id;
+        cancelButton.textContent = t('Отмена');
+        const saveButton = document.createElement('button');
+        saveButton.className = 'primary-button';
+        saveButton.type = 'submit';
+        saveButton.textContent = t('Сохранить и отправить');
+        editActions.append(cancelButton, saveButton);
+        editForm.append(editInput, editActions);
+        editForm.addEventListener('submit', saveEditedMessage);
+        editForm.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            cancelEditMessage();
+          }
+        });
+        body.append(editForm);
+      } else {
+        body.append(bubble);
+        const actions = document.createElement('div');
+        actions.className = 'user-message-actions';
+        const addUserAction = (action, icon, label) => {
+          const button = document.createElement('button');
+          button.className = 'user-message-action icon-action';
+          button.type = 'button';
+          button.dataset.action = action;
+          button.dataset.messageId = message.id;
+          button.dataset.icon = icon;
+          button.dataset.label = label;
+          button.dataset.iconOnly = 'true';
+          button.title = t(label);
+          button.setAttribute('aria-label', t(label));
+          button.innerHTML = `<i data-lucide="${icon}"></i>`;
+          actions.append(button);
+        };
+        addUserAction('edit-user-message', 'pencil', 'Редактировать сообщение');
+        addUserAction('copy-user-message', 'copy', 'Копировать сообщение');
+        body.append(actions);
+      }
     } else {
       const content = document.createElement('div');
       content.className = 'assistant-content';
@@ -5686,6 +5895,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function getRequiredDailyLimits(mode = currentMode, model = selectedModel) {
+    if (getPlan().unlimited) return [];
     const required = [];
     if (model === 'coder') {
       required.push({ key: 'coder', label: 'Quasar Coder', limit: getPlan().coderLimit });
@@ -5699,6 +5909,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function checkDailyLimits(mode = currentMode, model = selectedModel) {
+    if (getPlan().unlimited) return true;
     const exhausted = getRequiredDailyLimits(mode, model).filter((item) => (Number(usage[item.key]) || 0) >= item.limit);
     if (!exhausted.length) return true;
     const details = {
@@ -5713,6 +5924,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function consumeDailyLimits(required = getRequiredDailyLimits()) {
+    if (getPlan().unlimited) return;
     required.forEach((item) => {
       usage[item.key] = (Number(usage[item.key]) || 0) + 1;
     });
@@ -7081,14 +7293,23 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function openEditMessage(messageId) {
     const chat = getActiveChat();
     const message = chat && chat.messages.find((item) => item.id === messageId && item.role === 'user');
-    if (!message) return;
+    if (!message || isGenerating) return;
     editingMessageId = message.id;
-    refs.editMessageInput.value = message.content || '';
-    openModal('edit-message-modal');
+    messageElementCache = new WeakMap();
+    renderMessages();
     setTimeout(() => {
-      refs.editMessageInput.focus();
-      refs.editMessageInput.select();
+      const input = refs.messageList.querySelector('.user-edit-input');
+      if (input) {
+        input.focus();
+        input.select();
+      }
     }, 60);
+  }
+
+  function cancelEditMessage() {
+    editingMessageId = null;
+    messageElementCache = new WeakMap();
+    renderMessages();
   }
 
   function openImageLightbox(source, alt) {
@@ -7102,10 +7323,12 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     event.preventDefault();
     const chat = getActiveChat();
     if (!chat || isGenerating || !editingMessageId) return;
+    if (!requireAuth()) return;
     const index = chat.messages.findIndex((item) => item.id === editingMessageId && item.role === 'user');
     if (index < 0) return;
     const message = chat.messages[index];
-    const text = refs.editMessageInput.value.trim();
+    const input = event.currentTarget && event.currentTarget.querySelector('textarea');
+    const text = input ? input.value.trim() : '';
     if (!text && !message.attachment) {
       showToast('Введите сообщение или прикрепите фото.', 'warning');
       return;
@@ -7114,8 +7337,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const siteContext = message.siteContext || null;
     chat.messages.splice(index);
     editingMessageId = null;
+    messageElementCache = new WeakMap();
     saveChats();
-    closeModal('edit-message-modal');
     renderAll();
     await sendMessage(text, { attachment, regeneration: true, siteContext });
   }
@@ -7176,8 +7399,19 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     showToast('Диалог подготовлен к скачиванию.', 'success');
   }
 
+  function renderLimitsPlanState() {
+    if (!refs.limitsModal) return;
+    const subtitle = refs.limitsModal.querySelector('.modal-subtitle');
+    if (subtitle) {
+      subtitle.textContent = isPromoActive()
+        ? 'Quasar Pro · Безлимит (Promo) активен. Лимиты запросов отключены.'
+        : 'Free активен по умолчанию. Оплата скоро откроется.';
+    }
+  }
+
   function openFreeLimits() {
     closeMobileSidebar();
+    renderLimitsPlanState();
     openModal('limits-modal');
   }
 
@@ -8112,6 +8346,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         openEditMessage(message.id);
         return;
       }
+      if (action === 'cancel-edit-user-message') {
+        cancelEditMessage();
+        return;
+      }
       if (action === 'like' || action === 'dislike') {
         const nextFeedback = message.feedback === action ? null : action;
         message.feedback = nextFeedback;
@@ -8294,7 +8532,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         if (action) handleSettingsAction(action.dataset.settingAction, action);
       });
     }
-    refs.editMessageForm.addEventListener('submit', saveEditedMessage);
     refs.renameForm.addEventListener('submit', (event) => {
       event.preventDefault();
       const chat = chats.find((item) => item.id === renameChatId);
@@ -9366,6 +9603,17 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return settingRow('📥 Импорт резервной копии (.json)', 'Восстановить чаты из файла', wrap);
   }
 
+  function buildPlanTab() {
+    const current = document.createElement('div');
+    current.className = 'settings-info';
+    current.textContent = `Текущий тариф: ${getPlan().label}`;
+    return [
+      current,
+      createPromoCodeBlock(),
+      settingButton('📊 Лимиты тарифа', 'Посмотреть условия и ограничения текущего доступа', 'Открыть тарифы', 'open-limits')
+    ];
+  }
+
   function buildAiTab() {
     return [
       buildCustomPromptBox(),
@@ -9538,6 +9786,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       refs.settingsTabs.append(button);
     });
     const builders = {
+      plan: buildPlanTab,
       ai: buildAiTab,
       appearance: buildAppearanceTab,
       input: buildInputTab,
@@ -9704,6 +9953,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
     if (action === 'test-voice') testVoiceNow();
     if (action === 'hotkeys') openModal('hotkeys-modal');
+    if (action === 'open-limits') openFreeLimits();
     if (action === 'open-memory') {
       renderMemory();
       openModal('memory-modal');
@@ -9787,6 +10037,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function init() {
     removeLegacyApiCredentials();
     resetLegacyAuthAccounts();
+    syncPromoProfile();
     appSettings = loadSettings();
     projects = loadProjects();
     refs.brandName.textContent = APP_NAME;
@@ -9800,6 +10051,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     initVoiceInput();
     resetUsageIfNeeded();
     bindEvents();
+    const limitsPromoSlot = $('limits-promo-slot');
+    if (limitsPromoSlot && !limitsPromoSlot.children.length) limitsPromoSlot.append(createPromoCodeBlock());
     applyFocusMode();
     refreshGatewayIndicator();
     applyVisionAvailability();

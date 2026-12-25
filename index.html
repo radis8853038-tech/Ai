@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://yellow-disk-0bcc.radis8853038.workers.dev" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=50">
+  <link rel="stylesheet" href="style.css?v=51">
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css">
 </head>
@@ -560,6 +560,7 @@
           <button class="plan-soon-badge" type="button" data-plan-info="pro">Скоро открытие оплаты</button>
         </article>
       </div>
+      <div id="limits-promo-slot"></div>
       <div class="legal-content">
         <h3>Правила Free</h3>
         <ul>
@@ -579,24 +580,6 @@
       <div class="modal-actions">
         <button class="primary-button" type="button" data-close-modal="limits-modal" data-i18n="Понятно">Понятно</button>
       </div>
-    </section>
-  </div>
-
-  <div class="modal" id="edit-message-modal" hidden>
-    <div class="modal-backdrop" data-close-modal="edit-message-modal"></div>
-    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="edit-message-title">
-      <div class="modal-head">
-        <h2 id="edit-message-title" data-i18n="Редактировать вопрос">Редактировать вопрос</h2>
-        <button class="icon-button" type="button" data-close-modal="edit-message-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
-      </div>
-      <form id="edit-message-form">
-        <label class="field-label" for="edit-message-input" data-i18n="Текст вопроса">Текст вопроса</label>
-        <textarea class="text-input edit-message-input" id="edit-message-input" rows="5" maxlength="16000"></textarea>
-        <div class="modal-actions">
-          <button class="secondary-button" type="button" data-close-modal="edit-message-modal" data-i18n="Отмена">Отмена</button>
-          <button class="primary-button" type="submit" data-i18n="Сохранить и ответить">Сохранить и ответить</button>
-        </div>
-      </form>
     </section>
   </div>
 
@@ -835,6 +818,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=59"></script>
+  <script defer src="app.js?v=60"></script>
 </body>
 </html>
