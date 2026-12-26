@@ -468,6 +468,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Новый диалог': 'New chat',
     'онлайн': 'online',
     'офлайн': 'offline',
+    'Отправить сообщение (Ctrl+Enter)': 'Send message (Ctrl+Enter)',
+    'Закрыть окно, меню или остановить генерацию': 'Close window, menu or stop generation',
+    'Соединение потеряно. Вы офлайн.': 'Connection lost. You are offline.',
+    'Соединение восстановлено.': 'Connection restored.',
     'Переключить тему': 'Toggle theme',
     'Включить тёмную тему': 'Switch to dark theme',
     'Включить светлую тему': 'Switch to light theme',
@@ -9933,6 +9937,11 @@ body{display:grid;place-items:center;padding:24px}
     });
     refs.messageInput.addEventListener('keydown', (event) => {
       const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        event.preventDefault();
+        refs.chatForm.requestSubmit();
+        return;
+      }
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !coarsePointer && appSettings.enterSend) {
         event.preventDefault();
         refs.chatForm.requestSubmit();
@@ -10321,18 +10330,22 @@ body{display:grid;place-items:center;padding:24px}
           closeModal('palette-modal');
           return;
         }
+        const hadOverlay = Boolean(document.querySelector('.modal:not([hidden])'));
         closeVisibleModals();
         closeMobileSidebar();
         closeModelDropdown();
         closeAttachmentMenu();
         closeScratchpad();
         toggleProfileMenu(false);
+        if (!hadOverlay && isGenerating) stopGeneration();
       }
       if (modifier && key === 'k' && !event.shiftKey) {
         event.preventDefault();
         newChat();
       }
     });
+    window.addEventListener('offline', () => showToast('Соединение потеряно. Вы офлайн.', 'warning'));
+    window.addEventListener('online', () => showToast('Соединение восстановлено.', 'success'));
     refs.conversation.addEventListener('scroll', handleConversationScroll, { passive: true });
     refs.conversation.addEventListener('wheel', cancelStreamAutoScroll, { passive: true });
     refs.conversation.addEventListener('touchstart', (event) => {
