@@ -172,7 +172,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const PREVIEW_HTML_TAG_RE = /<!doctype|<html|<head|<body|<div|<span|<canvas|<button|<style|<script|<svg/i;
   const DEFAULT_MODEL = 'deepseek-v4-pro';
   const FLASH_MODEL = 'deepseek-v4-1-flash';
-  const ANSWER_STATS_CONTEXT_WINDOW_TOKENS = 64000;
+  const ANSWER_STATS_CONTEXT_WINDOW_TOKENS = 8000;
   const ANSWER_STATS_PLAN_CONTEXT_TOKENS = { free: 8000, day: 12000, pro: 16000, promo: 16000 };
   const ANSWER_STATS_CHARACTERS_PER_TOKEN = 3.2;
   const NORMAL_MAX_TOKENS = 2048;
@@ -256,7 +256,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       customPromptLimit: 3000,
       siteBudgetCharacters: 12000,
       contextCharacters: 48000,
-      contextTokens: 16000,
+      contextTokens: 12000,
       maxTokens: 4096,
       deepThinkMaxTokens: 8000,
       userMessageCharacters: 12000,
@@ -275,7 +275,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       customPromptLimit: 5000,
       siteBudgetCharacters: 16000,
       contextCharacters: 72000,
-      contextTokens: 24000,
+      contextTokens: 16000,
       maxTokens: 4096,
       deepThinkMaxTokens: 8000,
       userMessageCharacters: 20000,
@@ -293,6 +293,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   };
   const ACTIVE_PLAN = 'free';
   const ENABLE_VISION = false;
+  const WEB_SEARCH_ENABLED = false;
   const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
   const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
   const COMPACT_MEMORY_MARKER = '[КРАТКАЯ ПАМЯТЬ ДИАЛОГА]';
@@ -1840,7 +1841,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     activeChatId = null;
   }
   let currentMode = readStorage(STORAGE.mode, 'quick') === 'think' ? 'think' : 'quick';
-  let siteReaderEnabled = readStorage(STORAGE.siteReader, false) === true;
+  let siteReaderEnabled = WEB_SEARCH_ENABLED && readStorage(STORAGE.siteReader, false) === true;
   let currentLanguage = readStorage(STORAGE.language, 'ru') === 'en' ? 'en' : 'ru';
   let selectedModel = readStorage(STORAGE.model, 'v1') === 'coder' ? 'coder' : 'v1';
   let usage = readStorage(STORAGE.usage, createUsageState(QUASAR_PLANS[ACTIVE_PLAN]));
@@ -2003,7 +2004,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     premiumCommand('hotkeys', 'command', 'Горячие клавиши|Keyboard shortcuts', 'Управляйте быстрее|Move faster', () => openModal('hotkeys-modal'), 'keyboard'),
     premiumCommand('auth', 'log-in', 'Аккаунт|Account', 'Войти или выйти|Sign in or sign out', () => getAuthSession() ? logout() : openAuth('login'), 'profile'),
     premiumCommand('deepthink', 'brain', 'DeepThink|DeepThink', 'Включить глубокое рассуждение|Toggle deep reasoning', () => setMode(currentMode === 'think' ? 'quick' : 'think'), 'reasoning'),
-    premiumCommand('site-reader', 'globe', 'Чтение сайтов|Website reader', 'Включить или выключить поиск|Toggle web reading', () => setSiteReader(!siteReaderEnabled), 'search'),
     premiumCommand('aurora', 'sparkles', 'Aurora-фон|Aurora background', 'Живое свечение фона|Live ambient glow', () => updateSetting('aurora', !appSettings.aurora), 'visual'),
     premiumCommand('compact-code', 'code', 'Компактный код|Compact code', 'Свернуть высокие блоки кода|Collapse tall code blocks', () => updateSetting('compactCode', !appSettings.compactCode), 'code'),
     premiumCommand('message-time', 'clock', 'Время сообщений|Message time', 'Показать или скрыть время|Show or hide timestamps', () => updateSetting('showTime', !appSettings.showTime), 'time'),
@@ -6181,6 +6181,7 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function getWebRequestIntent(text) {
+    if (!WEB_SEARCH_ENABLED) return { search: false, read: false };
     const source = String(text || '').toLowerCase();
     const search = isCurrentEventsRequest(source)
       || /(?:поищи|пнайди|найди|найти|поиск|погугли|актуальные новости|последние новости|свежие новости|что нового|search the web|search for|look up)/iu.test(source);
@@ -7008,7 +7009,7 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function setSiteReader(enabled) {
-    if (isGenerating) return;
+    if (!WEB_SEARCH_ENABLED || isGenerating) return;
     siteReaderEnabled = Boolean(enabled);
     writeStorage(STORAGE.siteReader, siteReaderEnabled);
     renderMode();
@@ -8098,7 +8099,7 @@ body{display:grid;place-items:center;padding:24px}
     const existingErrors = [...existingSiteErrors, ...existingSearchErrors];
     const webIntent = !isContinuation && userMessage ? getWebRequestIntent(userMessage.content) : { search: false, read: false };
     const extractedLinks = !isContinuation && userMessage ? extractSiteUrls(userMessage.content) : [];
-    const links = userMessage ? selectRelevantSiteUrls(extractedLinks, userMessage.content, SITE_READ_MAX_SOURCES) : [];
+    const links = WEB_SEARCH_ENABLED && userMessage ? selectRelevantSiteUrls(extractedLinks, userMessage.content, SITE_READ_MAX_SOURCES) : [];
     const shouldReadSites = !isContinuation && links.length > 0
       && (siteReaderEnabled || webIntent.read || appSettings.autoReadLinks !== false)
       && (existingSources.length === 0 || existingSiteErrors.length > 0);
@@ -9421,7 +9422,6 @@ body{display:grid;place-items:center;padding:24px}
         input.click();
       });
     });
-    refs.siteReaderToggle.addEventListener('click', () => setSiteReader(!siteReaderEnabled));
     refs.attachmentPreview.addEventListener('click', (event) => {
       if (event.target.closest('[data-remove-attachment]')) clearAttachment();
     });
@@ -9539,7 +9539,7 @@ body{display:grid;place-items:center;padding:24px}
       }
       if (!file) {
         const pastedText = clipboard.getData('text') || '';
-        if (appSettings.autoReadLinks && /https?:\/\//i.test(pastedText) && !siteReaderEnabled) {
+        if (WEB_SEARCH_ENABLED && appSettings.autoReadLinks && /https?:\/\//i.test(pastedText) && !siteReaderEnabled) {
           setSiteReader(true);
           showToast('Режим чтения сайтов включён автоматически для вставленной ссылки', 'info');
         }

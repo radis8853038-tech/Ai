@@ -1559,10 +1559,12 @@ html[data-theme="light"] .user-bubble {
 }
 
 .message-actions {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   gap: 5px;
   margin-top: 12px;
+  width: fit-content;
+  max-width: 100%;
 }
 
 .message-action {
@@ -3339,7 +3341,7 @@ html[data-theme="light"] .code-copy {
 }
 
 .message-actions {
-  width: max-content;
+  width: fit-content;
   max-width: 100%;
   gap: 4px;
   margin-top: 10px;
@@ -3411,7 +3413,8 @@ html[data-theme="light"] .code-copy {
   }
 
   .message-actions {
-    width: 100%;
+    width: fit-content;
+    max-width: 100%;
   }
 }
 
@@ -4613,7 +4616,7 @@ html[data-theme="light"] .message-actions {
 }
 
 .message-actions {
-  width: max-content;
+  width: fit-content;
   max-width: 100%;
   gap: 4px;
   margin-top: 10px;
