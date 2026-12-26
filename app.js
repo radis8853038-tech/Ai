@@ -5854,7 +5854,6 @@ body{display:grid;place-items:center;padding:24px}
       const statsButton = addAction('stats-message', 'bar-chart-3', 'Статистика ответа');
       statsButton.setAttribute('aria-haspopup', 'dialog');
       statsButton.setAttribute('aria-controls', 'answer-stats-modal');
-      if (hasContent) addAction('tts-message', 'volume-2', 'Озвучить текст');
       if (hasContent) addAction('favorite', 'star', message.favorite ? 'Убрать из избранного' : 'В избранное');
       addAction('regenerate', 'rotate-cw', 'Повторить ответ');
 
