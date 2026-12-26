@@ -179,7 +179,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const INITIAL_STREAM_STALL_TIMEOUT_MS = 15000;
   const COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS = 25000;
   const STREAM_MARKDOWN_RENDER_INTERVAL_MS = 40;
-  const STREAM_FAST_FORWARD_BACKLOG = 256;
+  const STREAM_FAST_FORWARD_BACKLOG = 32;
   const SITE_FETCH_TIMEOUT_MS = 7000;
   const SITE_MAX_LINKS = 30;
   const SITE_MAX_EXTRACTED_LINKS = 500;
@@ -5088,7 +5088,7 @@ body{display:grid;place-items:center;padding:24px}
     const backlog = Math.max(0, fullContent.length - state.visibleLength);
     const fastForward = backlog > STREAM_FAST_FORWARD_BACKLOG;
     if (backlog > 0) {
-      const step = fastForward ? backlog : Math.max(1, Math.ceil(elapsed * 10 + backlog * 0.5));
+      const step = fastForward ? backlog : Math.max(1, Math.ceil(elapsed * 16 + backlog * 0.75));
       state.visibleLength = safeStreamLength(fullContent, Math.min(fullContent.length, state.visibleLength + step));
     }
     state.lastFrameAt = now;
