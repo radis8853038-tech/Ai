@@ -3,7 +3,6 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'https://myquasar.ru',
   'http://localhost'
 ];
-const UPSTREAM_USER_AGENT = 'QuasarAI-Proxy/1.0';
 const UPSTREAM_ATTEMPT_TIMEOUT_MS = 10000;
 const PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS = 12000;
 const COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS = 12000;
@@ -693,6 +692,14 @@ function findSseBoundary(buffer) {
   return match ? { index: match.index, length: match[0].length } : null;
 }
 
+function createPassThroughTransform() {
+  return new TransformStream({
+    transform(chunk, controller) {
+      controller.enqueue(chunk);
+    }
+  });
+}
+
 function createBrandFilterTransform(onComplete, allowReasoning = true) {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
@@ -1065,12 +1072,12 @@ export default {
         'Content-Type': 'application/json',
         'Accept': 'text/event-stream',
         'Cache-Control': 'no-cache',
-        'Authorization': 'Bearer ' + env.NEURALDEEP_API_KEY,
-        'User-Agent': UPSTREAM_USER_AGENT
+        'Authorization': 'Bearer ' + env.NEURALDEEP_API_KEY
       },
       body: JSON.stringify(requestBody),
       signal,
-      cache: 'no-store'
+      cache: 'no-store',
+      keepalive: true
     });
     const rememberFailure = async (response) => {
       const failure = await captureUpstreamFailure(response);
@@ -1097,36 +1104,9 @@ export default {
             html: false
           };
     };
-    const wrapResponseWithReader = (response, reader) => {
-      const body = new ReadableStream({
-        async pull(controller) {
-          try {
-            const { done, value } = await reader.read();
-            if (done) {
-              controller.close();
-              return;
-            }
-            if (value) controller.enqueue(value);
-          } catch (error) {
-            controller.error(error);
-          }
-        },
-        async cancel(reason) {
-          try {
-            await reader.cancel(reason);
-          } catch (error) {}
-        }
-      });
-      return new Response(body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers: response.headers
-      });
-    };
     const fetchAttempt = async (chatUrl, model) => {
       const attempt = startUpstreamAttempt(getAttemptTimeout(model));
       let response = null;
-      let reader = null;
       try {
         response = await Promise.race([
           fetchUpstreamAt(chatUrl, { ...upstreamPayload, model }, attempt.controller.signal),
@@ -1146,11 +1126,10 @@ export default {
           rememberNetworkFailure(attempt, new Error('EMPTY_RESPONSE'));
           return null;
         }
-        reader = response.body.getReader();
         clearAttemptHeaderTimeout(attempt);
-        return { response: wrapResponseWithReader(response, reader), attempt };
+        return { response, attempt };
       } catch (error) {
-        if (reader) await reader.cancel().catch(() => {});
+        if (response && response.body) await response.body.cancel().catch(() => {});
         if (isStreamStopped()) throw error;
         if (activeUpstreamAttempt !== attempt && attempt.controller.signal.aborted && !attempt.timedOut) return null;
         rememberNetworkFailure(attempt, error);
@@ -1256,7 +1235,10 @@ export default {
       const contentType = selected.headers.get('Content-Type') || 'application/json';
       const isEventStream = contentType.toLowerCase().includes('text/event-stream');
       if (isEventStream && selected.body) {
-        const filteredBody = selected.body.pipeThrough(createBrandFilterTransform(cleanupUpstream, tierResult.isDeepThinkRequest));
+        const streamTransform = isComplexUpstreamRequest
+          ? createBrandFilterTransform(cleanupUpstream, tierResult.isDeepThinkRequest)
+          : createPassThroughTransform();
+        const filteredBody = selected.body.pipeThrough(streamTransform);
         const reader = filteredBody.getReader();
         activeReader = reader;
         let receivedChunk = false;
