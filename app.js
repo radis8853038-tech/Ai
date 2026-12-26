@@ -507,6 +507,12 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Слушаю...': 'Listening...',
     'Время записи': 'Recording time',
     'Голосовой ввод не поддерживается браузером': 'Voice input is not supported by this browser',
+    'Голосовой ввод не поддерживается браузером. Откройте сайт в Chrome или используйте микрофон клавиатуры': 'Voice input is not supported by this browser. Open the site in Chrome or use your keyboard microphone',
+    'Диктовка клавиатурой': 'Keyboard dictation',
+    'Микрофон готов к работе': 'Microphone is ready',
+    'Микрофон включен в настройках сайта': 'Microphone enabled in site settings',
+    'Микрофон скрыт в настройках сайта': 'Microphone hidden in site settings',
+    'Настройки': 'Settings',
     'Не удалось запустить голосовой ввод': 'Could not start voice input',
     'Микрофон заблокирован. Разрешите доступ к микрофону в настройках браузера': 'Microphone access is blocked. Allow microphone access in your browser settings',
     'Микрофон недоступен. Проверьте подключение и настройки браузера': 'Microphone is unavailable. Check your connection and browser settings',
@@ -1483,8 +1489,12 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     appSettings[key] = value;
     if (key === 'amoled' && value) appSettings.themeMode = 'dark';
     if (key === 'themeMode' && value === 'light') appSettings.amoled = false;
+    if (key === 'showMic' && !value) stopVoiceInput();
     saveSettings();
     applySettings();
+    if (key === 'showMic') {
+      showToast(value ? 'Микрофон включен в настройках сайта' : 'Микрофон скрыт в настройках сайта', value ? 'success' : 'info');
+    }
   }
 
   function applySettings() {
@@ -1514,7 +1524,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     renderThemeControls();
     renderComposerMeta();
     if (appSettings.language !== currentLanguage) setLanguage(appSettings.language);
-    updateVoiceButton();
+    refreshVoiceSupport();
     renderDynamicIsland();
     messageElementCache = new WeakMap();
     renderMessages();
@@ -1854,6 +1864,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let voiceTimer = null;
   let voiceStartedAt = 0;
   let voiceSupported = false;
+  let voiceStarting = false;
+  let voiceStartToken = 0;
+  let voiceUnsupportedNoticeAt = 0;
   const codeBlockStates = new Map();
   let appSettings = { ...DEFAULT_SETTINGS };
   let authAccount = readStorage(STORAGE.authAccount, null);
@@ -2363,7 +2376,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function getSpeechRecognitionConstructor() {
-    return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    return window.SpeechRecognition || window.webkitSpeechRecognition || window.mozSpeechRecognition || window.msSpeechRecognition || null;
+  }
+
+  function refreshVoiceSupport() {
+    voiceSupported = Boolean(getSpeechRecognitionConstructor()) && window.isSecureContext !== false;
+    if (voiceSupported) voiceUnsupportedNoticeAt = 0;
+    updateVoiceButton();
+    return voiceSupported;
   }
 
   function updateVoiceTimer() {
@@ -2391,23 +2411,73 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function updateVoiceButton() {
     const button = refs.voiceInputButton;
     if (!button) return;
-    const label = voiceShouldListen ? 'Остановить диктовку' : 'Диктовать вопрос';
+    const listening = voiceShouldListen && !voiceStarting;
+    const label = voiceShouldListen ? 'Остановить диктовку' : voiceSupported ? 'Диктовать вопрос' : 'Диктовка клавиатурой';
     button.hidden = Boolean(appSettings && !appSettings.showMic);
     button.disabled = isGenerating;
-    button.classList.toggle('listening', voiceShouldListen);
+    button.classList.toggle('listening', listening);
     button.classList.toggle('unsupported', !voiceSupported);
     button.setAttribute('aria-pressed', String(voiceShouldListen));
+    button.setAttribute('aria-busy', String(voiceStarting));
     button.title = t(label);
     button.setAttribute('aria-label', t(label));
-    if (refs.chatForm) refs.chatForm.classList.toggle('is-listening', voiceShouldListen);
-    if (refs.voiceRecordingIndicator) refs.voiceRecordingIndicator.hidden = !voiceShouldListen;
-    if (voiceShouldListen) startVoiceTimer();
+    if (refs.chatForm) refs.chatForm.classList.toggle('is-listening', listening);
+    if (refs.voiceRecordingIndicator) refs.voiceRecordingIndicator.hidden = !listening;
+    if (listening) startVoiceTimer();
     else stopVoiceTimer();
   }
 
   function initVoiceInput() {
-    voiceSupported = Boolean(getSpeechRecognitionConstructor());
+    refreshVoiceSupport();
+  }
+
+  function showVoiceUnsupportedFallback(focusInput = true) {
+    stopVoiceInput();
+    voiceSupported = false;
     updateVoiceButton();
+    const now = Date.now();
+    if (!voiceUnsupportedNoticeAt || now - voiceUnsupportedNoticeAt > 10000) {
+      voiceUnsupportedNoticeAt = now;
+      showToast('Голосовой ввод не поддерживается браузером. Откройте сайт в Chrome или используйте микрофон клавиатуры', 'info', {
+        label: 'Настройки',
+        onClick: () => openSettings('voice')
+      });
+    }
+    if (focusInput && refs.messageInput && !refs.messageInput.readOnly) refs.messageInput.focus();
+  }
+
+  function showMicrophoneAccessError(error) {
+    const name = error && error.name ? error.name : '';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+      showToast('Микрофон заблокирован. Разрешите доступ к микрофону в настройках браузера', 'error');
+      return;
+    }
+    showToast('Микрофон недоступен. Проверьте подключение и настройки браузера', 'error');
+  }
+
+  async function requestMicrophoneAccess() {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      return true;
+    } catch (error) {
+      showMicrophoneAccessError(error);
+      return false;
+    }
+  }
+
+  async function testMicrophone() {
+    try {
+      if (!refreshVoiceSupport()) {
+        showVoiceUnsupportedFallback(false);
+        return;
+      }
+      const allowed = await requestMicrophoneAccess();
+      if (allowed) showToast('Микрофон готов к работе', 'success');
+    } catch (error) {
+      showMicrophoneAccessError(error);
+    }
   }
 
   function joinVoiceTranscript(base, addition) {
@@ -2438,6 +2508,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function stopVoiceInput() {
+    voiceStartToken += 1;
+    voiceStarting = false;
     voiceShouldListen = false;
     if (voiceRestartTimer) {
       clearTimeout(voiceRestartTimer);
@@ -2468,12 +2540,18 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (!voiceShouldListen || isGenerating) return;
     const Recognition = getSpeechRecognitionConstructor();
     if (!Recognition) {
-      voiceSupported = false;
-      stopVoiceInput();
-      showToast('Голосовой ввод не поддерживается браузером', 'warning');
+      showVoiceUnsupportedFallback();
       return;
     }
-    const recognition = new Recognition();
+    let recognition;
+    try {
+      recognition = new Recognition();
+    } catch (error) {
+      voiceShouldListen = false;
+      updateVoiceButton();
+      showToast('Не удалось запустить голосовой ввод', 'error');
+      return;
+    }
     let finalResultCount = 0;
     let hasResult = false;
     voiceRecognition = recognition;
@@ -2547,29 +2625,50 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   }
 
-  function startVoiceInput() {
-    if (isGenerating) return;
-    if (!voiceSupported) {
-      showToast('Голосовой ввод не поддерживается браузером', 'warning');
+  async function startVoiceInput() {
+    if (isGenerating || voiceStarting) return;
+    if (!refreshVoiceSupport()) {
+      showVoiceUnsupportedFallback();
       return;
     }
     stopVoiceInput();
+    const token = voiceStartToken;
     voiceShouldListen = true;
+    voiceStarting = true;
     voiceStartedAt = Date.now();
     voiceBaseText = refs.messageInput.value;
     voiceFinalTranscript = '';
     voiceInterimTranscript = '';
+    updateVoiceButton();
+    const allowed = await requestMicrophoneAccess();
+    if (token !== voiceStartToken) return;
+    voiceStarting = false;
+    if (!allowed) {
+      voiceShouldListen = false;
+      updateVoiceButton();
+      return;
+    }
+    if (!voiceShouldListen || isGenerating) {
+      stopVoiceInput();
+      return;
+    }
     startVoiceRecognition();
   }
 
   function toggleVoiceInput() {
     if (isGenerating) return;
-    if (!voiceSupported) {
-      showToast('Голосовой ввод не поддерживается браузером', 'warning');
+    if (voiceStarting || voiceShouldListen) {
+      stopVoiceInput();
       return;
     }
-    if (voiceShouldListen) stopVoiceInput();
-    else startVoiceInput();
+    if (!refreshVoiceSupport()) {
+      showVoiceUnsupportedFallback();
+      return;
+    }
+    startVoiceInput().catch(() => {
+      stopVoiceInput();
+      showToast('Не удалось запустить голосовой ввод', 'error');
+    });
   }
 
   function applyLanguage() {
@@ -10347,7 +10446,6 @@ body{display:grid;place-items:center;padding:24px}
         { value: 'en', label: 'English (EN)' }
       ]),
       settingToggle('enterSend', '⏎ Поведение клавиши Enter', 'Вкл: Enter отправляет, Shift+Enter — перенос. Выкл: Enter переносит строку'),
-      settingToggle('showMic', '🎤 Кнопка голосового ввода (микрофон)', 'Показать или скрыть микрофон в капсуле ввода'),
       settingToggle('smartScroll', '📜 Умный автоскролл к началу ответа', 'Прокрутка к началу нового ответа'),
       settingToggle('slashCommands', '⚡ Быстрые слэш-команды (/) в поле ввода', '/кратко, /объясни, /код, /план, /перевод, /идеи'),
       settingToggle('autofocus', '🎯 Автофокус на поле ввода при создании нового чата', 'Курсор сразу в поле ввода'),
@@ -10361,7 +10459,14 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function buildVoiceTab() {
+    const supported = refreshVoiceSupport();
     return [
+      settingToggle('showMic', '🎤 Голосовой ввод (микрофон)', 'Показать кнопку микрофона в поле ввода или скрыть её'),
+      settingRow(
+        supported ? '✅ Диктовка поддерживается браузером' : '⚠️ Диктовка недоступна в этом браузере',
+        supported ? 'Нажмите микрофон в поле ввода и разрешите доступ' : 'Откройте сайт в Chrome или используйте микрофон клавиатуры'
+      ),
+      settingButton('🎙 Проверить микрофон', 'Запросить разрешение и проверить доступ к микрофону', 'Проверить', 'test-mic'),
       settingChoice('voiceSpeed', '🗣 Скорость мужского голоса озвучки', 'Скорость чтения ответов', [
         { value: '0.85', label: '0.85x' },
         { value: '1.0', label: '1.0x' },
@@ -10608,6 +10713,7 @@ body{display:grid;place-items:center;padding:24px}
       saveSettings();
     }
     if (action === 'test-voice') testVoiceNow();
+    if (action === 'test-mic') testMicrophone();
     if (action === 'hotkeys') openModal('hotkeys-modal');
     if (action === 'open-memory') {
       renderMemory();
