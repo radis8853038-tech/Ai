@@ -179,6 +179,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const INITIAL_STREAM_STALL_TIMEOUT_MS = 15000;
   const COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS = 25000;
   const STREAM_MARKDOWN_RENDER_INTERVAL_MS = 40;
+  const STREAM_FAST_FORWARD_BACKLOG = 256;
   const SITE_FETCH_TIMEOUT_MS = 7000;
   const SITE_MAX_LINKS = 30;
   const SITE_MAX_EXTRACTED_LINKS = 500;
@@ -5085,15 +5086,16 @@ body{display:grid;place-items:center;padding:24px}
     }
     const elapsed = Math.min(100, Math.max(1, now - state.lastFrameAt));
     const backlog = Math.max(0, fullContent.length - state.visibleLength);
+    const fastForward = backlog > STREAM_FAST_FORWARD_BACKLOG;
     if (backlog > 0) {
-      const step = Math.max(1, Math.ceil(elapsed * 6 + backlog * 0.22));
+      const step = fastForward ? backlog : Math.max(1, Math.ceil(elapsed * 10 + backlog * 0.5));
       state.visibleLength = safeStreamLength(fullContent, Math.min(fullContent.length, state.visibleLength + step));
     }
     state.lastFrameAt = now;
     const visibleContent = fullContent.slice(0, state.visibleLength);
     const heavyDue = reset
       || (!state.renderedContent && Boolean(visibleContent))
-      || (state.renderedContent !== visibleContent && now - state.lastHeavyAt >= STREAM_MARKDOWN_RENDER_INTERVAL_MS);
+      || (!fastForward && state.renderedContent !== visibleContent && now - state.lastHeavyAt >= STREAM_MARKDOWN_RENDER_INTERVAL_MS);
     let heavy = false;
     if (heavyDue) {
       renderMarkdownInto(element, visibleContent, true, message.id);
