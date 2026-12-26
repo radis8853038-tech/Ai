@@ -5227,6 +5227,11 @@ body{display:grid;place-items:center;padding:24px}
       note.textContent = t('API usage недоступен — токены показаны как локальная оценка.');
       card.append(note);
     }
+    if (getDisplayMessageContent(message)) {
+      const generationMetadata = createGenerationMetadata(message);
+      generationMetadata.classList.add('answer-stats-generation');
+      card.append(generationMetadata);
+    }
     return card;
   }
 
@@ -5512,7 +5517,6 @@ body{display:grid;place-items:center;padding:24px}
         moreWrap.append(moreButton, moreMenu);
         actions.append(moreWrap);
       }
-      if (hasContent) actions.append(createGenerationMetadata(message));
       content.append(actions);
       content.append(statsCard);
       if (!streaming && isLast && message.finishReason === 'length') {

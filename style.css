@@ -14911,6 +14911,11 @@ html[data-theme="light"] .typing-indicator {
   line-height: 1.45;
 }
 
+.answer-stats-generation {
+  width: 100%;
+  margin-left: 0;
+}
+
 .message-action.active[data-action="stats-message"] {
   border-color: rgba(56, 189, 248, 0.35);
   background: rgba(56, 189, 248, 0.14);
