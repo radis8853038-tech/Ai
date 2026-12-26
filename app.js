@@ -181,6 +181,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const STREAM_MARKDOWN_RENDER_INTERVAL_MS = 40;
   const STREAM_FAST_FORWARD_BACKLOG = 32;
   const SITE_FETCH_TIMEOUT_MS = 7000;
+  const SITE_WORKER_TIMEOUT_MS = 30000;
   const SITE_MAX_LINKS = 30;
   const SITE_MAX_EXTRACTED_LINKS = 500;
   const SITE_READ_MAX_SOURCES = 5;
@@ -5397,7 +5398,9 @@ body{display:grid;place-items:center;padding:24px}
 
   function isCurrentEventsRequest(text) {
     const source = String(text || '').toLowerCase();
-    return /(?:что\s+(?:сейчас\s+)?происходит|что\s+случилось|что\s+нового|последние\s+новости|актуальные\s+новости|свежие\s+новости|новости\s+(?:сегодня|в\s+[\p{L}]+|о\s+[\p{L}]+|по\s+[\p{L}]+)|сегодня\s+в|погода|происшеств|авари|отключен|задержан|трафик|breaking news|current news|what.s happening)/iu.test(source);
+    const currentQuestion = /(?:\?|^(?:что|какая|какие|кто|где|когда|почему)\b)/iu.test(source)
+      && /(?:сейчас|сегодня|происходит|случилось|ситуаци|погода|трафик|происшеств|авари|отключен|задержан)/iu.test(source);
+    return currentQuestion || /(?:что\s+(?:сейчас\s+)?происходит|что\s+случилось|что\s+нового|последние\s+новости|актуальные\s+новости|свежие\s+новости|новости\s+(?:сегодня|в\s+[\p{L}]+|о\s+[\p{L}]+|по\s+[\p{L}]+)|сегодня\s+в|погода|происшеств|авари|отключен|задержан|трафик|breaking news|current news|what.s happening)/iu.test(source);
   }
 
   function getMessageKind(text) {
@@ -5744,8 +5747,48 @@ body{display:grid;place-items:center;padding:24px}
     return { text: cleanSiteHtml(data.data.text, SITE_PER_SITE_CHARACTERS), url };
   }
 
+  async function fetchWorkerAction(action, payload, controller) {
+    const response = await fetchWithFirstByteTimeout(PROXY_URL, {
+      method: 'POST',
+      mode: 'cors',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, ...payload }),
+      signal: controller.signal,
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      cache: 'no-store'
+    }, controller, SITE_WORKER_TIMEOUT_MS);
+    let data = null;
+    try {
+      data = await response.json();
+    } catch (error) {
+      const parseError = new Error('INVALID_RESPONSE');
+      parseError.code = 'INVALID_RESPONSE';
+      throw parseError;
+    }
+    const serverError = data && data.error;
+    if (!response.ok || serverError) {
+      const message = typeof serverError === 'string'
+        ? serverError
+        : serverError && typeof serverError.message === 'string' ? serverError.message : '';
+      const error = new Error(message || `HTTP_${response.status}`);
+      error.code = serverError && serverError.code ? serverError.code : `HTTP_${response.status}`;
+      error.status = response.status;
+      error.serverMessage = message;
+      throw error;
+    }
+    return data;
+  }
+
+  async function fetchSiteWithWorker(url, controller) {
+    const data = await fetchWorkerAction('readSite', { url }, controller);
+    if (!data || typeof data.text !== 'string' || !data.text.trim()) throw new Error('EMPTY_SITE');
+    return { text: data.text, url: data.url || url };
+  }
+
   async function fetchSiteThroughPublicGateways(url, controller) {
     const channels = [
+      () => fetchSiteWithWorker(url, controller),
       async () => ({
         text: await fetchPublicGatewayText(`https://r.jina.ai/${url}`, controller),
         url
@@ -5775,6 +5818,7 @@ body{display:grid;place-items:center;padding:24px}
         return { text: text.slice(0, SITE_PER_SITE_CHARACTERS), url: result.url };
       } catch (error) {
         if (controller.signal.aborted || error.name === 'AbortError') throw error;
+        if (['INVALID_SITE_URL', 'PRIVATE_SITE_ADDRESS', 'UNSUPPORTED_PORT'].includes(error.code)) throw error;
         channelErrors.push({ channel: index + 1, error });
       }
     }
@@ -5908,8 +5952,17 @@ body{display:grid;place-items:center;padding:24px}
     return results;
   }
 
+  async function searchWebWithWorker(query, controller) {
+    const data = await fetchWorkerAction('webSearch', { query }, controller);
+    if (!data || !Array.isArray(data.results)) throw new Error('EMPTY_SEARCH_RESULTS');
+    const results = data.results.map(normalizeSearchResult).filter(Boolean);
+    if (!results.length) throw new Error('EMPTY_SEARCH_RESULTS');
+    return results;
+  }
+
   async function searchWebInBrowser(query, controller) {
     const channels = [
+      () => searchWebWithWorker(query, controller),
       () => searchWebWithGoogleNews(query, controller),
       () => searchWebWithJinaGoogleNews(query, controller),
       () => searchWebWithWikipedia(query, controller)
@@ -7138,7 +7191,7 @@ body{display:grid;place-items:center;padding:24px}
     const extractedLinks = !isContinuation && userMessage ? extractSiteUrls(userMessage.content) : [];
     const links = userMessage ? selectRelevantSiteUrls(extractedLinks, userMessage.content, SITE_READ_MAX_SOURCES) : [];
     const shouldReadSites = !isContinuation && links.length > 0
-      && (siteReaderEnabled || webIntent.read)
+      && (siteReaderEnabled || webIntent.read || appSettings.autoReadLinks !== false)
       && (existingSources.length === 0 || existingSiteErrors.length > 0);
     const searchQuery = !isContinuation && userMessage
       ? String(userMessage.content || '').replace(/https?:\/\/\S+/gi, ' ').trim().slice(0, 500)
