@@ -6199,20 +6199,24 @@ body{display:grid;place-items:center;padding:24px}
       visual.className = 'attachment-file-icon';
       visual.innerHTML = '<i data-lucide="file-text"></i>';
     }
-    const copy = document.createElement('span');
-    copy.className = 'attachment-copy';
-    const name = document.createElement('strong');
-    name.textContent = pendingAttachment.name || t('Фото');
-    const meta = document.createElement('small');
-    meta.textContent = formatFileSize(pendingAttachment.size);
-    copy.append(name, meta);
+    let copy = null;
+    if (pendingAttachment.type !== 'image') {
+      copy = document.createElement('span');
+      copy.className = 'attachment-copy';
+      const name = document.createElement('strong');
+      name.textContent = pendingAttachment.name || t('Фото');
+      const meta = document.createElement('small');
+      meta.textContent = formatFileSize(pendingAttachment.size);
+      copy.append(name, meta);
+    }
     const remove = document.createElement('button');
     remove.className = 'attachment-remove';
     remove.type = 'button';
     remove.dataset.removeAttachment = 'true';
     remove.setAttribute('aria-label', t('Удалить вложение'));
     remove.innerHTML = '<i data-lucide="x"></i>';
-    item.append(visual, copy, remove);
+    if (copy) item.append(visual, copy, remove);
+    else item.append(visual, remove);
     container.append(item);
     refreshIcons();
   }
