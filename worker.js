@@ -40,65 +40,6 @@ function buildUpstreamChatUrl(rawUrl) {
   return `${base}/v1/chat/completions`;
 }
 
-function upstreamTranscriptionsUrl(rawUrl) {
-  const base = String(rawUrl || '').replace(/\s+/g, '').replace(/\/+$/, '');
-  if (!base) return '';
-  if (/\/chat\/completions$/i.test(base)) return base.replace(/\/chat\/completions$/i, '/audio/transcriptions');
-  if (/\/v1$/i.test(base)) return `${base}/audio/transcriptions`;
-  return `${base}/v1/audio/transcriptions`;
-}
-
-async function handleTranscribe(payload, env, rawUpstreamBase, jsonResponse) {
-  const url = upstreamTranscriptionsUrl(rawUpstreamBase);
-  const audio = typeof payload.audio === 'string' ? payload.audio : '';
-  const mime = String(payload.mime || 'audio/webm').slice(0, 100);
-  if (!url) return jsonResponse({ error: 'Missing UPSTREAM_API_URL' }, 500);
-  if (!audio) return jsonResponse({ error: 'Field "audio" is required' }, 400);
-  const base64 = audio.includes(',') ? audio.split(',').pop() : audio;
-  let bytes;
-  try {
-    bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-  } catch (error) {
-    return jsonResponse({ error: 'Invalid audio data' }, 400);
-  }
-  if (!bytes.length) return jsonResponse({ error: 'Audio is empty' }, 400);
-  const extension = mime.includes('mp4') || mime.includes('m4a') ? 'm4a'
-    : mime.includes('ogg') ? 'ogg'
-    : mime.includes('mpeg') ? 'mp3'
-    : mime.includes('wav') ? 'wav'
-    : 'webm';
-  const callUpstream = async (model) => {
-    const form = new FormData();
-    form.append('file', new Blob([bytes], { type: mime }), `voice.${extension}`);
-    form.append('response_format', 'json');
-    if (model) form.append('model', model);
-    return fetch(url, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${env.NEURALDEEP_API_KEY}`, 'Accept': 'application/json' },
-      body: form,
-      signal: AbortSignal.timeout(60000)
-    });
-  };
-  let response = null;
-  for (const model of ['nova-3', 'nova-2', 'whisper-large', null]) {
-    response = await callUpstream(model).catch(() => null);
-    if (response && response.ok) break;
-  }
-  if (!response) return jsonResponse({ error: 'Speech recognition service is unavailable' }, 502);
-  if (!response.ok) {
-    const raw = (await response.text().catch(() => '')).slice(0, 300);
-    return jsonResponse({ error: `Speech recognition failed (HTTP ${response.status}): ${raw}` }, 502);
-  }
-  let data;
-  try {
-    data = await response.json();
-  } catch (error) {
-    return jsonResponse({ error: 'Invalid transcription response' }, 502);
-  }
-  const text = data && typeof data.text === 'string' ? data.text.trim() : '';
-  return jsonResponse({ text });
-}
-
 function withApiSubdomain(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
@@ -1042,10 +983,6 @@ export default {
     }
     if (!rawUpstreamBase) {
       return jsonResponse({ error: 'Missing UPSTREAM_API_URL' }, 500);
-    }
-
-    if (payload && payload.action === 'transcribe') {
-      return handleTranscribe(payload, env, rawUpstreamBase, jsonResponse);
     }
 
     if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) {
