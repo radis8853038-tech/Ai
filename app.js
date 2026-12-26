@@ -36,6 +36,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     memory: 'quasar_user_memory',
     promptRole: 'quasar_prompt_role',
     settings: 'quasar_settings_v1',
+    voiceMicMigration: 'quasar_voice_mic_migration_v1',
     projects: 'quasar_projects_v1',
     scratchpad: 'quasar_scratchpad_v1',
     drafts: 'quasar_input_drafts_v1',
@@ -1441,6 +1442,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     settings.customPrompt = String(settings.customPrompt || '').slice(0, getPlan().customPromptLimit);
     if (!PERSONALITY_PRESETS[settings.personality]) settings.personality = 'standard';
     if (!RESPONSE_STYLE_PRESETS[settings.responseStyle]) settings.responseStyle = 'balanced';
+    if (!readStorage(STORAGE.voiceMicMigration, false)) {
+      settings.showMic = true;
+      writeStorage(STORAGE.voiceMicMigration, true);
+      writeStorage(STORAGE.settings, settings);
+    }
     return settings;
   }
 

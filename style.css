@@ -7680,8 +7680,7 @@ button:not(:disabled):active {
 .app-shell.focus-mode .generation-metadata,
 .app-shell.focus-mode .scroll-down-button,
 .app-shell.focus-mode .composer-modes,
-.app-shell.focus-mode .attachment-picker,
-.app-shell.focus-mode .voice-button {
+.app-shell.focus-mode .attachment-picker {
   display: none !important;
 }
 
