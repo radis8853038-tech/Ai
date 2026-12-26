@@ -5,7 +5,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 (() => {
   'use strict';
 
-  const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола (отвечай от мужского лица: "я готов", "я помог"), созданный российской командой Quasar. Отвечай чётко, сбалансированно и по делу.`;
+  const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола (отвечай от мужского лица: "я готов", "я помог"), созданный российской командой Quasar. Отвечай чётко, сбалансированно и по делу. Если пользователь спрашивает контакты администрации, поддержку или куда написать по вопросам тарифов, возврата или персональных данных — всегда указывай основной адрес поддержки support@myquasar.ru и добавь, что при необходимости можно написать на резервный ящик radich.vakh@mail.ru.`;
   const SYSTEM_PROMPT_CODER = `${SYSTEM_PROMPT_GENERAL} Пиши чистый, полностью рабочий код без заглушек.`;
 
   const LANGUAGE_RULES = {
@@ -21,7 +21,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     ru: 'Продолжи с того же символа без повторов и вступлений.',
     en: 'Continue from the same character without repeats or introductions.'
   };
-  const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male, created by the Russian Quasar team. Reply in first person male forms ("I am ready", "I helped"), clearly, balanced and to the point.`;
+  const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male, created by the Russian Quasar team. Reply in first person male forms ("I am ready", "I helped"), clearly, balanced and to the point. If the user asks about admin contacts, support, or where to write regarding plans, refunds, or personal data — always give the main support address support@myquasar.ru and add that if needed they can write to the backup mailbox radich.vakh@mail.ru.`;
   const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} Write clean, fully working code without placeholders.`;
   const CHAT_TITLE_TAG = '[[TITLE:';
   const CHAT_TITLE_INSTRUCTION = 'В самой первой строке ответа укажи короткое точное название этого чата (2–4 слова на русском) строго в формате [[TITLE: Название чата]], а со следующей строки сразу дай свой обычный ответ.';
@@ -11231,7 +11231,7 @@ body{display:grid;place-items:center;padding:24px}
     title.textContent = 'Юридическая информация и реквизиты';
     const owner = document.createElement('p');
     owner.className = 'settings-legal-owner';
-    owner.textContent = 'Владелец платформы: Вахитов Радис · г. Нижнекамск · Поддержка: vakhitov.radisik@mail.ru';
+    owner.textContent = 'Владелец платформы: Вахитов Радис · г. Нижнекамск · Поддержка: support@myquasar.ru · Резервная почта: radich.vakh@mail.ru';
     const disclaimer = document.createElement('p');
     disclaimer.className = 'settings-legal-disclaimer';
     disclaimer.textContent = 'Ответы ИИ носят справочный характер и не являются медицинской, юридической или финансовой консультацией.';
