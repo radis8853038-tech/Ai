@@ -303,7 +303,7 @@ async function fetchSitePage(initialUrl, requestSignal) {
   try {
     const direct = await fetchSitePageDirect(parsed.href, requestSignal);
     const visibleText = stripHtmlToText(direct.html);
-    if (visibleText.length >= 200) {
+    if (visibleText) {
       return direct;
     }
     return await fetchSitePageViaJina(direct.url, requestSignal);
