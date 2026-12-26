@@ -105,7 +105,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     slashCommands: true,
     autofocus: true,
     haptics: true,
-    imageCompression: 'high',
     voiceSpeed: '1.0',
     voicePitch: '0.90',
     completionSound: true,
@@ -234,7 +233,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       quickLimit: 100,
       coderLimit: 15,
       thinkLimit: 8,
-      uploadLimit: 0,
+      uploadLimit: 20,
       customPromptLimit: 1000,
       siteBudgetCharacters: 6000,
       contextCharacters: 24000,
@@ -253,7 +252,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       quickLimit: 60,
       coderLimit: 15,
       thinkLimit: 10,
-      uploadLimit: 0,
+      uploadLimit: 40,
       customPromptLimit: 3000,
       siteBudgetCharacters: 12000,
       contextCharacters: 48000,
@@ -272,7 +271,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       quickLimit: 40,
       coderLimit: 12,
       thinkLimit: 7,
-      uploadLimit: 0,
+      uploadLimit: 50,
       customPromptLimit: 5000,
       siteBudgetCharacters: 16000,
       contextCharacters: 72000,
@@ -293,7 +292,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     unlimited: true
   };
   const ACTIVE_PLAN = 'free';
-  const ENABLE_VISION = false;
+  const ENABLE_VISION = true;
   const WEB_SEARCH_ENABLED = false;
   const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
   const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
@@ -2476,6 +2475,12 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         usage.expiresAt = null;
         saveUsage();
       }
+      const todayKey = getDayKey(new Date(now));
+      if (usage.date !== todayKey) {
+        usage.date = todayKey;
+        usage.uploads = 0;
+        saveUsage();
+      }
       return;
     }
     if (plan.id === 'pro' && !usage.expiresAt) {
@@ -2496,6 +2501,12 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         saveUsage();
       }
       return;
+    }
+    const todayKey = getDayKey(new Date(now));
+    if (usage.date !== todayKey) {
+      usage.date = todayKey;
+      usage.uploads = 0;
+      saveUsage();
     }
     if (!usage.resetAt) {
       usage.resetAt = now + plan.durationMs;
@@ -4382,7 +4393,7 @@ body{display:grid;place-items:center;padding:24px}
     refs.profileCard.classList.toggle('pro', plan.id === 'pro' || plan.unlimited === true);
     refs.profileCard.classList.toggle('day', plan.id === 'day');
     const renderUsage = (key, labelElement, valueElement, barElement, label, limit) => {
-      if (plan.unlimited && key !== 'uploads') {
+      if (plan.unlimited) {
         labelElement.textContent = `${t(label)}: ${t('Безлимит')}`;
         valueElement.textContent = '∞';
         barElement.style.width = '100%';
@@ -6231,10 +6242,7 @@ body{display:grid;place-items:center;padding:24px}
     const width = image.naturalWidth || image.width;
     const height = image.naturalHeight || image.height;
     if (!width || !height) throw new Error('Изображение имеет нулевой размер.');
-    const eco = appSettings && appSettings.imageCompression === 'eco';
-    const maxSide = eco ? 1280 : 1920;
-    const quality = eco ? 0.6 : 0.92;
-    const scale = Math.min(1, maxSide / Math.max(width, height));
+    const scale = Math.min(1, 640 / Math.max(width, height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
@@ -6243,12 +6251,12 @@ body{display:grid;place-items:center;padding:24px}
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', quality);
+    return canvas.toDataURL('image/jpeg', 0.62);
   }
 
   function showUploadLimitExceeded() {
-    showToast('Загрузка изображений временно отключена в этом тарифе.', 'warning', {
-      label: 'Лимиты Free',
+    showToast('Дневной лимит фото исчерпан — обновится завтра.', 'warning', {
+      label: 'Тарифы',
       onClick: () => openFreeLimits()
     });
   }
@@ -6272,7 +6280,7 @@ body{display:grid;place-items:center;padding:24px}
       return;
     }
     const plan = getPlan();
-    if (!pendingAttachment && (Number(usage.uploads) || 0) >= plan.uploadLimit) {
+    if (!plan.unlimited && !pendingAttachment && (Number(usage.uploads) || 0) >= plan.uploadLimit) {
       showUploadLimitExceeded();
       return;
     }
@@ -7130,6 +7138,14 @@ body{display:grid;place-items:center;padding:24px}
       };
     }
     return { role: message.role, content: getMessageText(message) || '' };
+  }
+
+  function keepCurrentImageOnly(messages) {
+    return messages.map((message, index) => {
+      if (index === messages.length - 1 || !Array.isArray(message.content)) return message;
+      if (!message.content.some((part) => part && part.type === 'image_url')) return message;
+      return { role: message.role, content: '[Пользователь прикреплял фото]' };
+    });
   }
 
   function createSourceContextMessage(message) {
@@ -8117,7 +8133,7 @@ body{display:grid;place-items:center;padding:24px}
 
   function buildRequestMessages(chat, assistantId, systemPrompt, contextOptions = {}) {
     const eligibleMessages = chat.messages.filter((message) => message.id !== assistantId && !isFailedAssistantMessage(message));
-    const { history, current: newQuestion, memorySummary } = createCompactDialogueWindow(eligibleMessages.map((message) => toApiMessage(message)));
+    const { history, current: newQuestion, memorySummary } = createCompactDialogueWindow(keepCurrentImageOnly(eligibleMessages.map((message) => toApiMessage(message))));
     if (!newQuestion) return null;
     const systemMessage = { role: 'system', content: `${systemPrompt || ''}${memorySummary ? `\n\n${memorySummary}` : ''}` };
     const sourceMessage = createSourceContextMessage(eligibleMessages[eligibleMessages.length - 1]);
@@ -8140,7 +8156,7 @@ body{display:grid;place-items:center;padding:24px}
     const apiMessages = eligibleMessages.map((message) => message.id === assistantMessage.id
       ? { role: 'assistant', content: message.content || message.reasoning || '' }
       : toApiMessage(message));
-    const { history, current, memorySummary } = createCompactDialogueWindow(apiMessages);
+    const { history, current, memorySummary } = createCompactDialogueWindow(keepCurrentImageOnly(apiMessages));
     if (!current) return null;
     const systemMessage = { role: 'system', content: `${systemPrompt || ''}${memorySummary ? `\n\n${memorySummary}` : ''}` };
     const sourceMessage = createSourceContextMessage([...chat.messages.slice(0, messageIndex)].reverse().find((message) => message.role === 'user'));
@@ -8632,7 +8648,7 @@ body{display:grid;place-items:center;padding:24px}
     resetUsageIfNeeded();
     if (!checkDailyLimits() || !checkRequestRateLimits()) return;
     const plan = getPlan();
-    if (attachment && !isRegeneration && (Number(usage.uploads) || 0) >= plan.uploadLimit) {
+    if (attachment && !isRegeneration && !plan.unlimited && (Number(usage.uploads) || 0) >= plan.uploadLimit) {
       releaseRequestLock();
       showUploadLimitExceeded();
       return;
@@ -11185,10 +11201,6 @@ body{display:grid;place-items:center;padding:24px}
       settingToggle('slashCommands', '⚡ Быстрые слэш-команды (/) в поле ввода', '/кратко, /объясни, /код, /план, /перевод, /идеи'),
       settingToggle('autofocus', '🎯 Автофокус на поле ввода при создании нового чата', 'Курсор сразу в поле ввода'),
       settingToggle('haptics', '📳 Тактильный виброотклик при нажатии кнопок на телефоне', 'Короткая вибрация на кнопках'),
-      settingChoice('imageCompression', '🖼 Авто-сжатие загружаемых фото перед отправкой', 'Качество сжатия изображений', [
-        { value: 'high', label: 'Высокое качество' },
-        { value: 'eco', label: 'Экономия трафика' }
-      ]),
       settingButton('⌨️ Шпаргалка горячих клавиш', 'Ctrl+K, Enter, Shift+Enter, Esc', 'Показать', 'hotkeys')
     ];
   }
