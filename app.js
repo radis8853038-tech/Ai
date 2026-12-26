@@ -47,7 +47,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     authAccount: 'quasar_auth_account_v1',
     authSession: 'quasar_auth_session_v1',
     authReset: 'quasar_auth_reset_v2',
-    promoCode: 'quasar_promo_code_v1'
+    promoCode: 'quasar_promo_code_v1',
+    reminders: 'quasar_reminders'
   };
   const LEGACY_API_STORAGE_KEYS = [
     'customApiKey',
@@ -3026,12 +3027,188 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (activeChatId === chat.id) queueChatTitleAnimation(chat.id);
   }
 
-  function showToast(message, type = 'info', action = null, vars = {}) {
+  function parseReminderCommand(text) {
+    const source = String(text || '').trim();
+    if (!source || !/напомни/iu.test(source)) return null;
+    const now = Date.now();
+    const extractTask = (match) => source.slice((match.index || 0) + match[0].length).replace(/^[\s,;:—–-]+/, '').trim();
+    let match = source.match(/напомни\s+в\s+(\d{1,2})[:.](\d{2})/iu);
+    if (match) {
+      const hours = Number(match[1]);
+      const minutes = Number(match[2]);
+      const task = extractTask(match);
+      if (hours > 23 || minutes > 59 || !task) return null;
+      const trigger = new Date();
+      trigger.setHours(hours, minutes, 0, 0);
+      const triggerAt = trigger.getTime() <= now ? trigger.getTime() + 86400000 : trigger.getTime();
+      return { task, triggerAt };
+    }
+    match = source.match(/напомни\s+в\s+(\d{1,2})\s*(утра|вечера)/iu);
+    if (match) {
+      let hours = Number(match[1]);
+      const task = extractTask(match);
+      if (hours < 1 || hours > 12 || !task) return null;
+      const evening = match[2].toLowerCase() === 'вечера';
+      if (evening && hours < 12) hours += 12;
+      if (!evening && hours === 12) hours = 0;
+      const trigger = new Date();
+      trigger.setHours(hours, 0, 0, 0);
+      const triggerAt = trigger.getTime() <= now ? trigger.getTime() + 86400000 : trigger.getTime();
+      return { task, triggerAt };
+    }
+    match = source.match(/напомни\s+через\s+(\d+)\s*(секунд|минут|час)[\p{L}]*/iu);
+    if (match) {
+      const amount = Number(match[1]);
+      const task = extractTask(match);
+      if (!amount || !task) return null;
+      const unit = match[2].toLowerCase();
+      const multiplier = unit === 'секунд' ? 1000 : unit === 'минут' ? 60000 : 3600000;
+      return { task, triggerAt: now + amount * multiplier };
+    }
+    return null;
+  }
+
+  function formatReminderTime(triggerAt) {
+    const date = new Date(Number(triggerAt) || Date.now());
+    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function saveReminder(command) {
+    const stored = readStorage(STORAGE.reminders, []);
+    const reminders = Array.isArray(stored) ? stored : [];
+    reminders.push({ id: createId(), task: command.task, triggerAt: command.triggerAt, createdAt: Date.now() });
+    writeStorage(STORAGE.reminders, reminders);
+  }
+
+  function createLocalAssistantMessage(content) {
+    return {
+      id: createId(),
+      role: 'assistant',
+      content,
+      errorText: '',
+      reasoning: '',
+      createdAt: Date.now(),
+      reasoningDuration: 0,
+      generationMode: '',
+      generationStartedAt: 0,
+      generationDuration: 0,
+      feedback: null,
+      finishReason: null,
+      mode: 'quick',
+      selectedModel: 'v1',
+      language: currentLanguage,
+      model: DEFAULT_MODEL,
+      continuationInThink: false,
+      thinkingOpen: false,
+      siteStatus: 'idle',
+      siteRequested: [],
+      siteSources: [],
+      siteErrors: [],
+      connectionError: null,
+      variants: [],
+      activeVariantIndex: 0
+    };
+  }
+
+  function requestNotificationPermission() {
+    if (!('Notification' in window) || Notification.permission !== 'default') return;
+    try {
+      const request = Notification.requestPermission();
+      if (request && typeof request.catch === 'function') request.catch(() => {});
+    } catch (error) {}
+  }
+
+  function playReminderSound() {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      const context = new AudioContextClass();
+      const start = context.currentTime;
+      [659.25, 880].forEach((frequency, index) => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        const noteStart = start + index * 0.22;
+        oscillator.type = 'sine';
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, noteStart);
+        gain.gain.exponentialRampToValueAtTime(0.16, noteStart + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.6);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(noteStart);
+        oscillator.stop(noteStart + 0.65);
+      });
+      setTimeout(() => context.close(), 1600);
+    } catch (error) {}
+  }
+
+  function ensureReminderChat() {
+    let chat = getActiveChat();
+    if (!chat) {
+      chat = createChat(activeProjectId);
+      chats.unshift(chat);
+      activeChatId = chat.id;
+    }
+    return chat;
+  }
+
+  function fireReminder(reminder) {
+    const task = String(reminder.task || 'Задача');
+    const time = formatReminderTime(reminder.triggerAt);
+    const chat = ensureReminderChat();
+    chat.messages.push(createLocalAssistantMessage(`⏰ **Напоминание (${time}):** Пора ${task}!`));
+    chat.updatedAt = Date.now();
+    saveChats();
+    renderAll();
+    showToast(`⏰ Напоминание (${time}): Пора ${task}!`, 'reminder', null, {}, 10000);
+    playReminderSound();
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification('Quasar · Напоминание', { body: `Пора ${task}!` });
+      } catch (error) {}
+    }
+  }
+
+  function processDueReminders() {
+    const stored = readStorage(STORAGE.reminders, []);
+    if (!Array.isArray(stored) || !stored.length) return;
+    const now = Date.now();
+    const due = stored.filter((reminder) => reminder && Number(reminder.triggerAt) && now >= Number(reminder.triggerAt));
+    if (!due.length) return;
+    due.forEach(fireReminder);
+    const dueIds = new Set(due.map((reminder) => reminder.id));
+    writeStorage(STORAGE.reminders, stored.filter((reminder) => !dueIds.has(reminder.id)));
+  }
+
+  function startRemindersChecker() {
+    processDueReminders();
+    setInterval(processDueReminders, 5000);
+  }
+
+  function handleReminderCommand(command, text) {
+    const previousChat = getActiveChat();
+    if ((!previousChat || previousChat.messages.length === 0) && !refs.welcomeScreen.hidden) {
+      welcomeExitPending = true;
+    }
+    const chat = ensureReminderChat();
+    const firstUserMessage = !chat.messages.some((message) => message.role === 'user');
+    chat.messages.push({ id: createId(), role: 'user', content: text, createdAt: Date.now() });
+    if (firstUserMessage && !chat.titleManual && isDefaultChatTitle(chat.title)) chat.title = makeTitle(text);
+    saveReminder(command);
+    chat.messages.push(createLocalAssistantMessage(`⏰ Принял! Напомню в **${formatReminderTime(command.triggerAt)}**: «${command.task}».`));
+    chat.updatedAt = Date.now();
+    saveChats();
+    renderAll();
+    if (firstUserMessage) queueChatTitleAnimation(chat.id);
+    requestNotificationPermission();
+  }
+
+  function showToast(message, type = 'info', action = null, vars = {}, customDuration = null) {
     while (refs.toastRegion.children.length >= 4) {
       refs.toastRegion.firstElementChild.remove();
     }
     const toast = document.createElement('div');
-    const iconName = type === 'success' ? 'check-circle-2' : type === 'error' ? 'alert-circle' : type === 'warning' ? 'alert-triangle' : 'info';
+    const iconName = type === 'success' ? 'check-circle-2' : type === 'error' ? 'alert-circle' : type === 'warning' ? 'alert-triangle' : type === 'reminder' ? 'bell' : 'info';
     toast.className = `toast ${type}`;
     toast.innerHTML = `
       <span class="toast-icon"><i data-lucide="${iconName}"></i></span>
@@ -3047,7 +3224,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     messageText.textContent = t(message, vars);
     copy.append(messageText);
     const actions = Array.isArray(action) ? action : action ? [action] : [];
-    const duration = actions.length ? 15000 : type === 'error' ? 8000 : 5000;
+    const duration = customDuration || (actions.length ? 15000 : type === 'error' ? 8000 : 5000);
     toast.style.setProperty('--toast-duration', `${duration}ms`);
     actions.forEach((item) => {
       const button = document.createElement('button');
@@ -8440,6 +8617,18 @@ body{display:grid;place-items:center;padding:24px}
       if (!hasOverride) showToast('Введите сообщение.', 'warning');
       return;
     }
+    const reminderCommand = !attachment && !quote && !isRegeneration ? parseReminderCommand(text) : null;
+    if (reminderCommand) {
+      handleReminderCommand(reminderCommand, text);
+      if (!hasOverride) {
+        refs.messageInput.value = '';
+        autoResizeInput();
+        clearAttachment();
+        clearInputDraft(draftChatId);
+        if ((activeChatId || 'new') !== draftChatId) clearInputDraft(activeChatId);
+      }
+      return;
+    }
     resetUsageIfNeeded();
     if (!checkDailyLimits() || !checkRequestRateLimits()) return;
     const plan = getPlan();
@@ -11365,6 +11554,7 @@ body{display:grid;place-items:center;padding:24px}
     initVoiceInput();
     resetUsageIfNeeded();
     bindEvents();
+    startRemindersChecker();
     applyFocusMode();
     refreshGatewayIndicator();
     applyVisionAvailability();
