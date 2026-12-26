@@ -109,7 +109,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     voicePitch: '0.90',
     completionSound: true,
     autoStopSpeech: true,
-    autoSendVoice: false
+    autoSendVoice: false,
+    serverDictation: false
   };
   const AI_SETTING_KEYS = [
     'customPromptEnabled', 'customPrompt', 'personality', 'responseStyle', 'autoMemory', 'followUpChips',
@@ -473,6 +474,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Соединение потеряно. Вы офлайн.': 'Connection lost. You are offline.',
     'Соединение восстановлено.': 'Connection restored.',
     'Говори, я слушаю...': 'Speak, I am listening...',
+    '📡 Серверная диктовка (ПЛАТНО: ~2₽ за запись)': '📡 Server dictation (PAID: ~2₽ per recording)',
+    'Работает в браузерах без Web Speech API. Списывает стоимость STT с баланса API провайдера. По умолчанию выключена': 'Works in browsers without Web Speech API. Charges STT cost to the provider API balance. Disabled by default',
     'Переключить тему': 'Toggle theme',
     'Включить тёмную тему': 'Switch to dark theme',
     'Включить светлую тему': 'Switch to light theme',
@@ -2614,7 +2617,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function refreshVoiceSupport() {
     const hasRecognition = Boolean(getSpeechRecognitionConstructor());
     const hasRecorder = typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
-    voiceSupported = (hasRecognition || hasRecorder) && window.isSecureContext !== false;
+    voiceSupported = (hasRecognition || (hasRecorder && appSettings.serverDictation)) && window.isSecureContext !== false;
     if (voiceSupported) voiceUnsupportedNoticeAt = 0;
     updateVoiceButton();
     return voiceSupported;
@@ -3154,9 +3157,20 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       stopVoiceInput();
       return;
     }
-    startVoiceLevelAnalysis(stream);
-    if (getSpeechRecognitionConstructor()) startVoiceRecognition();
-    else startMediaRecorderDictation(stream);
+    if (getSpeechRecognitionConstructor()) {
+      startVoiceLevelAnalysis(stream);
+      startVoiceRecognition();
+    } else if (appSettings.serverDictation) {
+      startVoiceLevelAnalysis(stream);
+      startMediaRecorderDictation(stream);
+    } else {
+      stream.getTracks().forEach((track) => track.stop());
+      voiceRecordStream = null;
+      voiceStarting = false;
+      voiceShouldListen = false;
+      updateVoiceButton();
+      showVoiceUnsupportedFallback();
+    }
   }
 
   function toggleVoiceInput() {
@@ -11550,7 +11564,8 @@ body{display:grid;place-items:center;padding:24px}
       settingButton('▶️ Проверить мужской голос сейчас', 'Тестовая фраза без озвучивания символов разметки', 'Проверить', 'test-voice'),
       settingToggle('completionSound', '🔔 Звук завершения ответа', 'Мягкий двухтоновый сигнал через Web Audio API'),
       settingToggle('autoStopSpeech', '🔇 Авто-остановка озвучки при отправке нового вопроса', 'Останавливать чтение при новом сообщении'),
-      settingToggle('autoSendVoice', '🎙 Авто-отправка после завершения голосовой диктовки', 'Отправлять текст сразу после диктовки')
+      settingToggle('autoSendVoice', '🎙 Авто-отправка после завершения голосовой диктовки', 'Отправлять текст сразу после диктовки'),
+      settingToggle('serverDictation', '📡 Серверная диктовка (ПЛАТНО: ~2₽ за запись)', 'Работает в браузерах без Web Speech API. Списывает стоимость STT с баланса API провайдера. По умолчанию выключена')
     ];
   }
 
