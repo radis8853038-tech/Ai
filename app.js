@@ -171,6 +171,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const DEFAULT_MODEL = 'deepseek-v4-pro';
   const FLASH_MODEL = 'deepseek-v4-1-flash';
   const ANSWER_STATS_CONTEXT_WINDOW_TOKENS = 64000;
+  const ANSWER_STATS_PLAN_CONTEXT_TOKENS = { free: 8000, day: 12000, pro: 16000, promo: 16000 };
   const ANSWER_STATS_CHARACTERS_PER_TOKEN = 3.2;
   const NORMAL_MAX_TOKENS = 2048;
   const DEEP_THINK_MAX_TOKENS = 1800;
@@ -846,7 +847,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Точно очистить?': 'Confirm clear?',
     'Факт удалён': 'Fact deleted',
     'Память очищена': 'Memory cleared',
-    '🧠 Запомнил: {fact}': '🧠 Remembered: {fact}',
+    '✨ Запомнил': '✨ Remembered',
     'Quasar — главная': 'Quasar — home',
     'Разбор изображения': 'Image analysis',
     'Сегодня': 'Today',
@@ -865,8 +866,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Добавить': 'Add',
     'Факт добавлен': 'Fact added',
     'Факт уже сохранён': 'Fact already saved',
-    '✨ Такой пункт уже есть в вашей памяти — я его уже помню': '✨ This point is already in your memory — I already remember it',
-    'Я уже запомнил этот пункт ранее, поэтому не стал записывать его повторно 😊': 'I already remembered this point earlier, so I did not save it again 😊',
+    '✨ Этот пункт уже есть в памяти': '✨ This point is already in your memory',
     '✨ Обновил: {fact}': '✨ Updated: {fact}',
     'Скриншот прикреплён': 'Screenshot attached',
     'Спросите Quasar о чём угодно...': 'Ask Quasar anything...',
@@ -1883,6 +1883,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let thinkingStatusTimer = null;
   let thinkingStatusMessageId = null;
   let thinkingStatusIndex = 0;
+  const thinkingScrollPaused = new Set();
   let dynamicIslandHideTimer = null;
   let welcomeExitTimer = null;
   let welcomeExitPending = false;
@@ -2104,6 +2105,17 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     });
   }
 
+  function isQuestionMessage(text) {
+    const source = String(text || '').trim();
+    if (!source) return false;
+    if (/[?？]\s*$/.test(source)) return true;
+    return /^(?:как|кто|знаешь|помнишь|ты\s+знаешь|угадай|почему|что)(?:\s|[,!.;:?—]|$)/iu.test(source);
+  }
+
+  function hasExplicitMemoryRequest(text) {
+    return /запомни|сохрани\s+(?:в|на)\s+память|не\s+забудь/iu.test(String(text || ''));
+  }
+
   function extractUserMemoryFacts(text) {
     const source = String(text || '');
     const facts = [];
@@ -2179,15 +2191,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return result;
   }
 
-  function notifyMemoryResult(result, { manual = false } = {}) {
+  function notifyMemoryResult(result) {
     const primary = result.updated[0] || result.saved[0];
     if (primary) {
-      showToast(result.updated.length ? '✨ Обновил: {fact}' : '🧠 Запомнил: {fact}', 'success', null, { fact: formatMemoryFact(primary) });
+      showToast(result.updated.length ? '✨ Обновил: {fact}' : '✨ Запомнил', 'success', null, { fact: formatMemoryFact(primary) });
     }
     if (result.duplicates.length) {
-      showToast(manual
-        ? '✨ Такой пункт уже есть в вашей памяти — я его уже помню'
-        : 'Я уже запомнил этот пункт ранее, поэтому не стал записывать его повторно 😊', 'info');
+      showToast('✨ Этот пункт уже есть в памяти', 'info');
     }
   }
 
@@ -2402,7 +2412,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (!value) return;
     const result = saveUserMemoryFacts([{ category: 'note', value }]);
     if (result.saved.length || result.updated.length) refs.memoryAddInput.value = '';
-    notifyMemoryResult(result, { manual: true });
+    notifyMemoryResult(result);
   }
 
   function getUserMemoryContext() {
@@ -5076,13 +5086,38 @@ body{display:grid;place-items:center;padding:24px}
 
   function scrollActiveThinkingContent() {
     const message = getActiveThinkingMessage();
-    if (!message) return;
+    if (!message || thinkingScrollPaused.has(message.id)) return;
     document.querySelectorAll('.thinking-block').forEach((block) => {
       const toggle = block.querySelector('[data-thinking-toggle]');
       if (!toggle || toggle.dataset.thinkingToggle !== message.id || !message.thinkingOpen) return;
       const content = block.querySelector('.thinking-content');
       if (content) content.scrollTop = content.scrollHeight;
     });
+  }
+
+  function getThinkingContentMessageId(content) {
+    const block = content.closest('.thinking-block');
+    const toggle = block && block.querySelector('[data-thinking-toggle]');
+    return toggle ? toggle.dataset.thinkingToggle : '';
+  }
+
+  function holdThinkingAutoScroll(event) {
+    const target = event.target;
+    const content = target && typeof target.closest === 'function' ? target.closest('.thinking-content') : null;
+    if (!content || content.hidden) return;
+    if (event.type === 'wheel' && event.deltaY > 0) return;
+    const messageId = getThinkingContentMessageId(content);
+    if (messageId) thinkingScrollPaused.add(messageId);
+  }
+
+  function syncThinkingAutoScroll(event) {
+    const content = event.target;
+    if (!content || typeof content.closest !== 'function' || !content.classList.contains('thinking-content')) return;
+    const messageId = getThinkingContentMessageId(content);
+    if (!messageId) return;
+    const atBottom = content.scrollHeight - content.scrollTop - content.clientHeight < 32;
+    if (atBottom) thinkingScrollPaused.delete(messageId);
+    else thinkingScrollPaused.add(messageId);
   }
 
   function shouldShowReasoning(message) {
@@ -5299,14 +5334,15 @@ body{display:grid;place-items:center;padding:24px}
     return `${Number(value).toFixed(1)} ${t('ток/сек')}`;
   }
 
-  function getAnswerStatsContextWindow(stats) {
-    return stats?.contextWindowTokens || ANSWER_STATS_CONTEXT_WINDOW_TOKENS;
+  function getAnswerStatsContextWindow() {
+    const plan = getPlan();
+    return ANSWER_STATS_PLAN_CONTEXT_TOKENS[plan.id] || ANSWER_STATS_CONTEXT_WINDOW_TOKENS;
   }
 
   function getAnswerStatsContextPercent(stats) {
     if (!stats || stats.promptTokens === null || stats.promptTokens === undefined) return null;
     const promptTokens = Number(stats.promptTokens);
-    const contextWindow = Number(getAnswerStatsContextWindow(stats));
+    const contextWindow = Number(getAnswerStatsContextWindow());
     if (!Number.isFinite(promptTokens) || !Number.isFinite(contextWindow) || contextWindow <= 0) return null;
     return Math.min(100, Math.max(0, (promptTokens / contextWindow) * 100));
   }
@@ -5352,7 +5388,7 @@ body{display:grid;place-items:center;padding:24px}
     const outputCard = makeCard(t('Выход (Ответ ассистента)'), 'answer-stats-output-card');
     addRow(outputCard, t('Использование'), formatStatsTokens(stats?.completionTokens), 'answer-stats-primary-metric');
     const calculatedSpeed = stats && stats.completionTokens > 0 && stats.totalMs > 0
-      ? stats.completionTokens / (stats.totalMs / 1000)
+      ? stats.completionTokens / (Math.max(100, stats.totalMs - (stats.ttfbMs || 0)) / 1000)
       : null;
     addRow(outputCard, t('Скорость генерации'), formatStatsSpeed(stats?.tokensPerSecond ?? calculatedSpeed));
 
@@ -5408,7 +5444,7 @@ body{display:grid;place-items:center;padding:24px}
     const contextLabel = document.createElement('span');
     contextLabel.textContent = `${t('Использование контекста к текущему ходу:')} ${percentText}`;
     const contextMeta = document.createElement('small');
-    contextMeta.textContent = `${formatStatsNumber(stats?.promptTokens)} / ${formatStatsNumber(getAnswerStatsContextWindow(stats))} tokens`;
+    contextMeta.textContent = `${formatStatsNumber(stats?.promptTokens)} / ${formatStatsNumber(getAnswerStatsContextWindow())} tokens`;
     contextCopy.append(contextLabel, contextMeta);
     contextCard.append(ring, contextCopy);
     content.append(contextCard);
@@ -7340,6 +7376,8 @@ body{display:grid;place-items:center;padding:24px}
       ? Math.max(0, end - state.requestStartedPerf)
       : null;
     const totalMs = elapsed(state.completedPerf);
+    const ttfbMs = elapsed(state.firstTokenPerf);
+    const generationMs = totalMs !== null ? Math.max(100, totalMs - (ttfbMs || 0)) : null;
     const thinkingMs = state.allowReasoning
       ? typeof state.reasoningStartedPerf === 'number' && typeof state.reasoningFinishedPerf === 'number'
         ? Math.max(0, state.reasoningFinishedPerf - state.reasoningStartedPerf)
@@ -7351,12 +7389,12 @@ body{display:grid;place-items:center;padding:24px}
       promptCacheHitTokens,
       inputTokensSource: promptApi === null ? 'estimate' : 'api',
       outputTokensSource: completionApi === null ? 'estimate' : 'api',
-      ttfbMs: elapsed(state.firstTokenPerf),
+      ttfbMs,
       thinkingMs,
       first20LinesMs: elapsed(state.first20LinesPerf),
       totalMs,
-      tokensPerSecond: totalMs !== null && totalMs > 0 ? completionTokens / (totalMs / 1000) : null,
-      contextWindowTokens: ANSWER_STATS_CONTEXT_WINDOW_TOKENS,
+      tokensPerSecond: generationMs !== null && generationMs > 0 ? completionTokens / (generationMs / 1000) : null,
+      contextWindowTokens: getAnswerStatsContextWindow(),
       requestStartedAt: state.requestStartedAt || state.message.generationStartedAt || Date.now(),
       completedAt: Date.now()
     };
@@ -8381,9 +8419,9 @@ body{display:grid;place-items:center;padding:24px}
     if (quote) clearQuoteBar();
     if (options.siteContext) setSiteContext(userMessage, options.siteContext);
     chat.messages.push(userMessage);
-    if (appSettings.autoMemory) {
+    if (appSettings.autoMemory && !isQuestionMessage(text)) {
       const memoryResult = saveUserMemoryFacts(extractUserMemoryFacts(text));
-      notifyMemoryResult(memoryResult);
+      if (hasExplicitMemoryRequest(text)) notifyMemoryResult(memoryResult);
     }
     if (firstUserMessage && !chat.titleManual && isDefaultChatTitle(chat.title)) chat.title = makeTitle(text, attachment);
     chat.updatedAt = Date.now();
@@ -9457,6 +9495,10 @@ body{display:grid;place-items:center;padding:24px}
         else setMode(button.dataset.mode);
       });
     });
+    ['wheel', 'touchstart', 'pointerdown'].forEach((type) => {
+      refs.messageList.addEventListener(type, holdThinkingAutoScroll, { passive: true });
+    });
+    refs.messageList.addEventListener('scroll', syncThinkingAutoScroll, true);
     refs.messageList.addEventListener('keydown', (event) => {
       const image = event.target.closest('[data-action="view-image"]');
       if (!image || (event.key !== 'Enter' && event.key !== ' ')) return;
