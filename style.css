@@ -15181,3 +15181,17 @@ html[data-theme="light"] .toast.reminder {
   cursor: pointer;
 }
 
+
+/* Code playground and in-chat search */
+.playground-body { display: flex; flex-direction: column; gap: 10px; }
+.playground-code { width: 100%; min-height: 180px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(0, 0, 0, 0.25); color: inherit; }
+.playground-output { min-height: 90px; max-height: 220px; overflow: auto; padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.35); font-family: ui-monospace, monospace; font-size: 12px; }
+.playground-line { padding: 1px 0; white-space: pre-wrap; }
+.playground-error { color: #fb7185; }
+.playground-warn { color: #fbbf24; }
+.playground-frame { display: none; }
+.chat-search-box { display: flex; align-items: center; gap: 6px; }
+.chat-search-box input { width: 150px; padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.06); color: inherit; font-size: 12px; }
+.chat-search-counter { font-size: 11px; opacity: 0.75; white-space: nowrap; }
+.message.search-match { outline: 2px solid rgba(103, 232, 249, 0.65); outline-offset: 2px; border-radius: 14px; }
+@media (max-width: 720px) { .chat-search-box { display: none; } }

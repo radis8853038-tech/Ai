@@ -473,6 +473,19 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Говори, я слушаю...': 'Speak, I am listening...',
     '📡 Серверная диктовка (ПЛАТНО: ~2₽ за запись)': '📡 Server dictation (PAID: ~2₽ per recording)',
     'Работает в браузерах без Web Speech API. Списывает стоимость STT с баланса API провайдера. По умолчанию выключена': 'Works in browsers without Web Speech API. Charges STT cost to the provider API balance. Disabled by default',
+    'Песочница кода': 'Code playground',
+    'Запустить': 'Run',
+    'Консоль': 'Console',
+    'Поиск в чате...': 'Search in chat...',
+    'Поиск в чате': 'Search in chat',
+    'Ничего не найдено': 'Nothing found',
+    'Импортировано диалогов': 'Imported chats',
+    'Новых диалогов не найдено': 'No new chats found',
+    'Не удалось прочитать резервную копию': 'Could not read backup file',
+    'Восстановить из резервной копии': 'Restore from backup',
+    'Импорт чатов из JSON-файла': 'Import chats from JSON file',
+    'Выбрать файл': 'Choose file',
+    'Готово': 'Done',
     'Переключить тему': 'Toggle theme',
     'Включить тёмную тему': 'Switch to dark theme',
     'Включить светлую тему': 'Switch to light theme',
@@ -1097,6 +1110,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     previewModal: $('quasar-preview-modal'),
     previewCard: $('preview-card'),
     previewFrame: $('quasar-preview-frame'),
+    playgroundCode: $('playground-code'),
+    playgroundOutput: $('playground-output'),
+    playgroundRun: $('playground-run'),
+    chatSearchInput: $('chat-search-input'),
+    chatSearchCounter: $('chat-search-counter'),
     previewReload: $('preview-reload'),
     previewFullscreen: $('preview-fullscreen'),
     previewDownload: $('preview-download'),
@@ -1924,6 +1942,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let activityTimer = null;
   let edgeSwipeStart = null;
   const codeBlockStates = new Map();
+  let chatSearchMatches = [];
+  let chatSearchIndex = -1;
   let appSettings = { ...DEFAULT_SETTINGS };
   let authAccount = readStorage(STORAGE.authAccount, null);
   let authSession = readStorage(STORAGE.authSession, null);
@@ -1989,6 +2009,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     premiumCommand('deepthink', 'brain', 'DeepThink|DeepThink', 'Включить глубокое рассуждение|Toggle deep reasoning', () => setMode(currentMode === 'think' ? 'quick' : 'think'), 'reasoning'),
     premiumCommand('aurora', 'sparkles', 'Aurora-фон|Aurora background', 'Живое свечение фона|Live ambient glow', () => updateSetting('aurora', !appSettings.aurora), 'visual'),
     premiumCommand('compact-code', 'code', 'Компактный код|Compact code', 'Свернуть высокие блоки кода|Collapse tall code blocks', () => updateSetting('compactCode', !appSettings.compactCode), 'code'),
+    premiumCommand('playground', 'terminal', 'Песочница кода|Code playground', 'Локальный запуск JavaScript с консолью|Run JavaScript locally with console', () => openPlayground(), 'code'),
+    premiumCommand('code-expand-all', 'unfold-vertical', 'Развернуть все код-блоки|Expand all code blocks', 'Показать весь код|Show all code', () => toggleAllCodeBlocks(true), 'code'),
+    premiumCommand('code-collapse-all', 'fold-vertical', 'Свернуть все код-блоки|Collapse all code blocks', 'Скрыть лишний код|Hide extra code', () => toggleAllCodeBlocks(false), 'code'),
     premiumCommand('message-time', 'clock', 'Время сообщений|Message time', 'Показать или скрыть время|Show or hide timestamps', () => updateSetting('showTime', !appSettings.showTime), 'time'),
     premiumCommand('amoled', 'moon-star', 'AMOLED-режим|AMOLED mode', 'Максимально глубокий чёрный|Deep true black', () => updateSetting('amoled', !appSettings.amoled), 'dark'),
     premiumCommand('accent', 'palette', 'Сменить акцент|Change accent', 'Цикл цветовых акцентов|Cycle accent colors', () => cycleAccentColor(), 'color'),
@@ -2569,6 +2592,116 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         window.lucide.createIcons();
       } catch (error) {}
     }
+  }
+
+  function openPlayground(code = '') {
+    if (!refs.playgroundCode) return;
+    refs.playgroundCode.value = code;
+    if (refs.playgroundOutput) refs.playgroundOutput.replaceChildren();
+    openModal('playground-modal');
+    setTimeout(() => refs.playgroundCode.focus(), 60);
+  }
+
+  function runPlaygroundCode() {
+    if (!refs.playgroundCode || !refs.playgroundOutput) return;
+    const code = refs.playgroundCode.value;
+    refs.playgroundOutput.replaceChildren();
+    document.querySelectorAll('iframe.playground-frame').forEach((frame) => frame.remove());
+    const frame = document.createElement('iframe');
+    frame.className = 'playground-frame';
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.setAttribute('title', 'Quasar Code Sandbox');
+    frame.style.display = 'none';
+    frame.srcdoc = `<!DOCTYPE html><html><body><script>
+      const send=(t,a)=>parent.postMessage({source:'quasar-playground',type:t,args:a},'*');
+      const fmt=(v)=>{try{return typeof v==='string'?v:JSON.stringify(v)??String(v);}catch(e){return String(v);}};
+      ['log','info','warn','error'].forEach((l)=>{console[l]=(...a)=>send(l,a.map(fmt));});
+      window.onerror=(m)=>send('error',[String(m)]);
+      window.addEventListener('message',(e)=>{if(!e.data||e.data.source!=='quasar-playground-run')return;try{(0,eval)(e.data.code);send('done',[]);}catch(err){send('error',[String(err&&err.message||err)]);}});
+    <\/script></body></html>`;
+    frame.onload = () => {
+      if (frame.contentWindow) frame.contentWindow.postMessage({ source: 'quasar-playground-run', code }, '*');
+    };
+    document.body.append(frame);
+  }
+
+  function initPlayground() {
+    if (refs.playgroundRun) refs.playgroundRun.addEventListener('click', runPlaygroundCode);
+    window.addEventListener('message', (event) => {
+      const data = event.data;
+      if (!data || data.source !== 'quasar-playground' || !refs.playgroundOutput) return;
+      const line = document.createElement('div');
+      line.className = `playground-line playground-${data.type}`;
+      line.textContent = data.type === 'done' ? '✓ Готово' : `[${data.type}] ${(data.args || []).join(' ')}`;
+      refs.playgroundOutput.append(line);
+      refs.playgroundOutput.scrollTop = refs.playgroundOutput.scrollHeight;
+    });
+  }
+
+  function runChatSearch(query) {
+    document.querySelectorAll('.message.search-match').forEach((element) => element.classList.remove('search-match'));
+    chatSearchMatches = [];
+    chatSearchIndex = -1;
+    const q = String(query || '').trim().toLocaleLowerCase();
+    if (!q || !refs.chatSearchCounter) return;
+    document.querySelectorAll('.message').forEach((message) => {
+      if ((message.textContent || '').toLocaleLowerCase().includes(q)) {
+        message.classList.add('search-match');
+        chatSearchMatches.push(message);
+      }
+    });
+    if (chatSearchMatches.length) {
+      chatSearchIndex = 0;
+      chatSearchMatches[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      refs.chatSearchCounter.textContent = `1 / ${chatSearchMatches.length}`;
+    } else {
+      refs.chatSearchCounter.textContent = t('Ничего не найдено');
+    }
+  }
+
+  function stepChatSearch(delta) {
+    if (!chatSearchMatches.length) return;
+    chatSearchIndex = (chatSearchIndex + delta + chatSearchMatches.length) % chatSearchMatches.length;
+    chatSearchMatches[chatSearchIndex].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (refs.chatSearchCounter) refs.chatSearchCounter.textContent = `${chatSearchIndex + 1} / ${chatSearchMatches.length}`;
+  }
+
+  function importBackupFile() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.onchange = () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result || ''));
+          const imported = Array.isArray(data) ? data : data && Array.isArray(data.chats) ? data.chats : null;
+          if (!imported || !imported.length) throw new Error('EMPTY_BACKUP');
+          let added = 0;
+          imported.forEach((chat) => {
+            if (!chat || typeof chat !== 'object' || !Array.isArray(chat.messages)) return;
+            const clean = { ...chat, id: chat.id || createId() };
+            if (!chats.some((item) => item.id === clean.id)) {
+              chats.push(clean);
+              added += 1;
+            }
+          });
+          saveChats();
+          renderChatList();
+          showToast(added ? `${t('Импортировано диалогов')}: ${added}` : t('Новых диалогов не найдено'), 'success');
+        } catch (error) {
+          showToast(t('Не удалось прочитать резервную копию'), 'error');
+        }
+      };
+      reader.readAsText(file);
+    };
+    input.click();
+  }
+
+  function toggleAllCodeBlocks(expand) {
+    document.querySelectorAll('.code-block').forEach((block) => setCodeBlockExpanded(block, expand));
   }
 
   function applyLanguage() {
@@ -4613,6 +4746,14 @@ body{display:grid;place-items:center;padding:24px}
         previewButton.dataset.messageId = messageId;
         previewButton.innerHTML = `<span aria-hidden="true">▶</span><span>${t('Запустить')}</span>`;
         header.append(previewButton);
+      }
+      if (PREVIEW_SCRIPT_LANGUAGES.includes(language)) {
+        const consoleButton = document.createElement('button');
+        consoleButton.className = 'code-preview-button';
+        consoleButton.type = 'button';
+        consoleButton.dataset.codeConsole = 'true';
+        consoleButton.innerHTML = `<span aria-hidden="true">≥_</span><span>${t('Консоль')}</span>`;
+        header.append(consoleButton);
       }
       const copyButton = document.createElement('button');
       copyButton.className = 'code-copy';
@@ -9429,6 +9570,18 @@ body{display:grid;place-items:center;padding:24px}
         refs.chatForm.requestSubmit();
       }
     });
+    if (refs.chatSearchInput) {
+      refs.chatSearchInput.addEventListener('input', () => runChatSearch(refs.chatSearchInput.value));
+      refs.chatSearchInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          stepChatSearch(event.shiftKey ? -1 : 1);
+        } else if (event.key === 'Escape') {
+          refs.chatSearchInput.value = '';
+          runChatSearch('');
+        }
+      });
+    }
     refs.messageInput.addEventListener('paste', (event) => {
       const clipboard = event.clipboardData;
       if (!clipboard) return;
@@ -9483,6 +9636,12 @@ body{display:grid;place-items:center;padding:24px}
       const codePreview = event.target.closest('[data-code-preview]');
       if (codePreview) {
         openQuasarPreview(codePreview.dataset.messageId, codePreview.closest('.code-block'));
+        return;
+      }
+      const codeConsole = event.target.closest('[data-code-console]');
+      if (codeConsole) {
+        const block = codeConsole.closest('.code-block');
+        if (block) openPlayground(getPreviewBlockContent(block));
         return;
       }
       const codeToggle = event.target.closest('[data-code-toggle]');
@@ -10969,6 +11128,7 @@ body{display:grid;place-items:center;padding:24px}
       settingButton('🧠 Редактор постоянной памяти пользователя', 'Список фактов: добавить или удалить запись', 'Открыть память', 'open-memory'),
       settingButton('📦 Экспорт всех диалогов', 'Резервная копия .json со всеми чатами', 'Скачать .json', 'export-json'),
       settingButton('📄 Экспорт всех диалогов в текстовый документ', 'Единый файл .txt со всеми чатами', 'Скачать .txt', 'export-txt'),
+      settingButton('📥 Восстановить из резервной копии', 'Импорт чатов из JSON-файла', 'Выбрать файл', 'import-backup'),
       buildImportRow(),
       settingButton('🧹 Очистить кэш прочитанных веб-страниц', 'Сброс кэша ссылок', 'Очистить кэш', 'clear-cache'),
       settingButton('🔄 Сбросить все настройки к заводским', 'Подтверждение в 2 клика', 'Сбросить всё', 'factory-reset', 'danger'),
@@ -11169,6 +11329,7 @@ body{display:grid;place-items:center;padding:24px}
       openModal('memory-modal');
     }
     if (action === 'export-json') exportAllChatsJson();
+    if (action === 'import-backup') importBackupFile();
     if (action === 'export-txt') exportAllChatsTxt();
     if (action === 'import-json') {
       const input = $('settings-import-input');
@@ -11258,6 +11419,7 @@ body{display:grid;place-items:center;padding:24px}
     syncThemeColor(savedTheme);
     applyLanguage();
     setAuthMode(authMode);
+    initPlayground();
     resetUsageIfNeeded();
     bindEvents();
     startRemindersChecker();
