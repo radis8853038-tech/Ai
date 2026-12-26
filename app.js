@@ -6233,8 +6233,8 @@ body{display:grid;place-items:center;padding:24px}
     });
   }
 
-  const IMAGE_API_MAX_SIDE = 1024;
-  const IMAGE_API_QUALITY = 0.78;
+  const IMAGE_API_MAX_SIDE = 1536;
+  const IMAGE_API_QUALITY = 0.85;
   const IMAGE_FULL_MAX_SIDE = 1920;
   const IMAGE_FULL_QUALITY = 0.9;
 
