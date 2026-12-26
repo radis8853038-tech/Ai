@@ -5543,7 +5543,10 @@ body{display:grid;place-items:center;padding:24px}
     const content = results.slice(0, SEARCH_MAX_RESULTS).map((result, index) => {
       const snippet = String(result.snippet || '').slice(0, 600)
         .replaceAll('[РЕЗУЛЬТАТЫ ПОИСКА В ИНТЕРНЕТЕ]', '[ РЕЗУЛЬТАТЫ ПОИСКА В ИНТЕРНЕТЕ ]');
-      return `${index + 1}. ${result.title} (${result.url})\n${snippet}`;
+      const snippetOnly = result.readable === false
+        ? (currentLanguage === 'en' ? ' [snippet only; page not loaded]' : ' [только сниппет; страница не загружена]')
+        : '';
+      return `${index + 1}. ${result.title} (${result.url})${snippetOnly}\n${snippet}`;
     }).join('\n\n');
     return `\n\n[РЕЗУЛЬТАТЫ ПОИСКА В ИНТЕРНЕТЕ]:\n${content}`;
   }
@@ -5851,6 +5854,16 @@ body{display:grid;place-items:center;padding:24px}
     return { sources: fitSourcesToBudget(rankedSources, budget), errors };
   }
 
+  function isGoogleNewsRedirect(value) {
+    try {
+      const url = new URL(value);
+      return (url.hostname === 'news.google.com' && url.pathname.startsWith('/rss/articles/'))
+        || (url.hostname === 'www.google.com' && url.pathname === '/url');
+    } catch (error) {
+      return false;
+    }
+  }
+
   function normalizeSearchResult(result) {
     if (!result) return null;
     const rawUrl = String(result.url || result.link || '').trim();
@@ -5868,7 +5881,8 @@ body{display:grid;place-items:center;padding:24px}
       url,
       title: (title || url).slice(0, 300),
       snippet: snippet.slice(0, 600),
-      domain: getSiteDomain(url)
+      domain: getSiteDomain(url),
+      readable: !isGoogleNewsRedirect(url)
     };
   }
 
@@ -5969,6 +5983,7 @@ body{display:grid;place-items:center;padding:24px}
     ];
     const channelErrors = [];
     let lastError = null;
+    let unreadableFallback = [];
     for (let index = 0; index < channels.length; index += 1) {
       if (controller.signal.aborted) {
         const error = new Error('Запрос отменён');
@@ -5977,14 +5992,24 @@ body{display:grid;place-items:center;padding:24px}
       }
       try {
         const results = await channels[index]();
-        if (results.length) return { results: selectRelevantSearchResults(results, query), errors: [] };
-        lastError = new Error('EMPTY_SEARCH_RESULTS');
-        channelErrors.push({ channel: index + 1, error: lastError });
+        if (results.length) {
+          const readable = results.filter((result) => result.readable !== false);
+          if (readable.length) return { results: selectRelevantSearchResults(readable, query), errors: [] };
+          unreadableFallback = results;
+          lastError = new Error('UNREADABLE_SEARCH_RESULTS');
+          channelErrors.push({ channel: index + 1, error: lastError });
+        } else {
+          lastError = new Error('EMPTY_SEARCH_RESULTS');
+          channelErrors.push({ channel: index + 1, error: lastError });
+        }
       } catch (error) {
         if (controller.signal.aborted || error.name === 'AbortError') throw error;
         lastError = error;
         channelErrors.push({ channel: index + 1, error });
       }
+    }
+    if (unreadableFallback.length) {
+      return { results: selectRelevantSearchResults(unreadableFallback, query), errors: [] };
     }
     const failure = new Error('SEARCH_FAILED');
     failure.code = 'SEARCH_FAILED';
@@ -7252,9 +7277,10 @@ body{display:grid;place-items:center;padding:24px}
           const result = await searchWebInBrowser(searchQuery, controller);
           searchResults = result.results;
           searchErrors = result.errors;
-          if (searchResults.length) {
+          const readableSearchResults = searchResults.filter((result) => result.readable !== false && !isGoogleNewsRedirect(result.url));
+          if (readableSearchResults.length) {
             const readResult = await readSites(
-              searchResults.map((result) => result.url),
+              readableSearchResults.map((result) => result.url),
               controller,
               { query: searchQuery, maximum: SEARCH_READ_MAX_SOURCES }
             );

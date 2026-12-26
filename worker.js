@@ -366,6 +366,39 @@ function parseDdgResults(html) {
   return results;
 }
 
+function decodeBingResultUrl(href) {
+  const decoded = decodeSearchResultUrl(String(href || '').replace(/&amp;/g, '&'));
+  try {
+    const url = new URL(decoded);
+    const encoded = url.searchParams.get('u');
+    if (!encoded) return decoded;
+    if (!encoded.startsWith('a1')) return '';
+    const base64 = encoded.slice(2).replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const target = new TextDecoder().decode(Uint8Array.from(atob(padded), (character) => character.charCodeAt(0)));
+    return /^https?:\/\//i.test(target) ? target : '';
+  } catch (error) {
+    return '';
+  }
+}
+
+function parseBingResults(html) {
+  const results = [];
+  const itemRegex = /<li\b[^>]*class="[^"]*\bb_algo\b[^"]*"[^>]*>[\s\S]*?<\/li>/gi;
+  for (const match of String(html || '').match(itemRegex) || []) {
+    const linkMatch = match.match(/<h2\b[^>]*>[\s\S]*?<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+    if (!linkMatch) continue;
+    const url = decodeBingResultUrl(linkMatch[1]);
+    const title = stripHtmlToText(linkMatch[2]);
+    const snippetMatch = match.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i);
+    const snippet = snippetMatch ? stripHtmlToText(snippetMatch[1]) : '';
+    if (!url || !title || !/^https?:\/\//i.test(url)) continue;
+    results.push({ url, title, snippet });
+    if (results.length >= SEARCH_MAX_RESULTS) break;
+  }
+  return results;
+}
+
 function parseJinaSearchResults(text) {
   const results = [];
   const linkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
@@ -382,6 +415,13 @@ function parseJinaSearchResults(text) {
 }
 
 async function webSearch(query, requestSignal) {
+  try {
+    const html = await fetchTextWithTimeout(`https://www.bing.com/search?q=${encodeURIComponent(query)}&setlang=ru&cc=ru`, requestSignal);
+    const results = parseBingResults(html);
+    if (results.length) return results;
+  } catch (error) {
+    if (requestSignal.aborted) throw error;
+  }
   try {
     const html = await fetchTextWithTimeout(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, requestSignal);
     const results = parseDdgResults(html);
