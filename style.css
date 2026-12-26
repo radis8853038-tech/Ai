@@ -15171,3 +15171,12 @@ html[data-theme="light"] .toast.reminder {
   background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(167, 139, 250, 0.1));
   box-shadow: 0 12px 40px rgba(2, 132, 199, 0.18);
 }
+
+.attachment-item {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.attachment-thumbnail {
+  cursor: pointer;
+}

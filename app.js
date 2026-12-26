@@ -4527,15 +4527,11 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function applyVisionAvailability() {
-    if (!refs.attachButton || !refs.attachmentMenu) return;
-    refs.attachmentMenu.querySelectorAll('[data-image-source]').forEach((button) => {
-      button.hidden = !ENABLE_VISION;
-    });
+    if (!refs.attachButton) return;
     const picker = refs.attachButton.closest('.attachment-picker');
-    const hasVisibleActions = Array.from(refs.attachmentMenu.querySelectorAll('button')).some((button) => !button.hidden);
-    if (picker) picker.hidden = !hasVisibleActions;
-    refs.fileInput.hidden = !ENABLE_VISION;
-    refs.cameraInput.hidden = !ENABLE_VISION;
+    if (picker) picker.hidden = !ENABLE_VISION;
+    refs.fileInput.hidden = true;
+    refs.cameraInput.hidden = true;
   }
 
   function renderComposerMeta() {
@@ -4573,9 +4569,6 @@ body{display:grid;place-items:center;padding:24px}
     refs.attachButton.disabled = isGenerating || !ENABLE_VISION || !authenticated;
     refs.fileInput.disabled = isGenerating || !ENABLE_VISION || !authenticated;
     refs.cameraInput.disabled = isGenerating || !ENABLE_VISION || !authenticated;
-    refs.attachmentMenu.querySelectorAll('button').forEach((item) => {
-      item.disabled = isGenerating || !authenticated;
-    });
     if (isGenerating) {
       closeAttachmentMenu();
     }
@@ -6198,7 +6191,9 @@ body{display:grid;place-items:center;padding:24px}
       visual = document.createElement('img');
       visual.className = 'attachment-thumbnail';
       visual.src = pendingAttachment.dataUrl;
-      visual.alt = pendingAttachment.name;
+      visual.alt = pendingAttachment.name || t('Фото');
+      visual.title = t('Нажмите, чтобы открыть');
+      visual.addEventListener('click', () => openImageLightbox(pendingAttachment.dataUrl, pendingAttachment.name));
     } else {
       visual = document.createElement('span');
       visual.className = 'attachment-file-icon';
@@ -6207,7 +6202,7 @@ body{display:grid;place-items:center;padding:24px}
     const copy = document.createElement('span');
     copy.className = 'attachment-copy';
     const name = document.createElement('strong');
-    name.textContent = pendingAttachment.name;
+    name.textContent = pendingAttachment.name || t('Фото');
     const meta = document.createElement('small');
     meta.textContent = formatFileSize(pendingAttachment.size);
     copy.append(name, meta);
@@ -6286,7 +6281,9 @@ body{display:grid;place-items:center;padding:24px}
     }
     try {
       const dataUrl = await compressImage(file);
-      pendingAttachment = { type: 'image', name: file.name, size: file.size, mime: 'image/jpeg', dataUrl };
+      const base64 = dataUrl.split(',')[1] || '';
+      const compressedSize = Math.max(1, Math.round(base64.length * 3 / 4));
+      pendingAttachment = { type: 'image', name: file.name || t('Фото'), size: compressedSize, mime: 'image/jpeg', dataUrl };
       renderAttachmentPreview();
       renderComposerState();
       if (pasted) showToast('Скриншот прикреплён', 'success');
@@ -7213,13 +7210,6 @@ body{display:grid;place-items:center;padding:24px}
     if (!refs.attachmentMenu) return;
     refs.attachmentMenu.hidden = true;
     refs.attachButton.setAttribute('aria-expanded', 'false');
-  }
-
-  function toggleAttachmentMenu() {
-    if (isGenerating) return;
-    const willOpen = refs.attachmentMenu.hidden;
-    refs.attachmentMenu.hidden = !willOpen;
-    refs.attachButton.setAttribute('aria-expanded', String(willOpen));
   }
 
   function getRequiredDailyLimits(mode = currentMode, model = selectedModel) {
@@ -9615,18 +9605,12 @@ body{display:grid;place-items:center;padding:24px}
     if (refs.scratchpadDownloadTxt) refs.scratchpadDownloadTxt.addEventListener('click', () => downloadScratchpad('txt'));
     if (refs.scratchpadClear) refs.scratchpadClear.addEventListener('click', clearScratchpad);
     refs.languageToggle.addEventListener('click', toggleLanguage);
-    refs.attachButton.addEventListener('click', toggleAttachmentMenu);
+    refs.attachButton.addEventListener('click', () => {
+      if (!refs.fileInput.disabled) refs.fileInput.click();
+    });
     if (refs.voiceInputButton) refs.voiceInputButton.addEventListener('click', toggleVoiceInput);
     refs.fileInput.addEventListener('change', () => handleFileSelection(refs.fileInput.files[0]));
     refs.cameraInput.addEventListener('change', () => handleFileSelection(refs.cameraInput.files[0]));
-    refs.attachmentMenu.querySelectorAll('[data-image-source]').forEach((button) => {
-      button.addEventListener('click', () => {
-        if (!ENABLE_VISION) return;
-        const input = button.dataset.imageSource === 'camera' ? refs.cameraInput : refs.fileInput;
-        closeAttachmentMenu();
-        input.click();
-      });
-    });
     refs.attachmentPreview.addEventListener('click', (event) => {
       if (event.target.closest('[data-remove-attachment]')) clearAttachment();
     });
