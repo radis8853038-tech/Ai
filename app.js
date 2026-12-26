@@ -6243,7 +6243,7 @@ body{display:grid;place-items:center;padding:24px}
     const width = image.naturalWidth || image.width;
     const height = image.naturalHeight || image.height;
     if (!width || !height) throw new Error('Изображение имеет нулевой размер.');
-    const scale = Math.min(1, 640 / Math.max(width, height));
+    const scale = Math.min(1, 1024 / Math.max(width, height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
@@ -6252,7 +6252,7 @@ body{display:grid;place-items:center;padding:24px}
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.62);
+    return canvas.toDataURL('image/jpeg', 0.78);
   }
 
   function showUploadLimitExceeded() {
