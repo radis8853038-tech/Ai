@@ -96,7 +96,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     glassBlur: 'standard',
     language: 'ru',
     enterSend: true,
-    showMic: false,
+    showMic: true,
     smartScroll: true,
     slashCommands: true,
     autofocus: true,
@@ -501,8 +501,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Закрыть меню вложений': 'Close attachment menu',
     'Диктовать вопрос': 'Dictate question',
     'Остановить диктовку': 'Stop dictation',
+    'Слушаю...': 'Listening...',
+    'Время записи': 'Recording time',
     'Голосовой ввод не поддерживается браузером': 'Voice input is not supported by this browser',
     'Не удалось запустить голосовой ввод': 'Could not start voice input',
+    'Микрофон заблокирован. Разрешите доступ к микрофону в настройках браузера': 'Microphone access is blocked. Allow microphone access in your browser settings',
+    'Микрофон недоступен. Проверьте подключение и настройки браузера': 'Microphone is unavailable. Check your connection and browser settings',
+    'Не удалось запустить голосовой ввод. Проверьте интернет-соединение': 'Could not start voice input. Check your internet connection',
     'Глубокое мышление': 'DeepThink',
     'Поиск': 'Search',
     'Чтение сайтов': 'Read websites',
@@ -944,6 +949,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     sendButton: $('send-button'),
     attachButton: $('attach-button'),
     voiceInputButton: $('voice-input-button'),
+    voiceRecordingIndicator: $('voice-recording-indicator'),
+    voiceRecordingTimer: $('voice-recording-timer'),
     attachmentMenu: $('attachment-menu'),
     fileInput: $('file-input'),
     cameraInput: $('camera-input'),
@@ -1813,6 +1820,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let voiceInterimTranscript = '';
   let voiceBaseText = '';
   let voiceRestartTimer = null;
+  let voiceTimer = null;
+  let voiceStartedAt = 0;
   let voiceSupported = false;
   const codeBlockStates = new Map();
   let appSettings = { ...DEFAULT_SETTINGS };
@@ -2326,16 +2335,43 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return window.SpeechRecognition || window.webkitSpeechRecognition || null;
   }
 
+  function updateVoiceTimer() {
+    if (!refs.voiceRecordingTimer) return;
+    const elapsed = Math.max(0, Math.floor((Date.now() - voiceStartedAt) / 1000));
+    const minutes = Math.floor(elapsed / 60);
+    const seconds = String(elapsed % 60).padStart(2, '0');
+    refs.voiceRecordingTimer.textContent = `${minutes}:${seconds}`;
+  }
+
+  function startVoiceTimer() {
+    if (voiceTimer || !voiceShouldListen) return;
+    if (!voiceStartedAt) voiceStartedAt = Date.now();
+    updateVoiceTimer();
+    voiceTimer = setInterval(updateVoiceTimer, 250);
+  }
+
+  function stopVoiceTimer() {
+    if (voiceTimer) clearInterval(voiceTimer);
+    voiceTimer = null;
+    voiceStartedAt = 0;
+    if (refs.voiceRecordingTimer) refs.voiceRecordingTimer.textContent = '0:00';
+  }
+
   function updateVoiceButton() {
     const button = refs.voiceInputButton;
     if (!button) return;
     const label = voiceShouldListen ? 'Остановить диктовку' : 'Диктовать вопрос';
-    button.hidden = !voiceSupported || (appSettings && !appSettings.showMic);
-    button.disabled = !voiceSupported || isGenerating;
+    button.hidden = Boolean(appSettings && !appSettings.showMic);
+    button.disabled = isGenerating;
     button.classList.toggle('listening', voiceShouldListen);
+    button.classList.toggle('unsupported', !voiceSupported);
     button.setAttribute('aria-pressed', String(voiceShouldListen));
     button.title = t(label);
     button.setAttribute('aria-label', t(label));
+    if (refs.chatForm) refs.chatForm.classList.toggle('is-listening', voiceShouldListen);
+    if (refs.voiceRecordingIndicator) refs.voiceRecordingIndicator.hidden = !voiceShouldListen;
+    if (voiceShouldListen) startVoiceTimer();
+    else stopVoiceTimer();
   }
 
   function initVoiceInput() {
@@ -2347,14 +2383,25 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const cleanBase = String(base || '');
     const cleanAddition = String(addition || '').replace(/\s+/g, ' ').trim();
     if (!cleanAddition) return cleanBase;
-    if (!cleanBase.trim()) return cleanAddition;
-    return `${cleanBase.replace(/\s+$/, '')} ${cleanAddition}`;
+    if (!cleanBase.trim()) return capitalizeVoiceText(cleanAddition);
+    const trimmedBase = cleanBase.replace(/\s+$/, '');
+    const normalizedAddition = /[.!?…]$/.test(trimmedBase) ? capitalizeVoiceText(cleanAddition) : cleanAddition;
+    return `${trimmedBase} ${normalizedAddition}`;
+  }
+
+  function capitalizeVoiceText(value) {
+    const text = String(value || '');
+    const firstLetter = text.search(/[^\s]/u);
+    if (firstLetter < 0) return text;
+    const locale = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
+    return `${text.slice(0, firstLetter)}${text[firstLetter].toLocaleUpperCase(locale)}${text.slice(firstLetter + 1)}`;
   }
 
   function renderVoiceTranscript() {
     const dictated = joinVoiceTranscript(voiceFinalTranscript, voiceInterimTranscript);
     const maximum = refs.messageInput.maxLength > 0 ? refs.messageInput.maxLength : 16000;
-    refs.messageInput.value = joinVoiceTranscript(voiceBaseText, dictated).slice(0, maximum);
+    const combined = joinVoiceTranscript(voiceBaseText, dictated);
+    refs.messageInput.value = capitalizeVoiceText(combined).slice(0, maximum);
     autoResizeInput();
     renderComposerState();
   }
@@ -2391,8 +2438,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const Recognition = getSpeechRecognitionConstructor();
     if (!Recognition) {
       voiceSupported = false;
-      voiceShouldListen = false;
-      updateVoiceButton();
+      stopVoiceInput();
       showToast('Голосовой ввод не поддерживается браузером', 'warning');
       return;
     }
@@ -2425,12 +2471,17 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     };
     recognition.onerror = (event) => {
       if (voiceRecognition !== recognition) return;
-      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'no-speech'].includes(event.error)) {
-        voiceShouldListen = false;
-        updateVoiceButton();
-        if (event.error !== 'no-speech') {
-          showToast(event.error === 'network' ? 'Не удалось запустить голосовой ввод' : 'Голосовой ввод не поддерживается браузером', 'warning');
-        }
+      const error = String(event.error || '');
+      if (error === 'no-speech' || error === 'aborted') return;
+      stopVoiceInput();
+      if (error === 'not-allowed' || error === 'service-not-allowed') {
+        showToast('Микрофон заблокирован. Разрешите доступ к микрофону в настройках браузера', 'error');
+      } else if (error === 'audio-capture') {
+        showToast('Микрофон недоступен. Проверьте подключение и настройки браузера', 'error');
+      } else if (error === 'network') {
+        showToast('Не удалось запустить голосовой ввод. Проверьте интернет-соединение', 'warning');
+      } else {
+        showToast('Не удалось запустить голосовой ввод', 'warning');
       }
     };
     recognition.onend = () => {
@@ -2441,11 +2492,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         voiceInterimTranscript = '';
         renderVoiceTranscript();
       }
-      if (voiceShouldListen && !isGenerating && hasResult) {
+      if (voiceShouldListen && !isGenerating && !appSettings.autoSendVoice) {
         voiceRestartTimer = setTimeout(() => {
           voiceRestartTimer = null;
           startVoiceRecognition();
-        }, 250);
+        }, 300);
       } else {
         voiceShouldListen = false;
         updateVoiceButton();
@@ -2466,9 +2517,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function startVoiceInput() {
-    if (!voiceSupported || isGenerating) return;
+    if (isGenerating) return;
+    if (!voiceSupported) {
+      showToast('Голосовой ввод не поддерживается браузером', 'warning');
+      return;
+    }
     stopVoiceInput();
     voiceShouldListen = true;
+    voiceStartedAt = Date.now();
     voiceBaseText = refs.messageInput.value;
     voiceFinalTranscript = '';
     voiceInterimTranscript = '';
@@ -2476,7 +2532,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function toggleVoiceInput() {
-    if (!voiceSupported || isGenerating) return;
+    if (isGenerating) return;
+    if (!voiceSupported) {
+      showToast('Голосовой ввод не поддерживается браузером', 'warning');
+      return;
+    }
     if (voiceShouldListen) stopVoiceInput();
     else startVoiceInput();
   }
