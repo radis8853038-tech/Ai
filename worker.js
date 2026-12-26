@@ -24,7 +24,7 @@ const RATE_LIMIT_WINDOW_MS = 60000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
 const MAX_RATE_LIMIT_CLIENTS = 1000;
 const MAX_REQUEST_BODY_BYTES = 200000;
-const ALLOWED_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'thinking', 'reasoning_effort'];
+const ALLOWED_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'thinking', 'reasoning_effort', 'stream_options'];
 const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
 function buildUpstreamChatUrl(rawUrl) {
   const base = String(rawUrl || '').replace(/\s+/g, '').replace(/\/+$/, '');
@@ -853,6 +853,7 @@ function applyTierLimits(payload, limits) {
   const tokenLimit = isDeepThinkRequest ? DEEP_THINK_MAX_TOKENS : NORMAL_MAX_TOKENS;
   payload.max_tokens = tokenLimit;
   payload.thinking = { type: isDeepThinkRequest ? 'enabled' : 'disabled' };
+  payload.stream_options = { include_usage: true };
   delete payload.coder;
   delete payload.selectedModel;
   delete payload.deep_thinking;
@@ -1104,14 +1105,23 @@ export default {
             html: false
           };
     };
-    const fetchAttempt = async (chatUrl, model) => {
+    const fetchAttempt = async (chatUrl, model, requestPayload = upstreamPayload) => {
       const attempt = startUpstreamAttempt(getAttemptTimeout(model));
       let response = null;
       try {
         response = await Promise.race([
-          fetchUpstreamAt(chatUrl, { ...upstreamPayload, model }, attempt.controller.signal),
+          fetchUpstreamAt(chatUrl, { ...requestPayload, model }, attempt.controller.signal),
           attempt.timeoutPromise
         ]);
+        if (!attempt.timedOut && response?.status === 400 && requestPayload.stream_options) {
+          if (response.body) await response.body.cancel().catch(() => {});
+          const fallbackPayload = { ...requestPayload };
+          delete fallbackPayload.stream_options;
+          response = await Promise.race([
+            fetchUpstreamAt(chatUrl, { ...fallbackPayload, model }, attempt.controller.signal),
+            attempt.timeoutPromise
+          ]);
+        }
         if (attempt.timedOut) {
           if (response.body) await response.body.cancel().catch(() => {});
           rememberNetworkFailure(attempt, new Error('UPSTREAM_TIMEOUT'));
