@@ -794,6 +794,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Остановить озвучивание': 'Stop reading aloud',
     'Озвучивание не поддерживается браузером': 'Read aloud is not supported by this browser',
     'Нет текста для озвучивания': 'There is no text to read aloud',
+    'Не удалось запустить озвучивание': 'Could not start read aloud',
+    'Не удалось озвучить ответ. Проверьте голос, звук и настройки браузера': 'Could not read the answer aloud. Check the voice, sound and browser settings',
+    'Браузер не запустил озвучивание. Проверьте установленные голоса': 'The browser did not start read aloud. Check the installed voices',
     'Закрепить чат': 'Pin chat',
     'Открепить чат': 'Unpin chat',
     'Чат закреплён': 'Chat pinned',
@@ -3138,11 +3141,15 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return candidates.find((voice) => {
       const name = String(voice.name || '').toLowerCase();
       return !name.includes('female') && maleKeywords.some((keyword) => name.includes(keyword));
-    }) || null;
+    }) || candidates[0] || null;
   }
 
   function resetSpeechAction(button) {
     if (!button) return;
+    if (button.speechWatchdog) {
+      clearTimeout(button.speechWatchdog);
+      button.speechWatchdog = null;
+    }
     const label = button.dataset.label || 'Озвучить текст';
     button.classList.remove('speaking');
     button.dataset.icon = 'volume-2';
@@ -3169,12 +3176,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       showToast('Нет текста для озвучивания', 'warning');
       return;
     }
-    const utterance = new window.SpeechSynthesisUtterance(text);
-    const voice = selectSpeechVoice();
-    if (voice) utterance.voice = voice;
-    utterance.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
-    utterance.pitch = Number(appSettings.voicePitch) || 0.9;
-    utterance.rate = Number(appSettings.voiceSpeed) || 1;
+    let started = false;
+    const fail = (message) => {
+      if (activeSpeechButton !== button) return;
+      resetSpeechAction(button);
+      activeSpeechButton = null;
+      showToast(message, 'error');
+    };
     activeSpeechButton = button;
     button.classList.add('speaking');
     button.dataset.icon = 'square';
@@ -3182,12 +3190,40 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const copy = button.querySelector('span');
     if (copy) copy.textContent = t('Остановить озвучивание');
     refreshIcons();
-    utterance.onend = () => {
-      resetSpeechAction(button);
-      if (activeSpeechButton === button) activeSpeechButton = null;
-    };
-    utterance.onerror = utterance.onend;
-    window.speechSynthesis.speak(utterance);
+    try {
+      const utterance = new window.SpeechSynthesisUtterance(text);
+      const voice = selectSpeechVoice();
+      if (voice) utterance.voice = voice;
+      utterance.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
+      utterance.pitch = Number(appSettings.voicePitch) || 0.9;
+      utterance.rate = Number(appSettings.voiceSpeed) || 1;
+      utterance.volume = 1;
+      utterance.onstart = () => {
+        if (activeSpeechButton !== button) return;
+        started = true;
+        if (button.speechWatchdog) {
+          clearTimeout(button.speechWatchdog);
+          button.speechWatchdog = null;
+        }
+      };
+      utterance.onend = () => {
+        if (activeSpeechButton !== button) return;
+        resetSpeechAction(button);
+        activeSpeechButton = null;
+      };
+      utterance.onerror = () => fail('Не удалось озвучить ответ. Проверьте голос, звук и настройки браузера');
+      window.speechSynthesis.speak(utterance);
+      if (window.speechSynthesis.paused) Promise.resolve(window.speechSynthesis.resume()).catch(() => {});
+      if (!started) {
+        button.speechWatchdog = setTimeout(() => {
+          if (activeSpeechButton !== button || started || window.speechSynthesis.speaking) return;
+          window.speechSynthesis.cancel();
+          fail('Браузер не запустил озвучивание. Проверьте установленные голоса');
+        }, 4000);
+      }
+    } catch (error) {
+      fail('Не удалось запустить озвучивание');
+    }
   }
 
   function downloadFile(filename, content, type) {
@@ -10639,17 +10675,24 @@ body{display:grid;place-items:center;padding:24px}
       showToast('Озвучивание не поддерживается браузером', 'warning');
       return;
     }
-    window.speechSynthesis.cancel();
     const text = currentLanguage === 'en'
       ? 'Hello! This is a test of the Quasar voice.'
       : 'Привет! Это тест голоса Quasar.';
-    const utterance = new window.SpeechSynthesisUtterance(text);
-    const voice = selectSpeechVoice();
-    if (voice) utterance.voice = voice;
-    utterance.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
-    utterance.pitch = Number(appSettings.voicePitch) || 0.9;
-    utterance.rate = Number(appSettings.voiceSpeed) || 1;
-    window.speechSynthesis.speak(utterance);
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new window.SpeechSynthesisUtterance(text);
+      const voice = selectSpeechVoice();
+      if (voice) utterance.voice = voice;
+      utterance.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
+      utterance.pitch = Number(appSettings.voicePitch) || 0.9;
+      utterance.rate = Number(appSettings.voiceSpeed) || 1;
+      utterance.volume = 1;
+      utterance.onerror = () => showToast('Не удалось запустить озвучивание', 'error');
+      window.speechSynthesis.speak(utterance);
+      if (window.speechSynthesis.paused) Promise.resolve(window.speechSynthesis.resume()).catch(() => {});
+    } catch (error) {
+      showToast('Не удалось запустить озвучивание', 'error');
+    }
   }
 
   function exportAllChatsJson() {
