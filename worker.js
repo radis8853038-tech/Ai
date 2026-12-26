@@ -1,6 +1,7 @@
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://radis8853038-tech.github.io',
   'https://myquasar.ru',
+  'https://www.myquasar.ru',
   'http://localhost'
 ];
 const UPSTREAM_ATTEMPT_TIMEOUT_MS = 10000;

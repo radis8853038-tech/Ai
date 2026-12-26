@@ -6,7 +6,7 @@
 
 Владелец платформы: Вахитов Радис · г. Нижнекамск · Поддержка: vakhitov.radisik@mail.ru
 
-- Сайт: https://radis8853038-tech.github.io/Ai/
+- Сайт: https://myquasar.ru/
 
 ## 1. Блок реквизитов в Центре настроек
 

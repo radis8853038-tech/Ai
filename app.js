@@ -418,7 +418,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       instruction: { ru: 'Режим краткости: отвечай строго 3–5 буллетами, без вступлений и лишних слов.', en: 'Brevity mode: answer strictly in 3–5 bullets, with no introductions or filler.' }
     }
   };
-  const QUASAR_SHARE_URL = 'https://radis8853038-tech.github.io/Ai/';
+  const QUASAR_SHARE_URL = 'https://myquasar.ru/';
   const SHARE_MAX_MESSAGES = 8;
   const SHARE_MAX_HASH_LENGTH = 200000;
   const GREETING_PHRASES = {
@@ -3297,7 +3297,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const invitation = currentLanguage === 'en'
       ? '✨ Join Quasar AI — a Russian AI platform that works without a VPN.'
       : '✨ Присоединяйся к Quasar AI — российской ИИ-платформе, которая работает без VPN.';
-    copyText(`${invitation}\n${QUASAR_SHARE_URL}`, 'Ссылка скопирована — отправьте другу');
+    const shareBaseUrl = window.location.origin === 'https://myquasar.ru' || window.location.origin === 'https://www.myquasar.ru'
+      ? `${window.location.origin}/`
+      : QUASAR_SHARE_URL;
+    copyText(`${invitation}\n${shareBaseUrl}`, 'Ссылка скопирована — отправьте другу');
   }
 
   function shareBytesToBase64Url(bytes) {
