@@ -1046,6 +1046,7 @@ export default {
     let upstream = null;
     let lastFailure = null;
     let lastNetworkError = null;
+    let lastSelectedModel = null;
 
     const isStreamStopped = () => streamCancelled || streamClosed || request.signal.aborted;
     const stopHeartbeat = () => {
@@ -1189,8 +1190,9 @@ export default {
       upstream = attempt.response;
       return true;
     };
-    const selectUpstream = async () => {
+    const selectUpstream = async (excludedModels = new Set()) => {
       for (const chainModel of modelChain) {
+        if (excludedModels.has(chainModel)) continue;
         for (const chatUrl of chatUrls) {
           if (isStreamStopped()) {
             const error = new Error('UPSTREAM_CANCELLED');
@@ -1198,7 +1200,10 @@ export default {
             throw error;
           }
           const attempt = await fetchAttempt(chatUrl, chainModel);
-          if (acceptUpstream(attempt)) return upstream;
+          if (acceptUpstream(attempt)) {
+            lastSelectedModel = chainModel;
+            return upstream;
+          }
           if (attempt) await rememberFailure(attempt.response);
           if (isStreamStopped()) {
             const error = new Error('UPSTREAM_CANCELLED');
@@ -1273,51 +1278,79 @@ export default {
       }
     };
     const runUpstream = async () => {
-      const selected = await selectUpstream();
-      if (!selected) throw createUpstreamError(lastFailure || lastNetworkError);
-      if (!selected.ok) {
-        const failure = await captureUpstreamFailure(selected);
-        throw createUpstreamError(failure);
-      }
-      enqueueText(': upstream\n\n');
-      const contentType = selected.headers.get('Content-Type') || 'application/json';
-      const isEventStream = contentType.toLowerCase().includes('text/event-stream');
-      if (isEventStream && selected.body) {
-        const streamTransform = createBrandFilterTransform(cleanupUpstream, tierResult.isDeepThinkRequest);
-        const filteredBody = selected.body.pipeThrough(streamTransform);
-        const reader = filteredBody.getReader();
-        activeReader = reader;
+      const excludedModels = new Set();
+      let lastError = null;
+      for (let attemptNumber = 0; attemptNumber < 2; attemptNumber += 1) {
         let receivedChunk = false;
-        while (true) {
-          const { done, value } = await readWithStreamTimeout(reader.read(), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
-          if (done) break;
-          if (value && value.byteLength > 0) {
-            receivedChunk = true;
-            enqueueBytes(value);
+        try {
+          const selected = await selectUpstream(excludedModels);
+          if (!selected) {
+            const error = createUpstreamError(lastFailure || lastNetworkError);
+            const failedStatus = lastFailure && lastFailure.status;
+            if (failedStatus === 429 || failedStatus >= 500 || error.code === 'UPSTREAM_TIMEOUT' || error.code === 'UPSTREAM_UNAVAILABLE') {
+              error.retryable = true;
+            }
+            throw error;
           }
+          if (!selected.ok) {
+            const failure = await captureUpstreamFailure(selected);
+            throw createUpstreamError(failure);
+          }
+          enqueueText(': upstream\n\n');
+          const contentType = selected.headers.get('Content-Type') || 'application/json';
+          const isEventStream = contentType.toLowerCase().includes('text/event-stream');
+          if (isEventStream && selected.body) {
+            const streamTransform = createBrandFilterTransform(cleanupUpstream, tierResult.isDeepThinkRequest);
+            const filteredBody = selected.body.pipeThrough(streamTransform);
+            const reader = filteredBody.getReader();
+            activeReader = reader;
+            while (true) {
+              const { done, value } = await readWithStreamTimeout(reader.read(), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
+              if (done) break;
+              if (value && value.byteLength > 0) {
+                receivedChunk = true;
+                enqueueBytes(value);
+              }
+            }
+            activeReader = null;
+            if (!receivedChunk) {
+              const error = new Error('EMPTY_RESPONSE');
+              error.code = 'EMPTY_RESPONSE';
+              throw error;
+            }
+            return;
+          }
+          const text = await readWithStreamTimeout(selected.text().catch(() => ''), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
+          if (!text) {
+            const error = new Error('EMPTY_RESPONSE');
+            error.code = 'EMPTY_RESPONSE';
+            throw error;
+          }
+          let responsePayload;
+          try {
+            responsePayload = filterStreamPayloadBrands(JSON.parse(text), tierResult.isDeepThinkRequest);
+          } catch (error) {
+            responsePayload = { choices: [{ delta: { content: filterThirdPartyAiBrands(text) } }] };
+          }
+          enqueueText(`data: ${JSON.stringify(responsePayload)}\n\n`);
+          enqueueText('data: [DONE]\n\n');
+          return;
+        } catch (error) {
+          lastError = error;
+          if (isStreamStopped()) throw error;
+          const retryableByCode = !receivedChunk && (error.code === 'STREAM_TIMEOUT' || error.code === 'EMPTY_RESPONSE' || error.code === 'UPSTREAM_TIMEOUT' || error.code === 'UPSTREAM_UNAVAILABLE');
+          if ((!error.retryable && !retryableByCode) || attemptNumber >= 1) throw error;
+          if (lastSelectedModel) excludedModels.add(lastSelectedModel);
+          if (activeReader) {
+            const reader = activeReader;
+            activeReader = null;
+            reader.cancel().catch(() => {});
+          }
+          if (upstream && upstream.body) await upstream.body.cancel().catch(() => {});
+          await new Promise((resolve) => setTimeout(resolve, 800));
         }
-        activeReader = null;
-        if (!receivedChunk) {
-          const error = new Error('EMPTY_RESPONSE');
-          error.code = 'EMPTY_RESPONSE';
-          throw error;
-        }
-        return;
       }
-      const text = await readWithStreamTimeout(selected.text().catch(() => ''), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
-      if (!text) {
-        const error = new Error('EMPTY_RESPONSE');
-        error.code = 'EMPTY_RESPONSE';
-        throw error;
-      }
-      let responsePayload;
-      try {
-        responsePayload = filterStreamPayloadBrands(JSON.parse(text), tierResult.isDeepThinkRequest);
-      } catch (error) {
-        responsePayload = { choices: [{ delta: { content: filterThirdPartyAiBrands(text) } }] };
-      }
-      enqueueText(`data: ${JSON.stringify(responsePayload)}\n\n`);
-      enqueueText('data: [DONE]\n\n');
+      throw lastError;
     };
     const responseBody = new ReadableStream({
       start(controller) {
