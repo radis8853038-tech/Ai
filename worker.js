@@ -872,6 +872,7 @@ function createUpstreamPayload(payload, { isDeepThinkRequest = false } = {}) {
     if (payload[field] !== undefined) upstream[field] = payload[field];
   }
   upstream.stream = true;
+  upstream.stream_options = { include_usage: true };
   if (upstream.temperature !== undefined) {
     const temperature = Number(upstream.temperature);
     upstream.temperature = Number.isFinite(temperature) ? Math.max(0, Math.min(2, temperature)) : 0.65;
