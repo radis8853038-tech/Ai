@@ -13899,6 +13899,40 @@ html body .toast-region {
   }
 }
 
+.markdown-body.streaming .stream-cursor::before {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: #7dd3fc;
+  box-shadow: 8px 0 0 rgba(125, 211, 252, 0.72), 16px 0 0 rgba(56, 189, 248, 0.48);
+  content: "";
+  pointer-events: none;
+  animation: streamWritingDots 0.9s ease-in-out infinite;
+}
+
+@keyframes streamWritingDots {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(-50%) translateX(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-50%) translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .markdown-body.streaming .stream-cursor::before,
+  .stream-cursor,
+  .markdown-body.streaming .stream-tail {
+    animation: none !important;
+  }
+}
+
 @keyframes streamTailFade {
   from {
     opacity: 0.68;
