@@ -170,14 +170,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const PREVIEW_SCRIPT_LANGUAGES = ['js', 'javascript', 'jsx'];
   const PREVIEW_LANGUAGES = [...PREVIEW_HTML_LANGUAGES, ...PREVIEW_SCRIPT_LANGUAGES, 'css'];
   const PREVIEW_HTML_TAG_RE = /<!doctype|<html|<head|<body|<div|<span|<canvas|<button|<style|<script|<svg/i;
-  const DEFAULT_MODEL = 'deepseek-v4-pro';
-  const FLASH_MODEL = 'deepseek-v4-1-flash';
+  const QUASAR_MODEL_PRO = 'quasar-pro';
+  const QUASAR_MODEL_FLASH = 'quasar-flash';
+  const QUASAR_MODEL_VISION = 'quasar-vision';
   const ANSWER_STATS_CONTEXT_WINDOW_TOKENS = 8000;
   const ANSWER_STATS_PLAN_CONTEXT_TOKENS = { free: 8000, day: 12000, pro: 16000, promo: 16000 };
   const ANSWER_STATS_CHARACTERS_PER_TOKEN = 3.2;
   const NORMAL_MAX_TOKENS = 2048;
   const DEEP_THINK_MAX_TOKENS = 1800;
-  const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
   const FIRST_BYTE_TIMEOUT_MS = 12000;
   const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 15000;
   const STREAM_STALL_TIMEOUT_MS = 15000;
@@ -204,11 +204,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const MODE_CONFIG = {
     quick: {
       label: '⚡ Quasar Flash',
-      model: FLASH_MODEL
+      model: QUASAR_MODEL_FLASH
     },
     think: {
       label: '🧠 Quasar DeepThink',
-      model: DEFAULT_MODEL
+      model: QUASAR_MODEL_PRO
     }
   };
   const MODEL_CONFIG = {
@@ -3108,7 +3108,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       mode: 'quick',
       selectedModel: 'v1',
       language: currentLanguage,
-      model: DEFAULT_MODEL,
+      model: QUASAR_MODEL_PRO,
       continuationInThink: false,
       thinkingOpen: false,
       siteStatus: 'idle',
@@ -6585,7 +6585,7 @@ body{display:grid;place-items:center;padding:24px}
   function serializeConnectionError(error) {
     const info = normalizeErrorInfo(error);
     const rawMessage = error && (error.serverMessage || error.message);
-    const message = rawMessage ? filterThirdPartyAiBrands(String(rawMessage)).slice(0, 600) : '';
+    const message = rawMessage ? String(rawMessage).slice(0, 600) : '';
     const name = error && error.name ? String(error.name).slice(0, 80) : '';
     const waitSeconds = error && error.waitSeconds !== undefined && error.waitSeconds !== null && Number.isFinite(Number(error.waitSeconds))
       ? Math.max(0, Number(error.waitSeconds))
@@ -6618,7 +6618,7 @@ body{display:grid;place-items:center;padding:24px}
     if (code === 'NETWORK_ERROR') return t('Сбой сетевого соединения. Если вы используете мобильный интернет (4G), попробуйте обновить страницу или переключиться на Wi-Fi');
     const detail = error && (error.serverMessage || error.message);
     if (detail && !/^HTTP[ _]?\d{3}$/i.test(String(detail)) && !/^[A-Z][A-Z0-9_]+$/.test(String(detail))) {
-      return filterThirdPartyAiBrands(String(detail));
+      return String(detail);
     }
     const status = String((error && error.status) || code.replace(/^HTTP_/, ''));
     if (code === 'FIRST_BYTE_TIMEOUT' || code === 'UPSTREAM_TIMEOUT') return t('Сервер не начал отвечать вовремя. Проверьте соединение и повторите запрос.');
@@ -7318,16 +7318,12 @@ body{display:grid;place-items:center;padding:24px}
     writeStorage(STORAGE.rate, requestTimestamps);
   }
 
-  function filterThirdPartyAiBrands(text) {
-    return String(text ?? '').replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}Quasar AI`);
-  }
-
   function cleanStreamText(text) {
-    return filterThirdPartyAiBrands(String(text || '').replace(/[ \t]*[\u4e00-\u9fff\u3400-\u4dbf]+[ \t]*/g, (match) => {
+    return String(text || '').replace(/[ \t]*[\u4e00-\u9fff\u3400-\u4dbf]+[ \t]*/g, (match) => {
       const leadingSpace = /^[ \t]/.test(match);
       const trailingSpace = /[ \t]$/.test(match);
       return leadingSpace && trailingSpace ? ' ' : '';
-    }));
+    });
   }
 
   function partialTagSuffix(text, tag) {
@@ -7446,20 +7442,8 @@ body{display:grid;place-items:center;padding:24px}
     }
   }
 
-  function sanitizeThirdPartyBrands(value) {
-    return String(value ?? '').replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => prefix + 'Quasar AI');
-  }
-  function sanitizeStreamPayloadBrands(payload) {
-    if (!payload || typeof payload !== 'object') return payload;
-    for (const [field, value] of Object.entries(payload)) {
-      if (typeof value === 'string') payload[field] = sanitizeThirdPartyBrands(value);
-      else if (value && typeof value === 'object') sanitizeStreamPayloadBrands(value);
-    }
-    return payload;
-  }
   function handleStreamPayload(state, payload) {
     if (!payload || typeof payload !== 'object') return;
-    sanitizeStreamPayloadBrands(payload);
     if (payload.usage && typeof payload.usage === 'object') state.apiUsage = payload.usage;
     if (payload.error) {
       const message = typeof payload.error === 'string' ? payload.error : payload.error.message;
@@ -7744,7 +7728,7 @@ body{display:grid;place-items:center;padding:24px}
         : serverError
           ? JSON.stringify(serverError)
           : rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-    const serverMessage = rawServerMessage ? filterThirdPartyAiBrands(String(rawServerMessage)).slice(0, 600) : '';
+    const serverMessage = rawServerMessage ? String(rawServerMessage).slice(0, 600) : '';
     const error = new Error(`HTTP ${response.status}`);
     error.status = response.status;
     error.serverMessage = serverMessage;
@@ -8237,7 +8221,7 @@ body{display:grid;place-items:center;padding:24px}
             mode: currentMode,
             selectedModel,
             language: currentLanguage,
-            model: DEFAULT_MODEL,
+            model: QUASAR_MODEL_PRO,
             continuationInThink: false,
             thinkingOpen: appSettings.autoOpenThoughts === true,
             siteStatus: 'idle',
@@ -8248,8 +8232,8 @@ body{display:grid;place-items:center;padding:24px}
             variants: [],
             activeVariantIndex: 0
           };
-    assistantMessage.model = requestMode === 'think' || requestSelectedModel === 'coder' ? DEFAULT_MODEL : FLASH_MODEL;
-    assistantMessage.generationMode = requestMode === 'think' ? 'DeepThink' : requestSelectedModel === 'coder' ? 'Coder' : assistantMessage.model === DEFAULT_MODEL ? 'Quasar Pro' : 'Quasar Flash';
+    assistantMessage.model = requestMode === 'think' || requestSelectedModel === 'coder' ? QUASAR_MODEL_PRO : QUASAR_MODEL_FLASH;
+    assistantMessage.generationMode = requestMode === 'think' ? 'DeepThink' : requestSelectedModel === 'coder' ? 'Coder' : assistantMessage.model === QUASAR_MODEL_PRO ? 'Quasar Pro' : 'Quasar Flash';
     assistantMessage.generationDuration = 0;
     assistantMessage.connectionError = null;
     assistantMessage.errorText = '';
@@ -8267,7 +8251,9 @@ body{display:grid;place-items:center;padding:24px}
     const initialReasoning = state.reasoning;
     const initialFinishReason = assistantMessage.finishReason;
     const controller = new AbortController();
-    const requestModel = assistantMessage.model;
+    const requestModel = userMessage && userMessage.attachment && userMessage.attachment.type === 'image'
+      ? QUASAR_MODEL_VISION
+      : assistantMessage.model;
     const baseSystemPrompt = getSystemPrompt({ model: requestSelectedModel, language: requestLanguage, mode: requestMode });
     const systemPrompt = titleInstruction ? `${baseSystemPrompt}\n\n${CHAT_TITLE_INSTRUCTION}` : baseSystemPrompt;
     const requestContextOptions = { model: requestSelectedModel, language: requestLanguage, mode: requestMode };
