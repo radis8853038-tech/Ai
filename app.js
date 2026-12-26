@@ -179,7 +179,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const COMPLEX_STREAM_STALL_TIMEOUT_MS = 20000;
   const INITIAL_STREAM_STALL_TIMEOUT_MS = 15000;
   const COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS = 25000;
-  const STREAM_MARKDOWN_RENDER_INTERVAL_MS = 40;
+  const STREAM_MARKDOWN_RENDER_INTERVAL_MS = 32;
   const STREAM_FAST_FORWARD_BACKLOG = 32;
   const SITE_FETCH_TIMEOUT_MS = 7000;
   const SITE_WORKER_TIMEOUT_MS = 30000;
@@ -4776,7 +4776,8 @@ body{display:grid;place-items:center;padding:24px}
       addAnswerTableOfContents(element, messageId);
     }
     if (streaming) {
-      if (typeof window.renderMathInElement !== 'function') renderMathFallback(element);
+      const hasMathDelimiters = markdown.includes('$') || markdown.includes('\\[') || markdown.includes('\\(');
+      if (typeof window.renderMathInElement !== 'function' && hasMathDelimiters) renderMathFallback(element);
       const cursor = document.createElement('span');
       cursor.className = 'stream-cursor';
       cursor.setAttribute('aria-hidden', 'true');
@@ -5571,7 +5572,8 @@ body{display:grid;place-items:center;padding:24px}
         const content = block.querySelector('.thinking-content');
         const toggle = block.querySelector('[data-thinking-toggle]');
         if (content) {
-          content.textContent = cleanStreamText(message.reasoning);
+          const reasoningText = cleanStreamText(message.reasoning);
+          if (content.textContent !== reasoningText) content.textContent = reasoningText;
           content.hidden = message.thinkingOpen !== true;
         }
         if (toggle) toggle.setAttribute('aria-expanded', String(message.thinkingOpen === true));
@@ -6836,7 +6838,6 @@ body{display:grid;place-items:center;padding:24px}
     state.message.reasoningDuration = Date.now() - state.reasoningStartedAt;
     state.message.thinkingOpen = true;
     startThinkingStatus(state.message.id);
-    renderDynamicIsland();
     scheduleStreamRender();
   }
 
@@ -6846,7 +6847,6 @@ body{display:grid;place-items:center;padding:24px}
     if (state.reasoningStartedAt && !state.reasoningFinishedAt) finishReasoning(state);
     state.content += cleaned;
     state.message.content = state.content;
-    renderDynamicIsland();
     scheduleStreamRender();
   }
 
@@ -7048,6 +7048,7 @@ body{display:grid;place-items:center;padding:24px}
     renderFrame = requestAnimationFrame(() => {
       renderFrame = null;
       if (!activeGeneration) return;
+      renderDynamicIsland();
       const pending = renderActiveStreamMessage();
       if (isGenerating && userScrolledUp) newContentWhileScrolledUp = true;
       followStreamScroll();

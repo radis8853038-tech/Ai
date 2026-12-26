@@ -14663,3 +14663,163 @@ html[data-theme="light"] .paywall-plan-pro {
 html[data-theme="light"] .assistant-message .markdown-body {
   color: var(--text-soft);
 }
+
+.assistant-content .markdown-body {
+  text-wrap: pretty;
+}
+
+.thinking-block {
+  border-color: rgba(167, 139, 250, 0.32);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.13), rgba(56, 189, 248, 0.055) 52%, rgba(192, 132, 252, 0.09));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 34px rgba(15, 23, 42, 0.16);
+}
+
+.thinking-block::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(196, 181, 253, 0.9), rgba(125, 211, 252, 0.75), transparent);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-100%);
+  will-change: transform, opacity;
+}
+
+.thinking-block.active::after {
+  animation: quasarThinkingScan 2.8s ease-in-out infinite;
+}
+
+.thinking-block.active .thinking-toggle::before {
+  animation-duration: 1.25s;
+}
+
+.thinking-title.status-fade {
+  animation: quasarThinkingStatus 0.28s var(--ease-spring);
+}
+
+@keyframes quasarThinkingScan {
+  0% {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+
+  35% {
+    opacity: 0.75;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes quasarThinkingStatus {
+  from {
+    opacity: 0.35;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.typing-indicator {
+  gap: 7px;
+  padding: 9px 14px;
+  border-color: rgba(125, 211, 252, 0.22);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.1), rgba(192, 132, 252, 0.07));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.typing-indicator span {
+  width: 7px;
+  height: 7px;
+  background: linear-gradient(135deg, #bae6fd, #818cf8 55%, #c084fc);
+  box-shadow: 0 0 10px rgba(129, 140, 248, 0.35);
+  animation: quasarTypingBounce 1s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.typing-indicator span:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.typing-indicator span:nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+@keyframes quasarTypingBounce {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0) scale(0.85);
+  }
+
+  30% {
+    opacity: 1;
+    transform: translateY(-5px) scale(1.08);
+  }
+}
+
+.markdown-body.streaming .stream-tail {
+  animation: quasarStreamTailIn 0.12s ease-out;
+}
+
+@keyframes quasarStreamTailIn {
+  from {
+    opacity: 0.55;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.stream-cursor {
+  width: 8px;
+  background: linear-gradient(180deg, #f0f9ff, #7dd3fc 55%, #818cf8);
+  animation: quasarStreamCursor 0.65s ease-in-out infinite;
+}
+
+@keyframes quasarStreamCursor {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scaleY(0.85);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scaleY(1.08);
+  }
+}
+
+html[data-theme="light"] .thinking-block {
+  border-color: rgba(99, 102, 241, 0.2);
+  background: linear-gradient(135deg, rgba(238, 242, 255, 0.92), rgba(240, 249, 255, 0.78));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 12px 34px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .typing-indicator {
+  border-color: rgba(79, 70, 229, 0.16);
+  background: linear-gradient(135deg, rgba(238, 242, 255, 0.92), rgba(243, 232, 255, 0.78));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thinking-block::after,
+  .thinking-block.active .thinking-toggle::before,
+  .thinking-title.status-fade,
+  .typing-indicator::after,
+  .typing-indicator span,
+  .markdown-body.streaming .stream-tail,
+  .stream-cursor {
+    animation: none !important;
+  }
+}
