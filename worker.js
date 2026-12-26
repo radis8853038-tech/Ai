@@ -13,6 +13,7 @@ const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const FALLBACK_MODEL = 'deepseek-v4-1-flash';
 const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
+const VISION_MODEL_CHAIN = [VISION_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2', FALLBACK_MODEL, DEFAULT_MODEL];
 const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фото]';
 const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
 const FAST_MODEL_CHAIN = [FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
@@ -1034,7 +1035,7 @@ export default {
     const chatUrls = isComplexUpstreamRequest && apiChatUrl && apiChatUrl !== primaryChatUrl
       ? [primaryChatUrl, apiChatUrl]
       : [primaryChatUrl];
-    const modelChain = vision ? [VISION_MODEL] : tierResult.modelChain;
+    const modelChain = vision ? VISION_MODEL_CHAIN : tierResult.modelChain;
     const encoder = new TextEncoder();
     let activeUpstreamAttempt = null;
     let streamController = null;
@@ -1182,7 +1183,9 @@ export default {
       }
     };
     const acceptUpstream = (attempt) => {
-      if (!attempt || isRetryableUpstreamResponse(attempt.response)) return false;
+      if (!attempt) return false;
+      if (vision && attempt.response && attempt.response.status === 400) return false;
+      if (isRetryableUpstreamResponse(attempt.response)) return false;
       upstream = attempt.response;
       return true;
     };
