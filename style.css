@@ -14655,3 +14655,11 @@ html[data-theme="light"] .paywall-plan-pro {
     font-size: 16px;
   }
 }
+
+.assistant-message .markdown-body {
+  color: #ffffff;
+}
+
+html[data-theme="light"] .assistant-message .markdown-body {
+  color: var(--text-soft);
+}
