@@ -5,7 +5,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 (() => {
   'use strict';
 
-  const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола (отвечай от мужского лица: "я готов", "я помог"), созданный российской командой Quasar. Отвечай чётко, сбалансированно и по делу. Всегда называй себя строго «Quasar AI» (латиницей: Quasar), никогда не используй другие варианты вроде «Квазар» или «Quazar». Пиши только на языке пользователя, без посторонних слов и англицизмов внутри русской речи. Не дублируй приветствия и не используй markdown-заголовки в начале ответа. При приветствии отвечай коротко и естественно. Если пользователь спрашивает контакты администрации, поддержку или куда написать по вопросам тарифов, возврата или персональных данных — всегда указывай адрес поддержки support@myquasar.ru.`;
+  const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола (отвечай от мужского лица: "я готов", "я помог"), созданный российской командой Quasar. Отвечай чётко, сбалансированно и по делу. Всегда называй себя строго «Quasar AI» (латиницей: Quasar), никогда не используй другие варианты вроде «Квазар» или «Quazar». Пиши только на языке пользователя, без посторонних слов и англицизмов внутри русской речи. Не дублируй приветствия и не используй markdown-заголовки в начале ответа. Не повторяй один и тот же текст, таблицу или список дважды — продолжай ответ с того места, где остановился, не начинай заново. При приветствии отвечай коротко и естественно. Если пользователь спрашивает контакты администрации, поддержку или куда написать по вопросам тарифов, возврата или персональных данных — всегда указывай адрес поддержки support@myquasar.ru.`;
   const SYSTEM_PROMPT_CODER = `${SYSTEM_PROMPT_GENERAL} Пиши чистый, полностью рабочий код без заглушек.`;
 
   const LANGUAGE_RULES = {
@@ -21,7 +21,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     ru: 'Продолжи с того же символа без повторов и вступлений.',
     en: 'Continue from the same character without repeats or introductions.'
   };
-  const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male, created by the Russian Quasar team. Reply in first person male forms ("I am ready", "I helped"), clearly, balanced and to the point. Always refer to yourself strictly as "Quasar AI" (Latin spelling: Quasar), never use other variants. Write only in the user's language, without foreign words mixed into the reply. Do not duplicate greetings or use markdown headings at the start of a reply. When greeting, answer briefly and naturally. If the user asks about admin contacts, support, or where to write regarding plans, refunds, or personal data — always give the support address support@myquasar.ru.`;
+  const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male, created by the Russian Quasar team. Reply in first person male forms ("I am ready", "I helped"), clearly, balanced and to the point. Always refer to yourself strictly as "Quasar AI" (Latin spelling: Quasar), never use other variants. Write only in the user's language, without foreign words mixed into the reply. Do not duplicate greetings or use markdown headings at the start of a reply. Never repeat the same text, table or list twice — continue the answer from where you stopped, do not start over. When greeting, answer briefly and naturally. If the user asks about admin contacts, support, or where to write regarding plans, refunds, or personal data — always give the support address support@myquasar.ru.`;
   const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} Write clean, fully working code without placeholders.`;
   const CHAT_TITLE_TAG = '[[TITLE:';
   const CHAT_TITLE_INSTRUCTION = 'В самой первой строке ответа укажи короткое точное название этого чата (2–4 слова на русском) строго в формате [[TITLE: Название чата]], а со следующей строки сразу дай свой обычный ответ.';
@@ -1867,6 +1867,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       updatedAt: Number(fact.updatedAt) || Date.now()
     }));
   let isGenerating = false;
+  let lastSendTriggerAt = 0;
+  let lastVoiceToggleAt = 0;
   const CLIENT_ID = createId();
   let requestLockOwner = null;
   let requestLockHeartbeat = null;
@@ -3055,6 +3057,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function toggleVoiceInput() {
     if (isGenerating) return;
+    const now = Date.now();
+    if (now - lastVoiceToggleAt < 400) return;
+    lastVoiceToggleAt = now;
     if (voiceStarting || voiceShouldListen) {
       voiceFinalizeOnStop = true;
       stopVoiceInput();
@@ -7811,6 +7816,21 @@ body{display:grid;place-items:center;padding:24px}
     state.statsFinalized = true;
   }
 
+  function deduplicateRepeatedContent(text) {
+    const source = String(text || '');
+    if (!source) return source;
+    const blocks = source.split(/\n{2,}/);
+    if (blocks.length < 2) return source;
+    const result = [blocks[0]];
+    for (let index = 1; index < blocks.length; index += 1) {
+      const previous = result[result.length - 1];
+      const current = blocks[index];
+      if (current.length >= 40 && current === previous) continue;
+      result.push(current);
+    }
+    return result.join('\n\n');
+  }
+
   function finalizeStream(state) {
     if (state.titleTagPending && !state.inThink && state.content === '') {
       const buffer = state.pending;
@@ -7837,6 +7857,7 @@ body{display:grid;place-items:center;padding:24px}
     else if (!state.continuation) state.message.finishReason = null;
     state.inThink = false;
     finishReasoning(state);
+    state.content = deduplicateRepeatedContent(state.content);
     state.message.content = state.content;
     state.message.reasoning = state.reasoning;
     state.message.thinkingOpen = false;
@@ -8776,7 +8797,23 @@ body{display:grid;place-items:center;padding:24px}
     requestAssistant(chat);
   }
 
+  let sendMessageStarting = false;
+
   async function sendMessage(textOverride, options = {}) {
+    if (isGenerating) {
+      stopGeneration();
+      return;
+    }
+    if (sendMessageStarting) return;
+    sendMessageStarting = true;
+    try {
+      await sendMessageInternal(textOverride, options);
+    } finally {
+      sendMessageStarting = false;
+    }
+  }
+
+  async function sendMessageInternal(textOverride, options = {}) {
     const requestStartedPerf = performance.now();
     const requestStartedAt = Date.now();
     const draftChatId = activeChatId || 'new';
@@ -9881,6 +9918,9 @@ body{display:grid;place-items:center;padding:24px}
     if (refs.chatShareButton) refs.chatShareButton.addEventListener('click', shareActiveChat);
     refs.chatForm.addEventListener('submit', (event) => {
       event.preventDefault();
+      const now = Date.now();
+      if (now - lastSendTriggerAt < 500) return;
+      lastSendTriggerAt = now;
       sendMessage();
     });
     refs.messageInput.addEventListener('input', () => {
