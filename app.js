@@ -1659,7 +1659,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (type === 'image') {
       const dataUrl = String(value.dataUrl || '');
       if (!/^data:image\/(jpeg|png|webp);base64,/i.test(dataUrl)) return null;
-      return { type, name, size, mime, dataUrl };
+      const fullDataUrl = /^data:image\/(jpeg|png|webp);base64,/i.test(String(value.fullDataUrl || '')) ? String(value.fullDataUrl) : dataUrl;
+      return { type, name, size, mime, dataUrl, fullDataUrl };
     }
     return { type, name, size, mime, text: String(value.text || '').slice(0, MAX_TEXT_FILE_SIZE) };
   }
@@ -5711,7 +5712,7 @@ body{display:grid;place-items:center;padding:24px}
         if (message.attachment.type === 'image') {
           const image = document.createElement('img');
           image.className = 'message-attachment-image';
-          image.src = message.attachment.dataUrl;
+          image.src = message.attachment.fullDataUrl || message.attachment.dataUrl;
           image.alt = message.attachment.name;
           image.dataset.action = 'view-image';
           image.dataset.messageId = message.id;
@@ -6195,7 +6196,7 @@ body{display:grid;place-items:center;padding:24px}
       visual.src = pendingAttachment.dataUrl;
       visual.alt = pendingAttachment.name || t('Фото');
       visual.title = t('Нажмите, чтобы открыть');
-      visual.addEventListener('click', () => openImageLightbox(pendingAttachment.dataUrl, pendingAttachment.name));
+      visual.addEventListener('click', () => openImageLightbox(pendingAttachment.fullDataUrl || pendingAttachment.dataUrl, pendingAttachment.name));
     } else {
       visual = document.createElement('span');
       visual.className = 'attachment-file-icon';
@@ -6232,6 +6233,11 @@ body{display:grid;place-items:center;padding:24px}
     });
   }
 
+  const IMAGE_API_MAX_SIDE = 1024;
+  const IMAGE_API_QUALITY = 0.78;
+  const IMAGE_FULL_MAX_SIDE = 1920;
+  const IMAGE_FULL_QUALITY = 0.9;
+
   async function compressImage(file) {
     const dataUrl = await readFileAsDataUrl(file);
     const image = await new Promise((resolve, reject) => {
@@ -6243,16 +6249,19 @@ body{display:grid;place-items:center;padding:24px}
     const width = image.naturalWidth || image.width;
     const height = image.naturalHeight || image.height;
     if (!width || !height) throw new Error('Изображение имеет нулевой размер.');
-    const scale = Math.min(1, 1024 / Math.max(width, height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(width * scale));
-    canvas.height = Math.max(1, Math.round(height * scale));
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Браузер не смог подготовить изображение.');
-    context.fillStyle = '#ffffff';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.78);
+    const makeVersion = (maxSide, quality) => {
+      const scale = Math.min(1, maxSide / Math.max(width, height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Браузер не смог подготовить изображение.');
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', quality);
+    };
+    return { dataUrl: makeVersion(IMAGE_API_MAX_SIDE, IMAGE_API_QUALITY), fullDataUrl: makeVersion(IMAGE_FULL_MAX_SIDE, IMAGE_FULL_QUALITY) };
   }
 
   function showUploadLimitExceeded() {
@@ -6286,10 +6295,10 @@ body{display:grid;place-items:center;padding:24px}
       return;
     }
     try {
-      const dataUrl = await compressImage(file);
+      const { dataUrl, fullDataUrl } = await compressImage(file);
       const base64 = dataUrl.split(',')[1] || '';
       const compressedSize = Math.max(1, Math.round(base64.length * 3 / 4));
-      pendingAttachment = { type: 'image', name: file.name || t('Фото'), size: compressedSize, mime: 'image/jpeg', dataUrl };
+      pendingAttachment = { type: 'image', name: file.name || t('Фото'), size: compressedSize, mime: 'image/jpeg', dataUrl, fullDataUrl };
       renderAttachmentPreview();
       renderComposerState();
       if (pasted) showToast('Скриншот прикреплён', 'success');
