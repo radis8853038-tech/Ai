@@ -15181,34 +15181,3 @@ html[data-theme="light"] .toast.reminder {
   cursor: pointer;
 }
 
-/* Full-width voice recording panel with live level bars */
-.voice-recording-indicator {
-  left: 0;
-  right: 0;
-  max-width: none;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: 16px;
-}
-
-.voice-equalizer {
-  flex: 1 1 auto;
-  width: auto;
-  height: 26px;
-  gap: 3px;
-}
-
-.voice-equalizer > span {
-  flex: 1 1 0;
-  width: auto;
-  min-width: 2px;
-  height: 100%;
-  border-radius: 3px;
-  transform: scaleY(0.15);
-  animation: none;
-}
-
-.voice-recording-text {
-  flex: 0 0 auto;
-  max-width: none;
-}

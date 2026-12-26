@@ -100,7 +100,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     glassBlur: 'standard',
     language: 'ru',
     enterSend: true,
-    showMic: true,
     smartScroll: true,
     slashCommands: true,
     autofocus: true,
@@ -108,9 +107,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     voiceSpeed: '1.0',
     voicePitch: '0.90',
     completionSound: true,
-    autoStopSpeech: true,
-    autoSendVoice: false,
-    serverDictation: false
+    autoStopSpeech: true
   };
   const AI_SETTING_KEYS = [
     'customPromptEnabled', 'customPrompt', 'personality', 'responseStyle', 'autoMemory', 'followUpChips',
@@ -1029,10 +1026,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     composerCounter: $('composer-counter'),
     sendButton: $('send-button'),
     attachButton: $('attach-button'),
-    voiceInputButton: $('voice-input-button'),
-    voiceRecordingIndicator: $('voice-recording-indicator'),
-    voiceLevelBars: $('voice-level-bars'),
-    voiceRecordingTimer: $('voice-recording-timer'),
     attachmentMenu: $('attachment-menu'),
     fileInput: $('file-input'),
     cameraInput: $('camera-input'),
@@ -1524,11 +1517,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     settings.customPrompt = String(settings.customPrompt || '').slice(0, getPlan().customPromptLimit);
     if (!PERSONALITY_PRESETS[settings.personality]) settings.personality = 'standard';
     if (!RESPONSE_STYLE_PRESETS[settings.responseStyle]) settings.responseStyle = 'balanced';
-    if (!readStorage(STORAGE.voiceMicMigration, false)) {
-      settings.showMic = true;
-      writeStorage(STORAGE.voiceMicMigration, true);
-      writeStorage(STORAGE.settings, settings);
-    }
     return settings;
   }
 
@@ -1540,12 +1528,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     appSettings[key] = value;
     if (key === 'amoled' && value) appSettings.themeMode = 'dark';
     if (key === 'themeMode' && value === 'light') appSettings.amoled = false;
-    if (key === 'showMic' && !value) stopVoiceInput();
     saveSettings();
     applySettings();
-    if (key === 'showMic') {
-      showToast(value ? 'Микрофон включен в настройках сайта' : 'Микрофон скрыт в настройках сайта', value ? 'success' : 'info');
-    }
   }
 
   function applySettings() {
@@ -1575,7 +1559,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     renderThemeControls();
     renderComposerMeta();
     if (appSettings.language !== currentLanguage) setLanguage(appSettings.language);
-    refreshVoiceSupport();
     renderDynamicIsland();
     messageElementCache = new WeakMap();
     renderMessages();
@@ -1940,27 +1923,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let previewDevice = 'desktop';
   let activityTimer = null;
   let edgeSwipeStart = null;
-  let voiceRecognition = null;
-  let voiceShouldListen = false;
-  let voiceRecorder = null;
-  let voiceRecordChunks = [];
-  let voiceRecordStream = null;
-  let voiceFinalizeOnStop = false;
-  let voiceAudioContext = null;
-  let voiceAnalyser = null;
-  let voiceAnalyserFrame = null;
-  let voiceSilenceSince = 0;
-  let voiceHadSound = false;
-  let voiceFinalTranscript = '';
-  let voiceInterimTranscript = '';
-  let voiceBaseText = '';
-  let voiceRestartTimer = null;
-  let voiceTimer = null;
-  let voiceStartedAt = 0;
-  let voiceSupported = false;
-  let voiceStarting = false;
-  let voiceStartToken = 0;
-  let voiceUnsupportedNoticeAt = 0;
   const codeBlockStates = new Map();
   let appSettings = { ...DEFAULT_SETTINGS };
   let authAccount = readStorage(STORAGE.authAccount, null);
@@ -2032,7 +1994,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     premiumCommand('accent', 'palette', 'Сменить акцент|Change accent', 'Цикл цветовых акцентов|Cycle accent colors', () => cycleAccentColor(), 'color'),
     premiumCommand('font-size', 'type', 'Размер шрифта|Font size', 'Изменить кегль сообщений|Change message font size', () => cycleFontSize(), 'typography'),
     premiumCommand('column-width', 'columns-2', 'Ширина колонки|Column width', 'Изменить ширину ленты|Change conversation width', () => cycleColumnWidth(), 'layout'),
-    premiumCommand('microphone', 'mic', 'Кнопка микрофона|Microphone button', 'Показать или скрыть диктовку|Show or hide dictation', () => updateSetting('showMic', !appSettings.showMic), 'voice'),
     premiumCommand('share', 'share-2', 'Поделиться Quasar|Share Quasar', 'Скопировать ссылку|Copy invitation link', () => shareQuasar(), 'invite'),
     premiumCommand('scroll-bottom', 'arrow-down', 'К концу диалога|Scroll to latest', 'Вернуться к последнему ответу|Return to the latest answer', () => scrollToBottom(), 'navigation')
   ];
@@ -2610,589 +2571,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   }
 
-  function getSpeechRecognitionConstructor() {
-    return window.SpeechRecognition || window.webkitSpeechRecognition || window.mozSpeechRecognition || window.msSpeechRecognition || null;
-  }
-
-  function refreshVoiceSupport() {
-    const hasRecognition = Boolean(getSpeechRecognitionConstructor());
-    const hasRecorder = typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
-    voiceSupported = (hasRecognition || (hasRecorder && appSettings.serverDictation)) && window.isSecureContext !== false;
-    if (voiceSupported) voiceUnsupportedNoticeAt = 0;
-    updateVoiceButton();
-    return voiceSupported;
-  }
-
-  function updateVoiceTimer() {
-    if (!refs.voiceRecordingTimer) return;
-    const elapsed = Math.max(0, Math.floor((Date.now() - voiceStartedAt) / 1000));
-    const minutes = Math.floor(elapsed / 60);
-    const seconds = String(elapsed % 60).padStart(2, '0');
-    refs.voiceRecordingTimer.textContent = `${minutes}:${seconds}`;
-  }
-
-  function startVoiceTimer() {
-    if (voiceTimer || !voiceShouldListen) return;
-    if (!voiceStartedAt) voiceStartedAt = Date.now();
-    updateVoiceTimer();
-    voiceTimer = setInterval(updateVoiceTimer, 250);
-  }
-
-  function stopVoiceTimer() {
-    if (voiceTimer) clearInterval(voiceTimer);
-    voiceTimer = null;
-    voiceStartedAt = 0;
-    if (refs.voiceRecordingTimer) refs.voiceRecordingTimer.textContent = '0:00';
-  }
-
-  function updateVoiceButton() {
-    const button = refs.voiceInputButton;
-    if (!button) return;
-    const listening = voiceShouldListen && !voiceStarting;
-    const label = voiceShouldListen ? 'Остановить диктовку' : voiceSupported ? 'Диктовать вопрос' : 'Диктовка клавиатурой';
-    button.hidden = Boolean(appSettings && !appSettings.showMic);
-    button.disabled = isGenerating;
-    button.classList.toggle('listening', listening);
-    button.classList.toggle('unsupported', !voiceSupported);
-    button.setAttribute('aria-pressed', String(voiceShouldListen));
-    button.setAttribute('aria-busy', String(voiceStarting));
-    button.title = t(label);
-    button.setAttribute('aria-label', t(label));
-    if (refs.chatForm) refs.chatForm.classList.toggle('is-listening', listening);
-    if (refs.voiceRecordingIndicator) refs.voiceRecordingIndicator.hidden = !listening;
-    if (listening) startVoiceTimer();
-    else stopVoiceTimer();
-  }
-
-  function initVoiceInput() {
-    if (refs.voiceLevelBars && !refs.voiceLevelBars.children.length) {
-      const fragment = document.createDocumentFragment();
-      for (let index = 0; index < 28; index += 1) fragment.append(document.createElement('span'));
-      refs.voiceLevelBars.append(fragment);
-    }
-    refreshVoiceSupport();
-  }
-
-  function showVoiceUnsupportedFallback(focusInput = true) {
-    stopVoiceInput();
-    voiceSupported = false;
-    updateVoiceButton();
-    const now = Date.now();
-    if (!voiceUnsupportedNoticeAt || now - voiceUnsupportedNoticeAt > 10000) {
-      voiceUnsupportedNoticeAt = now;
-      showToast('Голосовой ввод не поддерживается браузером. Откройте сайт в Chrome или используйте микрофон клавиатуры', 'info', {
-        label: 'Настройки',
-        onClick: () => openSettings('voice')
-      });
-    }
-    if (focusInput && refs.messageInput && !refs.messageInput.readOnly) refs.messageInput.focus();
-  }
-
-  function showMicrophoneAccessError(error) {
-    const name = error && error.name ? error.name : '';
-    if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
-      showToast('Микрофон заблокирован. Разрешите доступ к микрофону в настройках браузера', 'error');
-      return;
-    }
-    showToast('Микрофон недоступен. Проверьте подключение и настройки браузера', 'error');
-  }
-
-  async function requestMicrophoneAccess() {
-    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return true;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((track) => track.stop());
-      return true;
-    } catch (error) {
-      showMicrophoneAccessError(error);
-      return false;
-    }
-  }
-
-  async function testMicrophone() {
-    try {
-      if (!refreshVoiceSupport()) {
-        showVoiceUnsupportedFallback(false);
-        return;
-      }
-      const allowed = await requestMicrophoneAccess();
-      if (allowed) showToast('Микрофон готов к работе', 'success');
-    } catch (error) {
-      showMicrophoneAccessError(error);
-    }
-  }
-
-  function joinVoiceTranscript(base, addition) {
-    const cleanBase = String(base || '');
-    const cleanAddition = String(addition || '').replace(/\s+/g, ' ').trim();
-    if (!cleanAddition) return cleanBase;
-    if (!cleanBase.trim()) return capitalizeVoiceText(cleanAddition);
-    const trimmedBase = cleanBase.replace(/\s+$/, '');
-    const normalizedAddition = /[.!?…]$/.test(trimmedBase) ? capitalizeVoiceText(cleanAddition) : cleanAddition;
-    return `${trimmedBase} ${normalizedAddition}`;
-  }
-
-  function capitalizeVoiceText(value) {
-    const text = String(value || '');
-    const firstLetter = text.search(/[^\s]/u);
-    if (firstLetter < 0) return text;
-    const locale = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
-    return `${text.slice(0, firstLetter)}${text[firstLetter].toLocaleUpperCase(locale)}${text.slice(firstLetter + 1)}`;
-  }
-
-  function renderVoiceTranscript() {
-    const dictated = joinVoiceTranscript(voiceFinalTranscript, voiceInterimTranscript);
-    const maximum = refs.messageInput.maxLength > 0 ? refs.messageInput.maxLength : 16000;
-    const combined = joinVoiceTranscript(voiceBaseText, dictated);
-    refs.messageInput.value = capitalizeVoiceText(combined).slice(0, maximum);
-    autoResizeInput();
-    renderComposerState();
-  }
-
-  function stopVoiceInput() {
-    voiceStartToken += 1;
-    stopVoiceLevelAnalysis();
-    voiceStarting = false;
-    voiceShouldListen = false;
-    if (voiceRestartTimer) {
-      clearTimeout(voiceRestartTimer);
-      voiceRestartTimer = null;
-    }
-    const recognition = voiceRecognition;
-    voiceRecognition = null;
-    if (recognition) {
-      recognition.onstart = null;
-      recognition.onresult = null;
-      recognition.onerror = null;
-      recognition.onend = null;
-      try {
-        recognition.stop();
-      } catch (error) {
-        try {
-          recognition.abort();
-        } catch (abortError) {}
-      }
-    }
-    const recorder = voiceRecorder;
-    voiceRecorder = null;
-    if (recorder && recorder.state !== 'inactive') {
-      if (voiceFinalizeOnStop) {
-        try {
-          recorder.stop();
-        } catch (error) {}
-      } else {
-        recorder.onstop = null;
-        try {
-          recorder.stop();
-        } catch (error) {}
-        if (voiceRecordStream) {
-          voiceRecordStream.getTracks().forEach((track) => track.stop());
-          voiceRecordStream = null;
-        }
-      }
-    }
-    voiceFinalizeOnStop = false;
-    if (!recorder && voiceRecordStream) {
-      voiceRecordStream.getTracks().forEach((track) => track.stop());
-      voiceRecordStream = null;
-    }
-    voiceFinalTranscript = '';
-    voiceInterimTranscript = '';
-    voiceBaseText = '';
-    updateVoiceButton();
-  }
-
-  function startVoiceRecognition() {
-    if (!voiceShouldListen || isGenerating) return;
-    const Recognition = getSpeechRecognitionConstructor();
-    if (!Recognition) {
-      showVoiceUnsupportedFallback();
-      return;
-    }
-    let recognition;
-    try {
-      recognition = new Recognition();
-    } catch (error) {
-      voiceShouldListen = false;
-      updateVoiceButton();
-      showToast('Не удалось запустить голосовой ввод', 'error');
-      return;
-    }
-    let finalResultCount = 0;
-    let hasResult = false;
-    voiceRecognition = recognition;
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
-    recognition.onstart = () => {
-      if (voiceRecognition === recognition) updateVoiceButton();
-    };
-    recognition.onresult = (event) => {
-      if (voiceRecognition !== recognition) return;
-      hasResult = true;
-      let interim = '';
-      for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        const result = event.results[index];
-        const transcript = result && result[0] ? result[0].transcript : '';
-        if (result && result.isFinal) {
-          if (index >= finalResultCount) {
-            voiceFinalTranscript = joinVoiceTranscript(voiceFinalTranscript, transcript);
-            finalResultCount = index + 1;
-          }
-        } else interim = joinVoiceTranscript(interim, transcript);
-      }
-      voiceInterimTranscript = interim;
-      renderVoiceTranscript();
-    };
-    recognition.onerror = (event) => {
-      if (voiceRecognition !== recognition) return;
-      const error = String(event.error || '');
-      if (error === 'no-speech' || error === 'aborted') return;
-      stopVoiceInput();
-      if (error === 'not-allowed' || error === 'service-not-allowed') {
-        showToast('Микрофон заблокирован. Разрешите доступ к микрофону в настройках браузера', 'error');
-      } else if (error === 'audio-capture') {
-        showToast('Микрофон недоступен. Проверьте подключение и настройки браузера', 'error');
-      } else if (error === 'network') {
-        showToast('Не удалось запустить голосовой ввод. Проверьте интернет-соединение', 'warning');
-      } else {
-        showToast('Не удалось запустить голосовой ввод', 'warning');
-      }
-    };
-    recognition.onend = () => {
-      if (voiceRecognition !== recognition) return;
-      voiceRecognition = null;
-      if (voiceInterimTranscript) {
-        voiceFinalTranscript = joinVoiceTranscript(voiceFinalTranscript, voiceInterimTranscript);
-        voiceInterimTranscript = '';
-        renderVoiceTranscript();
-      }
-      if (voiceShouldListen && !isGenerating && !appSettings.autoSendVoice) {
-        voiceRestartTimer = setTimeout(() => {
-          voiceRestartTimer = null;
-          startVoiceRecognition();
-        }, 300);
-      } else {
-        voiceShouldListen = false;
-        updateVoiceButton();
-        if (appSettings.autoSendVoice && hasResult && refs.messageInput.value.trim() && !isGenerating) {
-          refs.chatForm.requestSubmit();
-        }
-      }
-    };
-    try {
-      recognition.start();
-      updateVoiceButton();
-    } catch (error) {
-      voiceRecognition = null;
-      voiceShouldListen = false;
-      updateVoiceButton();
-      showToast('Не удалось запустить голосовой ввод', 'error');
-    }
-  }
-
-  function base64FromArrayBuffer(buffer) {
-    const bytes = new Uint8Array(buffer);
-    let binary = '';
-    const chunkSize = 0x8000;
-    for (let index = 0; index < bytes.length; index += chunkSize) {
-      binary += String.fromCharCode.apply(null, bytes.subarray(index, index + chunkSize));
-    }
-    return btoa(binary);
-  }
-
-  async function audioBlobToWavBase64(blob) {
-    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextConstructor) throw new Error('NO_AUDIO_CONTEXT');
-    const context = new AudioContextConstructor();
-    let audioBuffer;
-    try {
-      audioBuffer = await context.decodeAudioData(await blob.arrayBuffer());
-    } finally {
-      if (context.close) context.close().catch(() => {});
-    }
-    const targetRate = 16000;
-    const ratio = audioBuffer.sampleRate / targetRate;
-    const targetLength = Math.max(1, Math.floor(audioBuffer.length / ratio));
-    const sourceData = audioBuffer.getChannelData(0);
-    const pcm = new Int16Array(targetLength);
-    for (let index = 0; index < targetLength; index += 1) {
-      const start = Math.floor(index * ratio);
-      const end = Math.min(sourceData.length, Math.max(start + 1, Math.floor((index + 1) * ratio)));
-      let sum = 0;
-      for (let cursor = start; cursor < end; cursor += 1) sum += sourceData[cursor] || 0;
-      const sample = Math.max(-1, Math.min(1, sum / (end - start)));
-      pcm[index] = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
-    }
-    const buffer = new ArrayBuffer(44 + pcm.length * 2);
-    const view = new DataView(buffer);
-    const writeString = (offset, value) => {
-      for (let index = 0; index < value.length; index += 1) view.setUint8(offset + index, value.charCodeAt(index));
-    };
-    writeString(0, 'RIFF');
-    view.setUint32(4, 36 + pcm.length * 2, true);
-    writeString(8, 'WAVE');
-    writeString(12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, targetRate, true);
-    view.setUint32(28, targetRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    writeString(36, 'data');
-    view.setUint32(40, pcm.length * 2, true);
-    new Uint8Array(buffer, 44).set(new Uint8Array(pcm.buffer));
-    return base64FromArrayBuffer(buffer);
-  }
-
-  async function transcribeVoiceBlob(blob) {
-    showToast('Распознаю речь…', 'info');
-    try {
-      const audio = await audioBlobToWavBase64(blob);
-      if (!audio) throw new Error('EMPTY_RECORDING');
-      const response = await fetch(PROXY_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'transcribe', audio, mime: 'audio/wav' })
-      });
-      const data = await response.json().catch(() => null);
-      const text = data && typeof data.text === 'string' ? data.text.trim() : '';
-      if (!response.ok || !text) throw new Error('TRANSCRIPTION_FAILED');
-      const maximum = refs.messageInput.maxLength > 0 ? refs.messageInput.maxLength : 16000;
-      const combined = joinVoiceTranscript(refs.messageInput.value, text);
-      refs.messageInput.value = capitalizeVoiceText(combined).slice(0, maximum);
-      autoResizeInput();
-      renderComposerState();
-      if (appSettings.autoSendVoice && refs.messageInput.value.trim() && !isGenerating) {
-        refs.chatForm.requestSubmit();
-      }
-    } catch (error) {
-      showToast('Не удалось распознать речь. Попробуйте ещё раз', 'warning');
-    } finally {
-      voiceShouldListen = false;
-      updateVoiceButton();
-    }
-  }
-
-  function stopVoiceLevelAnalysis() {
-    if (voiceAnalyserFrame) cancelAnimationFrame(voiceAnalyserFrame);
-    voiceAnalyserFrame = null;
-    voiceAnalyser = null;
-    if (voiceAudioContext && voiceAudioContext.close) voiceAudioContext.close().catch(() => {});
-    voiceAudioContext = null;
-    voiceSilenceSince = 0;
-    voiceHadSound = false;
-    if (refs.voiceLevelBars) {
-      Array.from(refs.voiceLevelBars.children).forEach((bar) => {
-        bar.style.transform = 'scaleY(0.15)';
-      });
-    }
-  }
-
-  function startVoiceLevelAnalysis(stream) {
-    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextConstructor || !refs.voiceLevelBars) return;
-    try {
-      voiceAudioContext = new AudioContextConstructor();
-      if (voiceAudioContext.state === 'suspended' && voiceAudioContext.resume) voiceAudioContext.resume().catch(() => {});
-      const source = voiceAudioContext.createMediaStreamSource(stream);
-      voiceAnalyser = voiceAudioContext.createAnalyser();
-      voiceAnalyser.fftSize = 256;
-      voiceAnalyser.smoothingTimeConstant = 0.72;
-      source.connect(voiceAnalyser);
-      const dataArray = new Uint8Array(voiceAnalyser.frequencyBinCount);
-      const bars = Array.from(refs.voiceLevelBars.children);
-      const tick = () => {
-        if (!voiceAnalyser || !voiceRecorder) return;
-        voiceAnalyser.getByteFrequencyData(dataArray);
-        let sum = 0;
-        for (let index = 0; index < dataArray.length; index += 1) sum += dataArray[index];
-        const level = sum / dataArray.length / 255;
-        if (level > 0.08) {
-          voiceHadSound = true;
-          voiceSilenceSince = 0;
-        } else if (voiceHadSound && voiceRecorder && voiceRecorder.state === 'recording') {
-          if (!voiceSilenceSince) voiceSilenceSince = Date.now();
-          else if (Date.now() - voiceSilenceSince > 1200) {
-            voiceSilenceSince = 0;
-            voiceFinalizeOnStop = true;
-            stopVoiceInput();
-            return;
-          }
-        }
-        bars.forEach((bar, index) => {
-          const dataIndex = Math.min(dataArray.length - 1, Math.floor((index / bars.length) * dataArray.length * 0.72));
-          const value = dataArray[dataIndex] / 255;
-          bar.style.transform = `scaleY(${Math.max(0.15, Math.min(1, value * 1.35)).toFixed(3)})`;
-        });
-        voiceAnalyserFrame = requestAnimationFrame(tick);
-      };
-      voiceAnalyserFrame = requestAnimationFrame(tick);
-    } catch (error) {
-      stopVoiceLevelAnalysis();
-    }
-  }
-
-  function startMediaRecorderDictation(stream) {
-    if (!voiceShouldListen || isGenerating) return;
-    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-      voiceShouldListen = false;
-      updateVoiceButton();
-      showToast('Голосовой ввод не поддерживается браузером', 'info');
-      return;
-    }
-    if (stream) {
-      startMediaRecorderWithStream(stream);
-      return;
-    }
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(startMediaRecorderWithStream).catch((error) => {
-      voiceShouldListen = false;
-      updateVoiceButton();
-      showMicrophoneAccessError(error);
-    });
-  }
-
-  function startMediaRecorderWithStream(stream) {
-    if (!voiceShouldListen || isGenerating) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      voiceRecordStream = stream;
-      voiceRecordChunks = [];
-      const preferredType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '';
-      let recorder;
-      try {
-        recorder = preferredType ? new MediaRecorder(stream, { mimeType: preferredType }) : new MediaRecorder(stream);
-      } catch (error) {
-        stream.getTracks().forEach((track) => track.stop());
-        voiceRecordStream = null;
-        voiceShouldListen = false;
-        updateVoiceButton();
-        showToast('Не удалось запустить запись голоса', 'error');
-        return;
-      }
-      voiceRecorder = recorder;
-      recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size) voiceRecordChunks.push(event.data);
-      };
-      recorder.onstop = () => {
-        const chunks = voiceRecordChunks;
-        voiceRecordChunks = [];
-        if (voiceRecordStream) {
-          voiceRecordStream.getTracks().forEach((track) => track.stop());
-          voiceRecordStream = null;
-        }
-        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-        if (!blob.size) {
-          voiceShouldListen = false;
-          updateVoiceButton();
-          return;
-        }
-        transcribeVoiceBlob(blob);
-      };
-      recorder.onerror = () => {
-        stopVoiceLevelAnalysis();
-        if (voiceRecordStream) {
-          voiceRecordStream.getTracks().forEach((track) => track.stop());
-          voiceRecordStream = null;
-        }
-        voiceRecorder = null;
-        voiceShouldListen = false;
-        updateVoiceButton();
-        showToast('Ошибка записи микрофона', 'error');
-      };
-      recorder.start(250);
-      updateVoiceButton();
-      voiceRestartTimer = setTimeout(() => {
-        voiceRestartTimer = null;
-        if (voiceRecorder && voiceShouldListen) {
-          voiceFinalizeOnStop = true;
-          stopVoiceInput();
-        }
-      }, 60000);
-  }
-
-  async function startVoiceInput() {
-    if (isGenerating || voiceStarting) return;
-    if (!refreshVoiceSupport()) {
-      showVoiceUnsupportedFallback();
-      return;
-    }
-    stopVoiceInput();
-    const token = voiceStartToken;
-    voiceShouldListen = true;
-    voiceStarting = true;
-    voiceStartedAt = Date.now();
-    voiceBaseText = refs.messageInput.value;
-    voiceFinalTranscript = '';
-    voiceInterimTranscript = '';
-    updateVoiceButton();
-    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-      voiceStarting = false;
-      voiceShouldListen = false;
-      updateVoiceButton();
-      showToast('Голосовой ввод не поддерживается браузером', 'info');
-      return;
-    }
-    let stream = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (error) {
-      if (token !== voiceStartToken) return;
-      voiceStarting = false;
-      voiceShouldListen = false;
-      updateVoiceButton();
-      showMicrophoneAccessError(error);
-      return;
-    }
-    if (token !== voiceStartToken) {
-      stream.getTracks().forEach((track) => track.stop());
-      return;
-    }
-    voiceStarting = false;
-    voiceRecordStream = stream;
-    if (!voiceShouldListen || isGenerating) {
-      stopVoiceInput();
-      return;
-    }
-    if (getSpeechRecognitionConstructor()) {
-      startVoiceLevelAnalysis(stream);
-      startVoiceRecognition();
-    } else if (appSettings.serverDictation) {
-      startVoiceLevelAnalysis(stream);
-      startMediaRecorderDictation(stream);
-    } else {
-      stream.getTracks().forEach((track) => track.stop());
-      voiceRecordStream = null;
-      voiceStarting = false;
-      voiceShouldListen = false;
-      updateVoiceButton();
-      showVoiceUnsupportedFallback();
-    }
-  }
-
-  function toggleVoiceInput() {
-    if (isGenerating) return;
-    const now = Date.now();
-    if (now - lastVoiceToggleAt < 400) return;
-    lastVoiceToggleAt = now;
-    if (voiceStarting || voiceShouldListen) {
-      voiceFinalizeOnStop = true;
-      stopVoiceInput();
-      return;
-    }
-    if (!refreshVoiceSupport()) {
-      showVoiceUnsupportedFallback();
-      return;
-    }
-    startVoiceInput().catch(() => {
-      stopVoiceInput();
-      showToast('Не удалось запустить голосовой ввод', 'error');
-    });
-  }
-
   function applyLanguage() {
     document.documentElement.lang = currentLanguage;
     document.querySelectorAll('[data-i18n]').forEach((element) => {
@@ -3226,12 +2604,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
     renderThemeControls();
     updateConnectionStatus();
-    updateVoiceButton();
     syncAuthPasswordButtons();
   }
 
   function setLanguage(language) {
-    stopVoiceInput();
     currentLanguage = language === 'en' ? 'en' : 'ru';
     writeStorage(STORAGE.language, currentLanguage);
     if (appSettings) {
@@ -4860,7 +4236,6 @@ body{display:grid;place-items:center;padding:24px}
     applyVisionAvailability();
     const authenticated = Boolean(getAuthSession());
     refs.chatForm.classList.toggle('auth-locked', !authenticated);
-    if (isGenerating && voiceShouldListen) stopVoiceInput();
     const button = refs.sendButton;
     button.setAttribute('aria-label', t(isGenerating ? 'Остановить генерацию' : 'Отправить сообщение'));
     refs.conversation.setAttribute('aria-busy', String(isGenerating));
@@ -4883,7 +4258,6 @@ body{display:grid;place-items:center;padding:24px}
     if (isGenerating) {
       closeAttachmentMenu();
     }
-    updateVoiceButton();
     updateSlashPopup();
     renderComposerMeta();
     refreshIcons();
@@ -8936,7 +8310,6 @@ body{display:grid;place-items:center;padding:24px}
     const requestStartedAt = Date.now();
     const draftChatId = activeChatId || 'new';
     primeCompletionAudio();
-    stopVoiceInput();
     if (appSettings.autoStopSpeech && 'speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
       window.speechSynthesis.cancel();
       if (activeSpeechButton) {
@@ -9314,7 +8687,6 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function switchChat(chatId) {
-    stopVoiceInput();
     if (isGenerating) {
       showToast('Сначала остановите генерацию или дождитесь ответа.', 'warning');
       return;
@@ -9331,7 +8703,6 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function newChat() {
-    stopVoiceInput();
     if (isGenerating) {
       showToast('Сначала остановите текущую генерацию.', 'warning');
       return;
@@ -9350,7 +8721,6 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function clearCurrentChat(chatId) {
-    stopVoiceInput();
     const chat = chats.find((item) => item.id === chatId);
     if (!chat) return;
     if (isGenerating && activeChatId === chatId) {
@@ -9401,7 +8771,6 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function deleteChat(chatId) {
-    stopVoiceInput();
     if (isGenerating && activeChatId === chatId) {
       showToast('Нельзя удалить диалог во время генерации.', 'warning');
       cancelDeleteChat();
@@ -9948,7 +9317,6 @@ body{display:grid;place-items:center;padding:24px}
     refs.attachButton.addEventListener('click', () => {
       if (!refs.fileInput.disabled) refs.fileInput.click();
     });
-    if (refs.voiceInputButton) refs.voiceInputButton.addEventListener('click', toggleVoiceInput);
     refs.fileInput.addEventListener('change', () => handleFileSelection(refs.fileInput.files[0]));
     refs.cameraInput.addEventListener('change', () => handleFileSelection(refs.cameraInput.files[0]));
     refs.attachmentPreview.addEventListener('click', (event) => {
@@ -11542,14 +10910,7 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function buildVoiceTab() {
-    const supported = refreshVoiceSupport();
     return [
-      settingToggle('showMic', '🎤 Голосовой ввод (микрофон)', 'Показать кнопку микрофона в поле ввода или скрыть её'),
-      settingRow(
-        supported ? '✅ Диктовка поддерживается браузером' : '⚠️ Диктовка недоступна в этом браузере',
-        supported ? 'Нажмите микрофон в поле ввода и разрешите доступ' : 'Откройте сайт в Chrome или используйте микрофон клавиатуры'
-      ),
-      settingButton('🎙 Проверить микрофон', 'Запросить разрешение и проверить доступ к микрофону', 'Проверить', 'test-mic'),
       settingChoice('voiceSpeed', '🗣 Скорость мужского голоса озвучки', 'Скорость чтения ответов', [
         { value: '0.85', label: '0.85x' },
         { value: '1.0', label: '1.0x' },
@@ -11563,9 +10924,7 @@ body{display:grid;place-items:center;padding:24px}
       ]),
       settingButton('▶️ Проверить мужской голос сейчас', 'Тестовая фраза без озвучивания символов разметки', 'Проверить', 'test-voice'),
       settingToggle('completionSound', '🔔 Звук завершения ответа', 'Мягкий двухтоновый сигнал через Web Audio API'),
-      settingToggle('autoStopSpeech', '🔇 Авто-остановка озвучки при отправке нового вопроса', 'Останавливать чтение при новом сообщении'),
-      settingToggle('autoSendVoice', '🎙 Авто-отправка после завершения голосовой диктовки', 'Отправлять текст сразу после диктовки'),
-      settingToggle('serverDictation', '📡 Серверная диктовка (ПЛАТНО: ~2₽ за запись)', 'Работает в браузерах без Web Speech API. Списывает стоимость STT с баланса API провайдера. По умолчанию выключена')
+      settingToggle('autoStopSpeech', '🔇 Авто-остановка озвучки при отправке нового вопроса', 'Останавливать чтение при новом сообщении')
     ];
   }
 
@@ -11804,7 +11163,6 @@ body{display:grid;place-items:center;padding:24px}
       saveSettings();
     }
     if (action === 'test-voice') testVoiceNow();
-    if (action === 'test-mic') testMicrophone();
     if (action === 'hotkeys') openModal('hotkeys-modal');
     if (action === 'open-memory') {
       renderMemory();
@@ -11900,7 +11258,6 @@ body{display:grid;place-items:center;padding:24px}
     syncThemeColor(savedTheme);
     applyLanguage();
     setAuthMode(authMode);
-    initVoiceInput();
     resetUsageIfNeeded();
     bindEvents();
     startRemindersChecker();
