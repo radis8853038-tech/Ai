@@ -14874,7 +14874,7 @@ html[data-theme="light"] .typing-indicator {
   border: 1px solid rgba(148, 163, 184, 0.24);
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.06);
-  color: #e2e8f0;
+  color: var(--text-soft);
   font-size: 23px;
   line-height: 1;
 }
@@ -14882,7 +14882,7 @@ html[data-theme="light"] .typing-indicator {
 .answer-stats-close:hover {
   border-color: rgba(125, 211, 252, 0.5);
   background: rgba(125, 211, 252, 0.14);
-  color: #ffffff;
+  color: var(--text);
 }
 
 .answer-stats-modal-body,
@@ -14954,7 +14954,7 @@ html[data-theme="light"] .typing-indicator {
 }
 
 .answer-stats-primary-metric > strong {
-  color: #ffffff;
+  color: var(--text);
   font-size: 25px;
   line-height: 1.15;
   letter-spacing: -0.035em;
@@ -15040,7 +15040,7 @@ html[data-theme="light"] .typing-indicator {
   inset: 0;
   display: grid;
   place-items: center;
-  color: #ffffff;
+  color: var(--text);
   font-size: 14px;
   font-weight: 760;
   font-variant-numeric: tabular-nums;
@@ -15065,8 +15065,32 @@ html[data-theme="light"] .typing-indicator {
   font-variant-numeric: tabular-nums;
 }
 
-html[data-theme="light"] .answer-stats-modal-card,
-html.amoled-mode .answer-stats-modal-card {
+html[data-theme="light"] .modal-card.answer-stats-modal-card {
+  --text: #0f172a;
+  --text-soft: #1e293b;
+  --muted: #475569;
+  --faint: #64748b;
+  --border: rgba(15, 23, 42, 0.12);
+  --border-strong: rgba(15, 23, 42, 0.2);
+  --glass-line: rgba(15, 23, 42, 0.1);
+  --glass-line-strong: rgba(15, 23, 42, 0.18);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 253, 0.94));
+  color: var(--text);
+}
+
+html[data-theme="light"] .modal-card.answer-stats-modal-card .answer-stats-modal-section {
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.045), rgba(15, 23, 42, 0.02));
+}
+
+html[data-theme="light"] .modal-card.answer-stats-modal-card .answer-stats-context-card {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.12), rgba(167, 139, 250, 0.08));
+}
+
+html[data-theme="light"] .modal-card.answer-stats-modal-card .answer-stats-ring-value {
+  stroke: #0284c7;
+}
+
+html.amoled-mode .modal-card.answer-stats-modal-card {
   background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(15, 23, 42, 0.72));
 }
 
