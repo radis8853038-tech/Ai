@@ -12,9 +12,11 @@ const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 15000;
 const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const FALLBACK_MODEL = 'deepseek-v4-1-flash';
+const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
+const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фото]';
 const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
 const FAST_MODEL_CHAIN = [FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
-const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN]);
+const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN, VISION_MODEL]);
 const NORMAL_MAX_TOKENS = 2048;
 const DEEP_THINK_MAX_TOKENS = 1800;
 const ACTIVE_TIER = 'free';
@@ -23,7 +25,7 @@ const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
 const RATE_LIMIT_WINDOW_MS = 60000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
 const MAX_RATE_LIMIT_CLIENTS = 1000;
-const MAX_REQUEST_BODY_BYTES = 200000;
+const MAX_REQUEST_BODY_BYTES = 524288;
 const ALLOWED_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'thinking', 'reasoning_effort', 'stream_options'];
 const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
 function buildUpstreamChatUrl(rawUrl) {
@@ -594,12 +596,31 @@ function messageContentText(content) {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
     return content
-      .map((part) => part && part.type === 'text' ? String(part.text || '') : '')
+      .map((part) => {
+        if (!part) return '';
+        if (part.type === 'text') return String(part.text || '');
+        if (part.type === 'image_url') return IMAGE_PLACEHOLDER;
+        return '';
+      })
       .filter(Boolean)
       .join('\n');
   }
   if (content === null || content === undefined) return '';
   return String(content);
+}
+
+function extractCurrentVision(messages) {
+  const currentUser = [...messages].reverse().find((message) => message && message.role === 'user');
+  if (!currentUser || !Array.isArray(currentUser.content)) return null;
+  const images = currentUser.content.filter((part) => part && part.type === 'image_url' && part.image_url && part.image_url.url);
+  if (!images.length) return null;
+  const text = currentUser.content
+    .filter((part) => part && part.type === 'text')
+    .map((part) => String(part.text || ''))
+    .filter(Boolean)
+    .join('\n')
+    .trim() || 'Опиши это изображение';
+  return { images, text };
 }
 
 function filterThirdPartyAiBrands(value) {
@@ -973,6 +994,7 @@ export default {
     payload.model = ALLOWED_MODEL_IDS.has(payload.model) ? payload.model : DEFAULT_MODEL;
 
     const limits = TIER_LIMITS[ACTIVE_TIER];
+    const vision = extractCurrentVision(payload.messages);
     payload.messages = trimMessages(payload.messages, limits);
     if (!payload.messages) {
       return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
@@ -986,6 +1008,18 @@ export default {
       payload.model = FALLBACK_MODEL;
       payload.max_tokens = NORMAL_MAX_TOKENS;
       payload.thinking = { type: 'disabled' };
+    }
+    if (vision) {
+      const currentUserMessage = [...payload.messages].reverse().find((message) => message.role === 'user');
+      if (currentUserMessage) {
+        currentUserMessage.content = [{ type: 'text', text: vision.text }, ...vision.images];
+      }
+      payload.model = VISION_MODEL;
+      payload.max_tokens = NORMAL_MAX_TOKENS;
+      payload.thinking = { type: 'disabled' };
+      for (const field of ['reasoning', 'reasoning_content', 'include_reasoning', 'think']) {
+        delete payload[field];
+      }
     }
     payload.stream = true;
     if (!isDeepThinkRequest) {
