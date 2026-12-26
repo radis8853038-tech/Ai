@@ -182,8 +182,8 @@
               <button class="profile-more-button" id="profile-more-button" type="button" aria-label="Меню профиля" data-i18n-aria-label="Меню профиля" aria-haspopup="menu" aria-expanded="false" aria-controls="profile-menu">•••</button>
             </div>
             <div class="profile-menu" id="profile-menu" role="menu" aria-label="Меню профиля" data-i18n-aria-label="Меню профиля" hidden>
-              <button type="button" role="menuitem" data-profile-action="auth-login" id="profile-auth-login"><span aria-hidden="true">🔐</span><span data-i18n="Войти">Войти</span></button>
-              <button type="button" role="menuitem" data-profile-action="auth-register" id="profile-auth-register"><span aria-hidden="true">✨</span><span data-i18n="Регистрация">Регистрация</span></button>
+              <button type="button" role="menuitem" data-profile-action="auth-login" id="profile-auth-login" hidden><span aria-hidden="true">🔐</span><span data-i18n="Войти">Войти</span></button>
+              <button type="button" role="menuitem" data-profile-action="auth-register" id="profile-auth-register" hidden><span aria-hidden="true">✨</span><span data-i18n="Регистрация">Регистрация</span></button>
               <button type="button" role="menuitem" data-profile-action="logout" id="profile-logout" hidden><span aria-hidden="true">↪</span><span data-i18n="Выйти">Выйти</span></button>
               <button type="button" role="menuitem" data-profile-action="new-chat"><span aria-hidden="true">➕</span><span data-i18n="Новый чат">Новый чат</span></button>
               <button type="button" role="menuitem" data-profile-action="history"><span aria-hidden="true">🗂</span><span data-i18n="История диалогов">История диалогов</span></button>
@@ -223,7 +223,7 @@
           </div>
           <button class="settings-button" id="auth-button" type="button">
             <i data-lucide="log-in"></i>
-            <span id="auth-button-label">Войти или создать аккаунт</span>
+            <span id="auth-button-label">Профиль</span>
           </button>
           <button class="settings-button sidebar-theme-button" id="sidebar-theme-toggle" type="button">
             <i data-lucide="sun"></i>
@@ -331,7 +331,7 @@
           </div>
         </div>
         <div class="topbar-actions">
-          <div class="topbar-auth-actions" id="topbar-auth-actions" aria-label="Авторизация" data-i18n-aria-label="Авторизация">
+          <div class="topbar-auth-actions" id="topbar-auth-actions" aria-label="Авторизация" data-i18n-aria-label="Авторизация" hidden>
             <button class="topbar-auth-button topbar-login-button" id="topbar-login-button" type="button" data-auth-open="login" data-i18n="Войти">Войти</button>
             <button class="topbar-auth-button topbar-register-button" id="topbar-register-button" type="button" data-auth-open="register" data-i18n="Зарегистрироваться">Зарегистрироваться</button>
           </div>
@@ -391,7 +391,7 @@
             </div>
             <p class="welcome-subtitle welcome-greeting" id="welcome-greeting">Чем помочь сегодня?</p>
             <p class="welcome-description" data-i18n="Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.">Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.</p>
-            <div class="welcome-auth-gate" id="welcome-auth-gate">
+            <div class="welcome-auth-gate" id="welcome-auth-gate" hidden>
               <div class="welcome-auth-gate-copy">
                 <strong data-i18n="Начните с аккаунта">Начните с аккаунта</strong>
                 <p data-i18n="Войдите или создайте аккаунт, чтобы Quasar обращался к вам по имени и начал новый чат.">Войдите или создайте аккаунт, чтобы Quasar обращался к вам по имени и начал новый чат.</p>
