@@ -1931,6 +1931,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let edgeSwipeStart = null;
   let voiceRecognition = null;
   let voiceShouldListen = false;
+  let voiceRecorder = null;
+  let voiceRecordChunks = [];
+  let voiceRecordStream = null;
+  let voiceFinalizeOnStop = false;
   let voiceFinalTranscript = '';
   let voiceInterimTranscript = '';
   let voiceBaseText = '';
@@ -2595,7 +2599,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function refreshVoiceSupport() {
-    voiceSupported = Boolean(getSpeechRecognitionConstructor()) && window.isSecureContext !== false;
+    const hasRecognition = Boolean(getSpeechRecognitionConstructor());
+    const hasRecorder = typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+    voiceSupported = (hasRecognition || hasRecorder) && window.isSecureContext !== false;
     if (voiceSupported) voiceUnsupportedNoticeAt = 0;
     updateVoiceButton();
     return voiceSupported;
@@ -2745,6 +2751,25 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         } catch (abortError) {}
       }
     }
+    const recorder = voiceRecorder;
+    voiceRecorder = null;
+    if (recorder && recorder.state !== 'inactive') {
+      if (voiceFinalizeOnStop) {
+        try {
+          recorder.stop();
+        } catch (error) {}
+      } else {
+        recorder.onstop = null;
+        try {
+          recorder.stop();
+        } catch (error) {}
+        if (voiceRecordStream) {
+          voiceRecordStream.getTracks().forEach((track) => track.stop());
+          voiceRecordStream = null;
+        }
+      }
+    }
+    voiceFinalizeOnStop = false;
     voiceFinalTranscript = '';
     voiceInterimTranscript = '';
     voiceBaseText = '';
@@ -2840,6 +2865,163 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   }
 
+  function base64FromArrayBuffer(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let index = 0; index < bytes.length; index += chunkSize) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(index, index + chunkSize));
+    }
+    return btoa(binary);
+  }
+
+  async function audioBlobToWavBase64(blob) {
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) throw new Error('NO_AUDIO_CONTEXT');
+    const context = new AudioContextConstructor();
+    let audioBuffer;
+    try {
+      audioBuffer = await context.decodeAudioData(await blob.arrayBuffer());
+    } finally {
+      if (context.close) context.close().catch(() => {});
+    }
+    const targetRate = 16000;
+    const ratio = audioBuffer.sampleRate / targetRate;
+    const targetLength = Math.max(1, Math.floor(audioBuffer.length / ratio));
+    const sourceData = audioBuffer.getChannelData(0);
+    const pcm = new Int16Array(targetLength);
+    for (let index = 0; index < targetLength; index += 1) {
+      const start = Math.floor(index * ratio);
+      const end = Math.min(sourceData.length, Math.max(start + 1, Math.floor((index + 1) * ratio)));
+      let sum = 0;
+      for (let cursor = start; cursor < end; cursor += 1) sum += sourceData[cursor] || 0;
+      const sample = Math.max(-1, Math.min(1, sum / (end - start)));
+      pcm[index] = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+    }
+    const buffer = new ArrayBuffer(44 + pcm.length * 2);
+    const view = new DataView(buffer);
+    const writeString = (offset, value) => {
+      for (let index = 0; index < value.length; index += 1) view.setUint8(offset + index, value.charCodeAt(index));
+    };
+    writeString(0, 'RIFF');
+    view.setUint32(4, 36 + pcm.length * 2, true);
+    writeString(8, 'WAVE');
+    writeString(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, targetRate, true);
+    view.setUint32(28, targetRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeString(36, 'data');
+    view.setUint32(40, pcm.length * 2, true);
+    new Uint8Array(buffer, 44).set(new Uint8Array(pcm.buffer));
+    return base64FromArrayBuffer(buffer);
+  }
+
+  async function transcribeVoiceBlob(blob) {
+    showToast('Распознаю речь…', 'info');
+    try {
+      const audio = await audioBlobToWavBase64(blob);
+      if (!audio) throw new Error('EMPTY_RECORDING');
+      const response = await fetch(PROXY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'transcribe', audio, mime: 'audio/wav' })
+      });
+      const data = await response.json().catch(() => null);
+      const text = data && typeof data.text === 'string' ? data.text.trim() : '';
+      if (!response.ok || !text) throw new Error('TRANSCRIPTION_FAILED');
+      const maximum = refs.messageInput.maxLength > 0 ? refs.messageInput.maxLength : 16000;
+      const combined = joinVoiceTranscript(refs.messageInput.value, text);
+      refs.messageInput.value = capitalizeVoiceText(combined).slice(0, maximum);
+      autoResizeInput();
+      renderComposerState();
+      if (appSettings.autoSendVoice && refs.messageInput.value.trim() && !isGenerating) {
+        refs.chatForm.requestSubmit();
+      }
+    } catch (error) {
+      showToast('Не удалось распознать речь. Попробуйте ещё раз', 'warning');
+    } finally {
+      voiceShouldListen = false;
+      updateVoiceButton();
+    }
+  }
+
+  function startMediaRecorderDictation() {
+    if (!voiceShouldListen || isGenerating) return;
+    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      voiceShouldListen = false;
+      updateVoiceButton();
+      showToast('Голосовой ввод не поддерживается браузером', 'info');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+      if (!voiceShouldListen || isGenerating) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      voiceRecordStream = stream;
+      voiceRecordChunks = [];
+      const preferredType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '';
+      let recorder;
+      try {
+        recorder = preferredType ? new MediaRecorder(stream, { mimeType: preferredType }) : new MediaRecorder(stream);
+      } catch (error) {
+        stream.getTracks().forEach((track) => track.stop());
+        voiceRecordStream = null;
+        voiceShouldListen = false;
+        updateVoiceButton();
+        showToast('Не удалось запустить запись голоса', 'error');
+        return;
+      }
+      voiceRecorder = recorder;
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size) voiceRecordChunks.push(event.data);
+      };
+      recorder.onstop = () => {
+        const chunks = voiceRecordChunks;
+        voiceRecordChunks = [];
+        if (voiceRecordStream) {
+          voiceRecordStream.getTracks().forEach((track) => track.stop());
+          voiceRecordStream = null;
+        }
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        if (!blob.size) {
+          voiceShouldListen = false;
+          updateVoiceButton();
+          return;
+        }
+        transcribeVoiceBlob(blob);
+      };
+      recorder.onerror = () => {
+        if (voiceRecordStream) {
+          voiceRecordStream.getTracks().forEach((track) => track.stop());
+          voiceRecordStream = null;
+        }
+        voiceRecorder = null;
+        voiceShouldListen = false;
+        updateVoiceButton();
+        showToast('Ошибка записи микрофона', 'error');
+      };
+      recorder.start(250);
+      updateVoiceButton();
+      voiceRestartTimer = setTimeout(() => {
+        voiceRestartTimer = null;
+        if (voiceRecorder && voiceShouldListen) {
+          voiceFinalizeOnStop = true;
+          stopVoiceInput();
+        }
+      }, 60000);
+    }).catch((error) => {
+      voiceShouldListen = false;
+      updateVoiceButton();
+      showMicrophoneAccessError(error);
+    });
+  }
+
   async function startVoiceInput() {
     if (isGenerating || voiceStarting) return;
     if (!refreshVoiceSupport()) {
@@ -2867,12 +3049,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       stopVoiceInput();
       return;
     }
-    startVoiceRecognition();
+    if (getSpeechRecognitionConstructor()) startVoiceRecognition();
+    else startMediaRecorderDictation();
   }
 
   function toggleVoiceInput() {
     if (isGenerating) return;
     if (voiceStarting || voiceShouldListen) {
+      voiceFinalizeOnStop = true;
       stopVoiceInput();
       return;
     }
