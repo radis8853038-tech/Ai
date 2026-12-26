@@ -4,7 +4,7 @@
 
 ## Реквизиты оператора
 
-Владелец платформы: Вахитов Радис · г. Нижнекамск · Поддержка: vakhitov.radisik@mail.ru
+Владелец платформы: Вахитов Радис · г. Нижнекамск · Поддержка: support@myquasar.ru · Резервная почта: radich.vakh@mail.ru
 
 - Сайт: https://myquasar.ru/
 
@@ -13,7 +13,7 @@
 ```html
 <section class="settings-legal">
   <h3>Юридическая информация и реквизиты</h3>
-  <p class="settings-legal-owner">Владелец платформы: Вахитов Радис · г. Нижнекамск · Поддержка: vakhitov.radisik@mail.ru</p>
+  <p class="settings-legal-owner">Владелец платформы: Вахитов Радис · г. Нижнекамск · Поддержка: support@myquasar.ru · Резервная почта: radich.vakh@mail.ru</p>
   <p class="settings-legal-disclaimer">Ответы ИИ носят справочный характер и не являются медицинской, юридической или финансовой консультацией.</p>
   <nav class="settings-legal-links" aria-label="Правовые документы">
     <a href="offer.html" target="_blank" rel="noopener">Публичная оферта</a>
