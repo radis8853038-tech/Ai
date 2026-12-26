@@ -413,6 +413,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   };
   const QUASAR_SHARE_URL = 'https://radis8853038-tech.github.io/Ai/';
+  const SHARE_MAX_MESSAGES = 8;
+  const SHARE_MAX_HASH_LENGTH = 200000;
   const GREETING_PHRASES = {
     ru: [
       'О чём поболтаем?', 'Чем займёмся?', 'Какая задача сегодня?', 'О чём подумаем?',
@@ -663,6 +665,18 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Браузер не смог подготовить изображение.': 'The browser could not prepare the image.',
     'Не удалось прочитать текстовый файл.': 'Could not read the text file.',
     'Лимит тарифа исчерпан: {details}.': 'Plan limit reached: {details}.',
+    'Лимит запросов исчерпан': 'Request limit exhausted',
+    'Вы использовали все бесплатные запросы': 'You have used all free requests',
+    'Выберите удобный тариф, чтобы продолжить работу без пауз и очередей': 'Choose a plan to keep working without pauses or queues',
+    '⚡ Доступ на 24 часа — 49 ₽': '⚡ 24-hour access — ₽49',
+    'Идеально для срочной задачи или учёбы': 'Perfect for an urgent task or study',
+    'Подключить за 49 ₽': 'Get access for ₽49',
+    '💎 Quasar Pro на 30 дней — 349 ₽': '💎 Quasar Pro for 30 days — ₽349',
+    'Выгодно': 'Best value',
+    'Максимум возможностей, DeepThink и Quasar Coder': 'Maximum features, DeepThink and Quasar Coder',
+    'Выбрать Pro — 349 ₽': 'Choose Pro — ₽349',
+    'Оплата пока не подключена. Кнопки откроют условия выбранного тарифа.': 'Payments are not connected yet. The buttons will open the selected plan terms.',
+    'Оплата пока не подключена. Условия выбранного тарифа открыты.': 'Payments are not connected yet. The selected plan terms are open.',
     'Превышен лимит: не более 12 запросов в минуту. Подождите немного': 'Rate limit exceeded: no more than 12 requests per minute. Please wait a little.',
     'Подождите ещё {seconds} сек перед следующим запросом': 'Wait {seconds}s before the next request',
     'Доступ по этому домену запрещён сервером. Проверьте адрес Worker или настройки доступа.': 'Access to this domain is forbidden by the server. Check the Worker URL or access settings.',
@@ -827,6 +841,15 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Сообщения': 'Messages',
     'Обновление через {time}': 'Resets in {time}',
     'Поделиться ссылкой': 'Share link',
+    'Поделиться': 'Share',
+    'Поделиться чатом': 'Share chat',
+    'Добавьте сообщения, чтобы поделиться диалогом': 'Add messages to share this chat',
+    'Диалог слишком большой для ссылки.': 'The chat is too large for a link.',
+    'Не удалось создать ссылку на диалог.': 'Could not create a chat link.',
+    '🔗 Ссылка на диалог скопирована! Отправьте её другу — он сможет продолжить чат у себя': '🔗 Chat link copied! Send it to a friend — they can continue the chat on their own',
+    'Общий диалог': 'Shared chat',
+    'Общий диалог открыт в вашем браузере.': 'Shared chat opened in your browser.',
+    'Не удалось открыть общий диалог. Проверьте ссылку.': 'Could not open the shared chat. Check the link.',
     'Ссылка скопирована — отправьте другу': 'Link copied — send it to a friend',
     'Очистить текущий чат': 'Clear current chat',
     'Текущий чат очищен': 'Current chat cleared',
@@ -916,6 +939,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     brandName: $('brand-name'),
     brandStatus: $('brand-status'),
     currentChatTitle: $('current-chat-title'),
+    chatShareButton: $('chat-share-button'),
     themeToggle: $('theme-toggle'),
     sidebarThemeToggle: $('sidebar-theme-toggle'),
     languageToggle: $('language-toggle'),
@@ -1000,6 +1024,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     memoryClearButton: $('memory-clear-button'),
     limitsButton: $('limits-button'),
     limitsModal: $('limits-modal'),
+    limitExhaustedModal: $('limit-exhausted-modal'),
     legalInfoButton: $('legal-info-button'),
     scratchpadToggle: $('scratchpad-toggle'),
     scratchpadPanel: $('scratchpad-panel'),
@@ -2775,6 +2800,187 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       ? '✨ Join Quasar AI — a Russian AI platform that works without a VPN.'
       : '✨ Присоединяйся к Quasar AI — российской ИИ-платформе, которая работает без VPN.';
     copyText(`${invitation}\n${QUASAR_SHARE_URL}`, 'Ссылка скопирована — отправьте другу');
+  }
+
+  function shareBytesToBase64Url(bytes) {
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  function shareBase64UrlToBytes(value) {
+    const base64 = String(value || '').replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return bytes;
+  }
+
+  function shareStringToBytes(value) {
+    const bytes = new Uint8Array(value.length);
+    for (let index = 0; index < value.length; index += 1) bytes[index] = value.charCodeAt(index) & 255;
+    return bytes;
+  }
+
+  function encodeSharedTextFallback(text) {
+    const binary = encodeURIComponent(text).replace(/%([0-9A-F]{2})/gi, (match, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+    return shareBytesToBase64Url(shareStringToBytes(binary));
+  }
+
+  function decodeSharedTextFallback(encoded) {
+    const bytes = shareBase64UrlToBytes(encoded);
+    let encodedText = '';
+    for (const byte of bytes) encodedText += `%${byte.toString(16).padStart(2, '0')}`;
+    return decodeURIComponent(encodedText);
+  }
+
+  async function encodeSharedChatPayload(payload) {
+    const json = JSON.stringify(payload);
+    if (typeof window.CompressionStream === 'function' && typeof window.DecompressionStream === 'function') {
+      try {
+        const stream = new Blob([json]).stream().pipeThrough(new window.CompressionStream('deflate-raw'));
+        const buffer = await new Response(stream).arrayBuffer();
+        return `z${shareBytesToBase64Url(new Uint8Array(buffer))}`;
+      } catch (error) {}
+    }
+    return `e${encodeSharedTextFallback(json)}`;
+  }
+
+  async function decodeSharedChatPayload(encoded) {
+    const type = encoded.charAt(0);
+    const data = encoded.slice(1);
+    if (type === 'z' && typeof window.DecompressionStream === 'function') {
+      try {
+        const bytes = shareBase64UrlToBytes(data);
+        const stream = new Blob([bytes]).stream().pipeThrough(new window.DecompressionStream('deflate-raw'));
+        const text = await new Response(stream).text();
+        return JSON.parse(text);
+      } catch (error) {}
+    }
+    if (type === 'e') return JSON.parse(decodeSharedTextFallback(data));
+    throw new Error('INVALID_SHARE_PAYLOAD');
+  }
+
+  function createSharedChatPayload(chat) {
+    return {
+      v: 1,
+      t: String(chat.title || '').slice(0, 80),
+      m: chat.messages.slice(-SHARE_MAX_MESSAGES).map((message) => {
+        const attachment = message.attachment;
+        return {
+          r: message.role === 'user' ? 'u' : 'a',
+          c: String(message.content || ''),
+          d: Number(message.createdAt) || Date.now(),
+          ...(attachment ? {
+            a: {
+              n: String(attachment.name || '').slice(0, 255),
+              t: attachment.type === 'image' ? 'i' : 'f',
+              m: String(attachment.mime || '').slice(0, 100),
+              x: attachment.type === 'file' ? String(attachment.text || '').slice(0, 20000) : ''
+            }
+          } : {})
+        };
+      })
+    };
+  }
+
+  function normalizeSharedAttachment(value) {
+    if (!value || typeof value !== 'object') return null;
+    const name = String(value.n || 'attachment').slice(0, 255);
+    const mime = String(value.m || '').slice(0, 100);
+    if (value.t === 'i') {
+      const label = currentLanguage === 'en' ? '[Image:' : '[Изображение:';
+      return { type: 'file', name, mime, size: 0, text: `${label} ${name}]` };
+    }
+    if (value.t === 'f' && value.x) {
+      return { type: 'file', name, mime, size: 0, text: String(value.x).slice(0, 20000) };
+    }
+    return null;
+  }
+
+  function createImportedSharedChat(payload) {
+    if (!payload || payload.v !== 1 || !Array.isArray(payload.m)) throw new Error('INVALID_SHARE_PAYLOAD');
+    const messages = payload.m.slice(-SHARE_MAX_MESSAGES).map((message) => {
+      if (!message || !['u', 'a'].includes(message.r)) return null;
+      return {
+        id: createId(),
+        role: message.r === 'u' ? 'user' : 'assistant',
+        content: String(message.c || ''),
+        createdAt: Number(message.d) || Date.now(),
+        attachment: normalizeSharedAttachment(message.a)
+      };
+    }).filter(Boolean);
+    if (!messages.length) throw new Error('EMPTY_SHARE_PAYLOAD');
+    const now = Date.now();
+    const sharedLabel = t('Общий диалог');
+    const title = `${String(payload.t || sharedLabel).slice(0, 60)} (${sharedLabel})`;
+    return normalizeChats([{
+      id: createId(),
+      title,
+      titleManual: true,
+      createdAt: now,
+      updatedAt: now,
+      pinned: false,
+      projectId: null,
+      feedbackSignal: null,
+      messages
+    }])[0];
+  }
+
+  function clearSharedChatHash() {
+    if (!window.location.hash.startsWith('#share=')) return;
+    try {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    } catch (error) {
+      window.location.hash = '';
+    }
+  }
+
+  async function shareActiveChat() {
+    const chat = getActiveChat();
+    if (!chat || !chat.messages.length) {
+      showToast('Добавьте сообщения, чтобы поделиться диалогом', 'warning');
+      return;
+    }
+    try {
+      const encoded = await encodeSharedChatPayload(createSharedChatPayload(chat));
+      const url = `${window.location.origin}${window.location.pathname}#share=${encoded}`;
+      if (url.length > SHARE_MAX_HASH_LENGTH) {
+        showToast('Диалог слишком большой для ссылки.', 'warning');
+        return;
+      }
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: chat.title, text: t('Общий диалог'), url });
+          return;
+        } catch (error) {
+          if (error && error.name === 'AbortError') return;
+        }
+      }
+      await copyText(url, '🔗 Ссылка на диалог скопирована! Отправьте её другу — он сможет продолжить чат у себя');
+    } catch (error) {
+      showToast('Не удалось создать ссылку на диалог.', 'error');
+    }
+  }
+
+  async function importSharedChatFromHash() {
+    const hash = window.location.hash;
+    if (!hash.startsWith('#share=')) return;
+    const encoded = hash.slice('#share='.length);
+    clearSharedChatHash();
+    try {
+      if (!encoded || encoded.length > SHARE_MAX_HASH_LENGTH) throw new Error('INVALID_SHARE_PAYLOAD');
+      const payload = await decodeSharedChatPayload(encoded);
+      const sharedChat = createImportedSharedChat(payload);
+      chats.unshift(sharedChat);
+      activeChatId = sharedChat.id;
+      saveChats();
+      renderAll();
+      showToast('Общий диалог открыт в вашем браузере.', 'success');
+    } catch (error) {
+      showToast('Не удалось открыть общий диалог. Проверьте ссылку.', 'error');
+    }
   }
 
   function showCopiedAction(button) {
@@ -6349,14 +6555,7 @@ body{display:grid;place-items:center;padding:24px}
     if (getPlan().unlimited) return true;
     const exhausted = getRequiredDailyLimits(mode, model).filter((item) => (Number(usage[item.key]) || 0) >= item.limit);
     if (!exhausted.length) return true;
-    const details = {
-      ru: exhausted.map((item) => `${item.label} (${Number(usage[item.key]) || 0} / ${item.limit})`).join(', '),
-      en: exhausted.map((item) => `${I18N_EN[item.label] || item.label} (${Number(usage[item.key]) || 0} / ${item.limit})`).join(', ')
-    };
-    showToast('Лимит тарифа исчерпан: {details}.', 'warning', {
-      label: 'Лимиты Free',
-      onClick: openFreeLimits
-    }, { details });
+    openLimitExhausted();
     return false;
   }
 
@@ -7850,6 +8049,24 @@ body{display:grid;place-items:center;padding:24px}
     openModal('limits-modal');
   }
 
+  function openLimitExhausted() {
+    if (!refs.limitExhaustedModal) {
+      openFreeLimits();
+      return;
+    }
+    if (!refs.limitExhaustedModal.hidden) return;
+    closeVisibleModals();
+    openModal('limit-exhausted-modal');
+  }
+
+  function selectPaywallPlan(planId) {
+    const plan = QUASAR_PLANS[planId];
+    if (!plan) return;
+    closeModal('limit-exhausted-modal');
+    openFreeLimits();
+    showToast(`${plan.label}: ${plan.price}. Оплата пока не подключена. Условия выбранного тарифа открыты.`, 'info');
+  }
+
   function duplicateChat(chatId) {
     const chat = chats.find((item) => item.id === chatId);
     if (!chat) return;
@@ -8650,6 +8867,7 @@ body{display:grid;place-items:center;padding:24px}
     });
     if (refs.clearPromptRole) refs.clearPromptRole.addEventListener('click', () => setPromptRole(null));
     if (refs.shareButton) refs.shareButton.addEventListener('click', shareQuasar);
+    if (refs.chatShareButton) refs.chatShareButton.addEventListener('click', shareActiveChat);
     refs.chatForm.addEventListener('submit', (event) => {
       event.preventDefault();
       sendMessage();
@@ -8888,6 +9106,10 @@ body{display:grid;place-items:center;padding:24px}
       const plan = QUASAR_PLANS[button.dataset.planInfo];
       if (!plan) return;
       showToast(`${plan.label}: ${plan.price}. Оплата скоро откроется; лимиты и условия будут доступны после запуска платежей.`, 'info');
+    });
+    if (refs.limitExhaustedModal) refs.limitExhaustedModal.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-paywall-plan]');
+      if (button) selectPaywallPlan(button.dataset.paywallPlan);
     });
     if (refs.projectsToggle) refs.projectsToggle.addEventListener('click', () => {
       projectsCollapsed = !projectsCollapsed;
@@ -10504,6 +10726,7 @@ body{display:grid;place-items:center;padding:24px}
       });
     }
     refreshIcons();
+    importSharedChatFromHash();
   }
 
   init();
