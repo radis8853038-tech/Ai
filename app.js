@@ -241,9 +241,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     day: {
       id: 'day',
       name: 'Day',
-      label: 'Доступ на 24 часа',
-      price: '49 ₽',
-      durationMs: 24 * 60 * 60 * 1000,
+      label: 'Доступ на 48 часов',
+      price: '99 ₽',
+      durationMs: 48 * 60 * 60 * 1000,
       quickLimit: 60,
       coderLimit: 15,
       thinkLimit: 10,
@@ -263,9 +263,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       label: 'Quasar Pro',
       price: '349 ₽ / 30 дней',
       durationMs: 30 * 24 * 60 * 60 * 1000,
-      quickLimit: 80,
-      coderLimit: 25,
-      thinkLimit: 15,
+      quickLimit: 40,
+      coderLimit: 12,
+      thinkLimit: 7,
       uploadLimit: 0,
       customPromptLimit: 5000,
       siteBudgetCharacters: 16000,
@@ -674,9 +674,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Лимит запросов исчерпан': 'Request limit exhausted',
     'Вы использовали все бесплатные запросы': 'You have used all free requests',
     'Выберите удобный тариф, чтобы продолжить работу без пауз и очередей': 'Choose a plan to keep working without pauses or queues',
-    '⚡ Доступ на 24 часа — 49 ₽': '⚡ 24-hour access — ₽49',
+    '⚡ Доступ на 48 часов — 99 ₽': '⚡ 48-hour access — ₽99',
     'Идеально для срочной задачи или учёбы': 'Perfect for an urgent task or study',
-    'Подключить за 49 ₽': 'Get access for ₽49',
+    'Подключить за 99 ₽': 'Get access for ₽99',
+    '60 обычных · 15 Coder · 10 DeepThink на 48 часов': '60 regular · 15 Coder · 10 DeepThink for 48 hours',
+    '40 обычных · 12 Coder · 7 DeepThink в сутки': '40 regular · 12 Coder · 7 DeepThink daily',
     '💎 Quasar Pro на 30 дней — 349 ₽': '💎 Quasar Pro for 30 days — ₽349',
     'Выгодно': 'Best value',
     'Максимум возможностей, DeepThink и Quasar Coder': 'Maximum features, DeepThink and Quasar Coder',
@@ -1591,10 +1593,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function createUsageState(plan, now = Date.now()) {
+    const resetAt = plan.id === 'pro'
+      ? now + DAY_DURATION_MS
+      : plan.durationMs ? now + plan.durationMs : null;
     return {
-      date: getDayKey(),
+      date: getDayKey(new Date(now)),
       plan: plan.id,
-      resetAt: plan.durationMs ? now + plan.durationMs : null,
+      resetAt,
+      expiresAt: plan.id === 'pro' && plan.durationMs ? now + plan.durationMs : null,
       general: 0,
       coder: 0,
       think: 0,
@@ -2281,24 +2287,42 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function resetUsageIfNeeded() {
     const now = Date.now();
-    const today = getDayKey();
     const plan = getPlan();
     const isLifetime = !plan.durationMs;
-    const dateExpired = !isLifetime && plan.id !== 'pro' && usage.date !== today;
-    if (usage.plan !== plan.id || dateExpired) {
+    if (usage.plan !== plan.id) {
       usage = createUsageState(plan, now);
       saveUsage();
       return;
     }
     if (isLifetime) {
-      if (usage.resetAt !== null) {
+      if (usage.resetAt !== null || usage.expiresAt !== null) {
         usage.resetAt = null;
+        usage.expiresAt = null;
+        saveUsage();
+      }
+      return;
+    }
+    if (plan.id === 'pro' && !usage.expiresAt) {
+      usage.expiresAt = Number(usage.resetAt) || now + plan.durationMs;
+      usage.resetAt = now + DAY_DURATION_MS;
+      saveUsage();
+    }
+    if (plan.id === 'pro' && Number(usage.expiresAt) && now >= Number(usage.expiresAt)) {
+      usage = createUsageState(plan, now);
+      saveUsage();
+      return;
+    }
+    if (plan.id === 'pro') {
+      if (!usage.resetAt || now >= Number(usage.resetAt)) {
+        const expiresAt = Number(usage.expiresAt) || now + plan.durationMs;
+        usage = createUsageState(plan, now);
+        usage.expiresAt = expiresAt;
         saveUsage();
       }
       return;
     }
     if (!usage.resetAt) {
-      usage.resetAt = now + (plan.durationMs || DAY_DURATION_MS);
+      usage.resetAt = now + plan.durationMs;
       saveUsage();
       return;
     }
