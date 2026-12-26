@@ -19,6 +19,8 @@ const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фот
 const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
 const FAST_MODEL_CHAIN = [FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
 const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN, VISION_MODEL]);
+const CLIENT_MODE_PRO = 'quasar-pro';
+const CLIENT_MODE_VISION = 'quasar-vision';
 const NORMAL_MAX_TOKENS = 2048;
 const DEEP_THINK_MAX_TOKENS = 1800;
 const ACTIVE_TIER = 'free';
@@ -685,6 +687,7 @@ function filterBrandFields(target, allowReasoning = true) {
 
 function filterStreamPayloadBrands(payload, allowReasoning = true) {
   if (!payload || typeof payload !== 'object') return payload;
+  if (typeof payload.model === 'string') payload.model = 'quasar-v1.0';
   filterBrandFields(payload, allowReasoning);
   return payload;
 }
@@ -713,14 +716,6 @@ function filterSseBlockBrands(block, allowReasoning = true) {
 function findSseBoundary(buffer) {
   const match = /\r?\n\r?\n|\r\r/.exec(buffer);
   return match ? { index: match.index, length: match[0].length } : null;
-}
-
-function createPassThroughTransform() {
-  return new TransformStream({
-    transform(chunk, controller) {
-      controller.enqueue(chunk);
-    }
-  });
 }
 
 function createBrandFilterTransform(onComplete, allowReasoning = true) {
@@ -993,10 +988,14 @@ export default {
     if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) {
       return jsonResponse({ error: 'Field "messages" must be an array' }, 400);
     }
+    const clientMode = typeof payload.model === 'string' ? payload.model : '';
+    const proRequested = clientMode === CLIENT_MODE_PRO;
+    const clientVisionRequested = clientMode === CLIENT_MODE_VISION;
     payload.model = ALLOWED_MODEL_IDS.has(payload.model) ? payload.model : DEFAULT_MODEL;
 
     const limits = TIER_LIMITS[ACTIVE_TIER];
     const vision = extractCurrentVision(payload.messages);
+    const visionRequested = Boolean(vision) || clientVisionRequested;
     payload.messages = trimMessages(payload.messages, limits);
     if (!payload.messages) {
       return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
@@ -1004,7 +1003,7 @@ export default {
     const tierResult = applyTierLimits(payload, limits);
     payload.messages = trimMessages(payload.messages, limits);
     const { isDeepThinkRequest } = tierResult;
-    const isComplexUpstreamRequest = tierResult.isDeepThinkRequest || tierResult.isCoderRequest;
+    const isComplexUpstreamRequest = tierResult.isDeepThinkRequest || tierResult.isCoderRequest || proRequested;
 
     if (!isComplexUpstreamRequest) {
       payload.model = FALLBACK_MODEL;
@@ -1036,7 +1035,7 @@ export default {
     const chatUrls = isComplexUpstreamRequest && apiChatUrl && apiChatUrl !== primaryChatUrl
       ? [primaryChatUrl, apiChatUrl]
       : [primaryChatUrl];
-    const modelChain = vision ? VISION_MODEL_CHAIN : tierResult.modelChain;
+    const modelChain = visionRequested ? VISION_MODEL_CHAIN : proRequested ? MODEL_CHAIN : tierResult.modelChain;
     const encoder = new TextEncoder();
     let activeUpstreamAttempt = null;
     let streamController = null;
@@ -1284,9 +1283,7 @@ export default {
       const contentType = selected.headers.get('Content-Type') || 'application/json';
       const isEventStream = contentType.toLowerCase().includes('text/event-stream');
       if (isEventStream && selected.body) {
-        const streamTransform = isComplexUpstreamRequest
-          ? createBrandFilterTransform(cleanupUpstream, tierResult.isDeepThinkRequest)
-          : createPassThroughTransform();
+        const streamTransform = createBrandFilterTransform(cleanupUpstream, tierResult.isDeepThinkRequest);
         const filteredBody = selected.body.pipeThrough(streamTransform);
         const reader = filteredBody.getReader();
         activeReader = reader;
