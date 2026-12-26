@@ -848,6 +848,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Добавить': 'Add',
     'Факт добавлен': 'Fact added',
     'Факт уже сохранён': 'Fact already saved',
+    '✨ Такой пункт уже есть в вашей памяти — я его уже помню': '✨ This point is already in your memory — I already remember it',
+    'Я уже запомнил этот пункт ранее, поэтому не стал записывать его повторно 😊': 'I already remembered this point earlier, so I did not save it again 😊',
+    '✨ Обновил: {fact}': '✨ Updated: {fact}',
     'Скриншот прикреплён': 'Screenshot attached',
     'Спросите Quasar о чём угодно...': 'Ask Quasar anything...',
     'Изучаю ссылки...': 'Reading links...',
@@ -2007,20 +2010,100 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return `${labels[fact.category] || fact.category}: ${fact.value}`;
   }
 
+  const MEMORY_STOP_WORDS = new Set([
+    'я', 'мне', 'меня', 'мой', 'моя', 'моё', 'мое', 'моего', 'моей', 'мои', 'моих',
+    'это', 'что', 'в', 'во', 'на', 'и', 'а', 'но', 'да', 'нет', 'очень',
+    'для', 'с', 'со', 'у', 'из', 'по', 'о', 'об', 'как', 'так', 'же', 'ли',
+    'бы', 'есть', 'был', 'была', 'было', 'были', 'себя', 'сам', 'сама',
+    'само', 'свой', 'своя', 'своё', 'свое', 'свои'
+  ]);
+
+  function normalizeMemoryText(value) {
+    return String(value || '')
+      .toLocaleLowerCase()
+      .replace(/ё/g, 'е')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function memorySignificantWords(value) {
+    const words = normalizeMemoryText(value).split(' ').filter(Boolean);
+    const significant = words.filter((word) => !MEMORY_STOP_WORDS.has(word));
+    return significant.length ? significant : words;
+  }
+
+  function memoryFactsMatch(leftValue, rightValue) {
+    const left = normalizeMemoryText(leftValue);
+    const right = normalizeMemoryText(rightValue);
+    if (!left || !right) return false;
+    if (left === right) return true;
+    const leftTokens = left.split(' ');
+    const rightTokens = right.split(' ');
+    const leftNegated = leftTokens.some((word) => word === 'не' || word === 'нет');
+    const rightNegated = rightTokens.some((word) => word === 'не' || word === 'нет');
+    if (leftNegated !== rightNegated) return false;
+    const leftWords = memorySignificantWords(left);
+    const rightWords = memorySignificantWords(right);
+    const [shortWords, longWords] = leftWords.length <= rightWords.length
+      ? [leftWords, rightWords]
+      : [rightWords, leftWords];
+    return shortWords.length > 0 && shortWords.every((word) => longWords.includes(word));
+  }
+
+  function findMemoryMatch(value) {
+    const normalized = normalizeMemoryText(value);
+    let fuzzyIndex = -1;
+    for (let index = 0; index < userMemory.length; index += 1) {
+      const existing = normalizeMemoryText(userMemory[index].value);
+      if (existing === normalized) return index;
+      if (fuzzyIndex < 0 && memoryFactsMatch(value, userMemory[index].value)) fuzzyIndex = index;
+    }
+    return fuzzyIndex;
+  }
+
+  const MEMORY_CATEGORY_PATTERNS = {
+    name: /(?:зовут|имя|обращ)/iu,
+    age: /\d{1,3}\s*(?:лет|года|год)/iu,
+    city: /(?:живу|жиль|город|переех|из\s+города)/iu,
+    job: /(?:работаю|работа|должност)/iu,
+    study: /(?:учусь|учёба|учеба|учеб)/iu,
+    hobby: /(?:увлекаюсь|хобби|увлечен)/iu
+  };
+
+  function findMemoryCategoryMatch(category) {
+    const exactIndex = userMemory.findIndex((fact) => fact.category === category);
+    if (exactIndex >= 0) return exactIndex;
+    const pattern = MEMORY_CATEGORY_PATTERNS[category];
+    if (!pattern) return -1;
+    return userMemory.findIndex((fact) => {
+      if (fact.category !== 'note') return false;
+      const value = String(fact.value || '');
+      if (!pattern.test(value)) return false;
+      return !Object.entries(MEMORY_CATEGORY_PATTERNS).some(([otherCategory, otherPattern]) =>
+        otherCategory !== category && otherPattern.test(value));
+    });
+  }
+
   function extractUserMemoryFacts(text) {
     const source = String(text || '');
     const facts = [];
+    const updateRequested = /обнови|измени|исправь|переехал|переехала|теперь\s+я|на\s+самом\s+деле|мой\s+новый|моё\s+новое/iu.test(source);
     const add = (category, value) => {
       const normalized = String(value || '').replace(/\s+/g, ' ').trim();
-      if (normalized && !facts.some((fact) => fact.category === category && fact.value.toLowerCase() === normalized.toLowerCase())) {
-        facts.push({ category, value: normalized });
+      if (normalized && !facts.some((fact) => fact.category === category && memoryFactsMatch(fact.value, normalized))) {
+        facts.push({ category, value: normalized, update: updateRequested });
       }
     };
-    let match = source.match(/(?:меня зовут|моё имя|мое имя|зови меня)\s+([\p{L}][\p{L}\p{M}'’-]{1,39})/iu);
+    const addNote = (value) => {
+      const normalized = String(value || '').replace(/\s+/g, ' ').trim();
+      if (normalized && !facts.some((fact) => memoryFactsMatch(fact.value, normalized))) add('note', normalized);
+    };
+    let match = source.match(/(?:меня зовут|моё имя|мое имя|моё новое имя|мое новое имя|зови меня)\s+([\p{L}][\p{L}\p{M}'’-]{1,39})/iu);
     if (match) add('name', match[1]);
     match = source.match(/мне\s+(\d{1,3})\s*(?:лет|года|год)/iu);
     if (match) add('age', match[1]);
-    match = source.match(/(?:я живу в|я из города|мой город|я живу)\s+([\p{L}][\p{L}\p{M}'’-]{1,39})/iu);
+    match = source.match(/(?:я живу в|я из города|мой город|я живу|переехал в|переехала в|теперь живу в)\s+([\p{L}][\p{L}\p{M}'’-]{1,39})/iu);
     if (match) add('city', match[1]);
     const patterns = [
       ['job', /я работаю\s+([^,;.!?\n]{2,80})/iu],
@@ -2033,33 +2116,60 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     });
     match = source.match(/запомни меня как\s+([^,;.!?\n]{2,60})/iu);
     if (match) add('nickname', match[1]);
+    const tagged = source.match(/\[memory\]\s*([\s\S]*?)\s*\[\/memory\]/iu);
+    if (tagged) addNote(tagged[1]);
+    match = source.match(/(?:сохрани|запиши)\s+(?:в|на)\s+память\s*:?\s*([^,;.!?\n]{2,100})/iu);
+    if (match) addNote(match[1]);
     match = source.match(/запомни(?! меня как),?\s+(?:что\s+)?([^,;.!?\n]{2,100})/iu);
-    if (match) add('note', match[1]);
+    if (match) addNote(match[1]);
     return facts;
   }
 
   function saveUserMemoryFacts(facts) {
-    const saved = [];
-    facts.forEach((draft) => {
-      const existingIndex = userMemory.findIndex((fact) => fact.category === draft.category
-        && (['name', 'age', 'city'].includes(draft.category) || fact.value.toLowerCase() === draft.value.toLowerCase()));
-      if (existingIndex >= 0) {
-        const existing = userMemory[existingIndex];
-        if (existing.value.toLowerCase() === draft.value.toLowerCase()) return;
-        if (['name', 'age', 'city'].includes(draft.category)) {
-          userMemory[existingIndex] = { ...existing, value: draft.value, updatedAt: Date.now() };
-          saved.push(userMemory[existingIndex]);
+    const result = { saved: [], updated: [], duplicates: [] };
+    (Array.isArray(facts) ? facts : []).forEach((draft) => {
+      if (!draft || typeof draft.category !== 'string') return;
+      const value = String(draft.value || '').replace(/\s+/g, ' ').trim();
+      if (!value) return;
+      const categoryUpdate = ['name', 'age', 'city'].includes(draft.category);
+      const explicitUpdate = draft.update === true;
+      const updateRequested = categoryUpdate || explicitUpdate;
+      const categoryIndex = findMemoryCategoryMatch(draft.category);
+      const fuzzyIndex = findMemoryMatch(value);
+      const matchIndex = fuzzyIndex >= 0 ? fuzzyIndex : updateRequested && categoryIndex >= 0 ? categoryIndex : -1;
+      if (matchIndex >= 0) {
+        const existing = userMemory[matchIndex];
+        const exactMatch = normalizeMemoryText(existing.value) === normalizeMemoryText(value);
+        if (exactMatch || !updateRequested || (fuzzyIndex >= 0 && !explicitUpdate)) {
+          result.duplicates.push({ draft: { ...draft, value }, existing });
+          return;
         }
+        const updated = { ...existing, category: draft.category, value, updatedAt: Date.now() };
+        userMemory[matchIndex] = updated;
+        result.updated.push(updated);
         return;
       }
-      const fact = { id: createId(), category: draft.category, value: draft.value, createdAt: Date.now(), updatedAt: Date.now() };
+      const fact = { id: createId(), category: draft.category, value, createdAt: Date.now(), updatedAt: Date.now() };
       userMemory.push(fact);
-      saved.push(fact);
+      result.saved.push(fact);
     });
-    if (!saved.length) return;
-    writeStorage(STORAGE.memory, userMemory);
-    renderMemory();
-    showToast('🧠 Запомнил: {fact}', 'success', null, { fact: formatMemoryFact(saved[0]) });
+    if (result.saved.length || result.updated.length) {
+      writeStorage(STORAGE.memory, userMemory);
+      renderMemory();
+    }
+    return result;
+  }
+
+  function notifyMemoryResult(result, { manual = false } = {}) {
+    const primary = result.updated[0] || result.saved[0];
+    if (primary) {
+      showToast(result.updated.length ? '✨ Обновил: {fact}' : '🧠 Запомнил: {fact}', 'success', null, { fact: formatMemoryFact(primary) });
+    }
+    if (result.duplicates.length) {
+      showToast(manual
+        ? '✨ Такой пункт уже есть в вашей памяти — я его уже помню'
+        : 'Я уже запомнил этот пункт ранее, поэтому не стал записывать его повторно 😊', 'info');
+    }
   }
 
   function renderMemory() {
@@ -2271,13 +2381,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function addManualMemoryFact() {
     const value = refs.memoryAddInput.value.replace(/\s+/g, ' ').trim();
     if (!value) return;
-    const exists = userMemory.some((fact) => fact.category === 'note' && fact.value.toLocaleLowerCase() === value.toLocaleLowerCase());
-    if (exists) {
-      showToast('Факт уже сохранён', 'warning');
-      return;
-    }
-    saveUserMemoryFacts([{ category: 'note', value }]);
-    refs.memoryAddInput.value = '';
+    const result = saveUserMemoryFacts([{ category: 'note', value }]);
+    if (result.saved.length || result.updated.length) refs.memoryAddInput.value = '';
+    notifyMemoryResult(result, { manual: true });
   }
 
   function getUserMemoryContext() {
@@ -8210,7 +8316,10 @@ body{display:grid;place-items:center;padding:24px}
     if (quote) clearQuoteBar();
     if (options.siteContext) setSiteContext(userMessage, options.siteContext);
     chat.messages.push(userMessage);
-    if (appSettings.autoMemory) saveUserMemoryFacts(extractUserMemoryFacts(text));
+    if (appSettings.autoMemory) {
+      const memoryResult = saveUserMemoryFacts(extractUserMemoryFacts(text));
+      notifyMemoryResult(memoryResult);
+    }
     if (firstUserMessage && !chat.titleManual && isDefaultChatTitle(chat.title)) chat.title = makeTitle(text, attachment);
     chat.updatedAt = Date.now();
     if (!hasOverride) {
