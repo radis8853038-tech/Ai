@@ -101,6 +101,7 @@ const SITE_READER_MAX_HTML_BYTES = 1500000;
 const SITE_READER_MAX_URL_LENGTH = 2048;
 const SITE_READER_MAX_TEXT_CHARACTERS = 15000;
 const SITE_READER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+const SEARCH_USER_AGENT = 'Mozilla/5.0';
 const SEARCH_TIMEOUT_MS = 12000;
 const SEARCH_MAX_RESULTS = 5;
 
@@ -202,7 +203,7 @@ function stripHtmlToText(html) {
     .trim();
 }
 
-async function fetchTextWithTimeout(url, requestSignal) {
+async function fetchTextWithTimeout(url, requestSignal, userAgent = SITE_READER_USER_AGENT) {
   const controller = new AbortController();
   const removeAbortListener = forwardAbortSignal(requestSignal, controller);
   let timedOut = false;
@@ -216,7 +217,7 @@ async function fetchTextWithTimeout(url, requestSignal) {
       headers: {
         'Accept': 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8',
         'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8',
-        'User-Agent': SITE_READER_USER_AGENT
+        'User-Agent': userAgent
       },
       signal: controller.signal,
       cache: 'no-store'
@@ -363,21 +364,23 @@ function decodeSearchResultUrl(href) {
 function parseDdgResults(html) {
   const results = [];
   const snippets = [];
-  const snippetRegex = /<([a-z]+)\b[^>]*class="result__snippet[^"]*"[^>]*>([\s\S]*?)<\/\1>/gi;
+  const source = String(html || '');
+  const snippetRegex = /<([a-z]+)\b[^>]*class=(["'])[^"']*(?:result__snippet|result-snippet)[^"']*\2[^>]*>([\s\S]*?)<\/\1>/gi;
   let snippetMatch;
-  while ((snippetMatch = snippetRegex.exec(html)) !== null) {
-    snippets.push(stripHtmlToText(snippetMatch[2]));
+  while ((snippetMatch = snippetRegex.exec(source)) !== null) {
+    snippets.push(stripHtmlToText(snippetMatch[3]));
   }
   const anchorRegex = /<a\b[^>]*>[\s\S]*?<\/a>/gi;
   let anchorMatch;
   let snippetIndex = 0;
-  while ((anchorMatch = anchorRegex.exec(html)) !== null && results.length < SEARCH_MAX_RESULTS) {
+  while ((anchorMatch = anchorRegex.exec(source)) !== null && results.length < SEARCH_MAX_RESULTS) {
     const tag = anchorMatch[0];
-    if (!tag.includes('result__a')) continue;
-    const hrefMatch = tag.match(/href="([^"]+)"/i);
+    const openingTag = tag.match(/^<a\b[^>]*>/i);
+    if (!openingTag || !/(?:result__a|result-link)/i.test(openingTag[0])) continue;
+    const hrefMatch = openingTag[0].match(/\bhref=(["'])(.*?)\1/i);
     if (!hrefMatch) continue;
-    const url = decodeSearchResultUrl(hrefMatch[1].replace(/&amp;/g, '&'));
-    const title = stripHtmlToText(tag.replace(/^<a\b[^>]*>/i, '').replace(/<\/a>$/i, ''));
+    const url = decodeSearchResultUrl(hrefMatch[2].replace(/&amp;/g, '&'));
+    const title = stripHtmlToText(tag.slice(openingTag[0].length, -4));
     if (!url || !title || !/^https?:\/\//i.test(url)) continue;
     results.push({ url, title, snippet: snippets[snippetIndex] || '' });
     snippetIndex += 1;
@@ -435,20 +438,27 @@ function parseJinaSearchResults(text) {
 
 async function webSearch(query, requestSignal) {
   try {
-    const html = await fetchTextWithTimeout(`https://www.bing.com/search?q=${encodeURIComponent(query)}&setlang=ru&cc=ru`, requestSignal);
-    const results = parseBingResults(html);
-    if (results.length) return results;
-  } catch (error) {
-    if (requestSignal.aborted) throw error;
-  }
-  try {
-    const html = await fetchTextWithTimeout(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, requestSignal);
+    const html = await fetchTextWithTimeout(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, requestSignal, SEARCH_USER_AGENT);
     const results = parseDdgResults(html);
     if (results.length) return results;
   } catch (error) {
     if (requestSignal.aborted) throw error;
   }
-  const text = await fetchTextWithTimeout(`https://s.jina.ai/${encodeURIComponent(query)}`, requestSignal);
+  try {
+    const html = await fetchTextWithTimeout(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`, requestSignal, SEARCH_USER_AGENT);
+    const results = parseDdgResults(html);
+    if (results.length) return results;
+  } catch (error) {
+    if (requestSignal.aborted) throw error;
+  }
+  try {
+    const html = await fetchTextWithTimeout(`https://www.bing.com/search?q=${encodeURIComponent(query)}&setlang=ru&cc=ru`, requestSignal, SEARCH_USER_AGENT);
+    const results = parseBingResults(html);
+    if (results.length) return results;
+  } catch (error) {
+    if (requestSignal.aborted) throw error;
+  }
+  const text = await fetchTextWithTimeout(`https://s.jina.ai/${encodeURIComponent(query)}`, requestSignal, SEARCH_USER_AGENT);
   return parseJinaSearchResults(text);
 }
 
