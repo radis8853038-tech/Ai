@@ -23,6 +23,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   };
   const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male, created by the Russian Quasar team. Reply in first person male forms ("I am ready", "I helped"), clearly, balanced and to the point.`;
   const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} Write clean, fully working code without placeholders.`;
+  const CHAT_TITLE_TAG = '[[TITLE:';
+  const CHAT_TITLE_INSTRUCTION = 'В самой первой строке ответа укажи короткое точное название этого чата (2–4 слова на русском) строго в формате [[TITLE: Название чата]], а со следующей строки сразу дай свой обычный ответ.';
   const STORAGE = {
     chats: 'quasar_chats_v1',
     activeChat: 'quasar_active_chat_v1',
@@ -3013,6 +3015,15 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       const title = item && item.querySelector('.chat-open > span');
       if (title) typewriterText(title, chat.title);
     });
+  }
+
+  function applyModelChatTitle(chat, title) {
+    const clean = String(title || '').replace(/\s+/g, ' ').trim();
+    if (!clean || !chat || chat.titleManual) return;
+    chat.title = clean.length > 60 ? `${clean.slice(0, 59)}…` : clean;
+    chat.updatedAt = Date.now();
+    saveChats();
+    if (activeChatId === chat.id) queueChatTitleAnimation(chat.id);
   }
 
   function showToast(message, type = 'info', action = null, vars = {}) {
@@ -7179,9 +7190,34 @@ body{display:grid;place-items:center;padding:24px}
     scheduleStreamRender();
   }
 
+  function checkTitleTag(state) {
+    const buffer = state.pending;
+    const tag = CHAT_TITLE_TAG;
+    if (!buffer) return 'wait';
+    if (buffer.startsWith(tag)) {
+      const end = buffer.indexOf(']]', tag.length);
+      if (end === -1) {
+        if (buffer.length <= 300) return 'wait';
+        state.titleTagPending = false;
+        return 'continue';
+      }
+      const title = buffer.slice(tag.length, end).trim();
+      state.pending = buffer.slice(end + 2).replace(/^\r?\n/, '');
+      state.titleTagPending = false;
+      applyModelChatTitle(state.chat, title);
+      return 'continue';
+    }
+    if (buffer.length < tag.length && tag.startsWith(buffer)) return 'wait';
+    if (!buffer.startsWith('<')) state.titleTagPending = false;
+    return 'continue';
+  }
+
   function processContent(state, delta) {
     state.pending += delta;
     while (true) {
+      if (state.titleTagPending && !state.inThink && state.content === '') {
+        if (checkTitleTag(state) === 'wait') break;
+      }
       if (!state.inThink) {
         const start = state.pending.indexOf('<think>');
         if (start === -1) {
@@ -7409,6 +7445,21 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function finalizeStream(state) {
+    if (state.titleTagPending && !state.inThink && state.content === '') {
+      const buffer = state.pending;
+      if (buffer.startsWith(CHAT_TITLE_TAG)) {
+        const end = buffer.indexOf(']]', CHAT_TITLE_TAG.length);
+        if (end !== -1) {
+          applyModelChatTitle(state.chat, buffer.slice(CHAT_TITLE_TAG.length, end).trim());
+          state.pending = buffer.slice(end + 2).replace(/^\r?\n/, '');
+        } else {
+          state.pending = '';
+        }
+      } else if (CHAT_TITLE_TAG.startsWith(buffer)) {
+        state.pending = '';
+      }
+      state.titleTagPending = false;
+    }
     if (state.pending) {
       if (state.inThink) appendReasoning(state, state.pending);
       else appendContent(state, state.pending);
@@ -7936,7 +7987,8 @@ body{display:grid;place-items:center;padding:24px}
     continuationMessage = null,
     regenerationMessage = null,
     requestStartedPerf = performance.now(),
-    requestStartedAt = Date.now()
+    requestStartedAt = Date.now(),
+    titleInstruction = false
   } = {}) {
     if (!requireAuth()) return;
     if (!acquireRequestLock()) return;
@@ -8017,6 +8069,7 @@ body{display:grid;place-items:center;padding:24px}
     const state = createStreamState(chat, assistantMessage, isContinuation, requestMode === 'think');
     state.requestStartedPerf = requestStartedPerf;
     state.requestStartedAt = requestStartedAt;
+    state.titleTagPending = titleInstruction === true;
     const isComplexRequest = requestMode === 'think' || requestSelectedModel === 'coder';
     state.streamStallTimeoutMs = isComplexRequest ? COMPLEX_STREAM_STALL_TIMEOUT_MS : STREAM_STALL_TIMEOUT_MS;
     state.initialStreamStallTimeoutMs = isComplexRequest ? COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS : INITIAL_STREAM_STALL_TIMEOUT_MS;
@@ -8025,7 +8078,8 @@ body{display:grid;place-items:center;padding:24px}
     const initialFinishReason = assistantMessage.finishReason;
     const controller = new AbortController();
     const requestModel = assistantMessage.model;
-    const systemPrompt = getSystemPrompt({ model: requestSelectedModel, language: requestLanguage, mode: requestMode });
+    const baseSystemPrompt = getSystemPrompt({ model: requestSelectedModel, language: requestLanguage, mode: requestMode });
+    const systemPrompt = titleInstruction ? `${baseSystemPrompt}\n\n${CHAT_TITLE_INSTRUCTION}` : baseSystemPrompt;
     const requestContextOptions = { model: requestSelectedModel, language: requestLanguage, mode: requestMode };
     const initialRequestMessages = isContinuation
       ? buildContinuationRequestMessages(chat, assistantMessage, systemPrompt, requestContextOptions)
@@ -8423,6 +8477,10 @@ body{display:grid;place-items:center;padding:24px}
       const memoryResult = saveUserMemoryFacts(extractUserMemoryFacts(text));
       if (hasExplicitMemoryRequest(text)) notifyMemoryResult(memoryResult);
     }
+    const titleInstruction = firstUserMessage
+      && !chat.titleManual
+      && isDefaultChatTitle(chat.title)
+      && !chat.messages.some((message) => message.role === 'assistant');
     if (firstUserMessage && !chat.titleManual && isDefaultChatTitle(chat.title)) chat.title = makeTitle(text, attachment);
     chat.updatedAt = Date.now();
     if (!hasOverride) {
@@ -8438,7 +8496,8 @@ body{display:grid;place-items:center;padding:24px}
     await requestAssistant(chat, {
       siteContext: options.siteContext || null,
       requestStartedPerf,
-      requestStartedAt
+      requestStartedAt,
+      titleInstruction
     });
   }
 
