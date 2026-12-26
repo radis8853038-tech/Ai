@@ -170,6 +170,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const PREVIEW_HTML_TAG_RE = /<!doctype|<html|<head|<body|<div|<span|<canvas|<button|<style|<script|<svg/i;
   const DEFAULT_MODEL = 'deepseek-v4-pro';
   const FLASH_MODEL = 'deepseek-v4-1-flash';
+  const ANSWER_STATS_CONTEXT_WINDOW_TOKENS = 64000;
+  const ANSWER_STATS_CHARACTERS_PER_TOKEN = 3.2;
   const NORMAL_MAX_TOKENS = 2048;
   const DEEP_THINK_MAX_TOKENS = 1800;
   const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
@@ -684,6 +686,21 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Максимум возможностей, DeepThink и Quasar Coder': 'Maximum features, DeepThink and Quasar Coder',
     'Выбрать Pro — 349 ₽': 'Choose Pro — ₽349',
     'Статистика токенов и времени': 'Token and timing statistics',
+    'Статистика ответа': 'Answer statistics',
+    'Вход (Контекст запроса)': 'Input (Request context)',
+    'Выход (Ответ ассистента)': 'Output (Assistant answer)',
+    'Использование': 'Usage',
+    'Состояние кэша': 'Cache status',
+    'Попадание в кэш': 'Cache hit',
+    'Новый контекст': 'New context',
+    'Скорость генерации': 'Generation speed',
+    'Тайминги генерации (по шагам)': 'Generation timings (by step)',
+    'Первый токен (TTFB)': 'First token (TTFB)',
+    'Фаза размышлений (DeepThink)': 'Reasoning phase (DeepThink)',
+    'Первые 20 строк ответа': 'First 20 answer lines',
+    'Общее время ответа': 'Total answer time',
+    'Использование контекста к текущему ходу:': 'Context usage for the current turn:',
+    'ток/сек': 'tok/s',
     'Входные токены': 'Input tokens',
     'Выходные токены': 'Output tokens',
     'весь контекст': 'entire context',
@@ -1654,6 +1671,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return {
       promptTokens: number('promptTokens'),
       completionTokens: number('completionTokens'),
+      promptCacheHitTokens: number('promptCacheHitTokens'),
       inputTokensSource: value.inputTokensSource === 'api' ? 'api' : 'estimate',
       outputTokensSource: value.outputTokensSource === 'api' ? 'api' : 'estimate',
       ttfbMs: number('ttfbMs'),
@@ -1661,6 +1679,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       first20LinesMs: number('first20LinesMs'),
       totalMs: number('totalMs'),
       tokensPerSecond: number('tokensPerSecond'),
+      contextWindowTokens: number('contextWindowTokens'),
       requestStartedAt: number('requestStartedAt'),
       completedAt: number('completedAt')
     };
@@ -5260,104 +5279,148 @@ body{display:grid;place-items:center;padding:24px}
     return container;
   }
 
-  function getGenerationModeLabel(message) {
-    if (message.generationMode) return message.generationMode;
-    if (message.mode === 'think') return 'DeepThink';
-    if (message.selectedModel === 'coder') return 'Coder';
-    if (message.model === DEFAULT_MODEL) return 'Quasar Pro';
-    return 'Quasar Flash';
+  function formatStatsNumber(value) {
+    if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return '—';
+    return Number(value).toLocaleString(currentLanguage === 'en' ? 'en-US' : 'ru-RU', { maximumFractionDigits: 0 });
+  }
+
+  function formatStatsTokens(value) {
+    const formatted = formatStatsNumber(value);
+    return formatted === '—' ? '—' : `${formatted} tokens`;
   }
 
   function formatStatsDuration(value) {
-    if (value === null || value === undefined) return '—';
-    return `${(value / 1000).toFixed(1)} ${currentLanguage === 'en' ? 's' : 'сек'}`;
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
+    return `${(Number(value) / 1000).toFixed(2)} ${currentLanguage === 'en' ? 's' : 'сек'}`;
   }
 
-  function createAnswerStatsCard(message) {
+  function formatStatsSpeed(value) {
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
+    return `${Number(value).toFixed(1)} ${t('ток/сек')}`;
+  }
+
+  function getAnswerStatsContextWindow(stats) {
+    return stats?.contextWindowTokens || ANSWER_STATS_CONTEXT_WINDOW_TOKENS;
+  }
+
+  function getAnswerStatsContextPercent(stats) {
+    if (!stats || stats.promptTokens === null || stats.promptTokens === undefined) return null;
+    const promptTokens = Number(stats.promptTokens);
+    const contextWindow = Number(getAnswerStatsContextWindow(stats));
+    if (!Number.isFinite(promptTokens) || !Number.isFinite(contextWindow) || contextWindow <= 0) return null;
+    return Math.min(100, Math.max(0, (promptTokens / contextWindow) * 100));
+  }
+
+  function formatStatsPercent(value) {
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
+    return `${Number(Number(value).toFixed(1))}%`;
+  }
+
+  function createAnswerStatsModalContent(message) {
     const stats = normalizeMessageStats(message.stats);
-    const card = document.createElement('section');
-    card.className = 'answer-stats-card';
-    card.hidden = true;
-    card.id = `answer-stats-${String(message.id).replace(/[^a-zA-Z0-9_-]/g, '') || 'message'}`;
-    card.setAttribute('aria-label', t('Статистика токенов и времени'));
-    const tokens = document.createElement('div');
-    tokens.className = 'answer-stats-tokens';
-    const addToken = (label, value, source, hint) => {
-      const box = document.createElement('div');
-      box.className = 'answer-stat-token';
+    const content = document.createElement('div');
+    content.className = 'answer-stats-modal-content';
+    const makeCard = (title, className) => {
+      const card = document.createElement('section');
+      card.className = `answer-stats-modal-section ${className}`;
+      const heading = document.createElement('h3');
+      heading.textContent = title;
+      card.append(heading);
+      return card;
+    };
+    const addRow = (card, label, value, className = '') => {
+      const row = document.createElement('div');
+      row.className = `answer-stats-modal-row ${className}`.trim();
       const caption = document.createElement('span');
       caption.textContent = label;
-      const number = document.createElement('strong');
-      number.textContent = value === null || value === undefined ? '—' : String(value);
-      const meta = document.createElement('small');
-      meta.textContent = stats
-        ? `${hint} · ${source === 'api' ? t('API') : t('локальная оценка')}`
-        : hint;
-      box.append(caption, number, meta);
-      tokens.append(box);
+      const result = document.createElement('strong');
+      result.textContent = value;
+      row.append(caption, result);
+      card.append(row);
     };
-    addToken(t('Входные токены'), stats?.promptTokens, stats?.inputTokensSource, t('весь контекст'));
-    addToken(t('Выходные токены'), stats?.completionTokens, stats?.outputTokensSource, t('ответ + мысли'));
+
+    const inputCard = makeCard(t('Вход (Контекст запроса)'), 'answer-stats-input-card');
+    addRow(inputCard, t('Использование'), formatStatsTokens(stats?.promptTokens), 'answer-stats-primary-metric');
+    const cacheHit = stats?.promptCacheHitTokens;
+    const cacheText = !stats
+      ? '—'
+      : Number(cacheHit) > 0
+        ? `${t('Попадание в кэш')} · ${formatStatsTokens(cacheHit)}`
+        : t('Новый контекст');
+    addRow(inputCard, t('Состояние кэша'), cacheText);
+
+    const outputCard = makeCard(t('Выход (Ответ ассистента)'), 'answer-stats-output-card');
+    addRow(outputCard, t('Использование'), formatStatsTokens(stats?.completionTokens), 'answer-stats-primary-metric');
+    const calculatedSpeed = stats && stats.completionTokens > 0 && stats.totalMs > 0
+      ? stats.completionTokens / (stats.totalMs / 1000)
+      : null;
+    addRow(outputCard, t('Скорость генерации'), formatStatsSpeed(stats?.tokensPerSecond ?? calculatedSpeed));
+
+    const timingsCard = makeCard(t('Тайминги генерации (по шагам)'), 'answer-stats-timings-card');
     const timings = document.createElement('ol');
     timings.className = 'answer-stats-timings';
-    const addTiming = (index, label, value) => {
+    const addTiming = (label, value) => {
       const item = document.createElement('li');
       const name = document.createElement('span');
-      name.textContent = `${index}. ${label}`;
+      name.textContent = label;
       const result = document.createElement('strong');
       result.textContent = value;
       item.append(name, result);
       timings.append(item);
     };
-    addTiming(1, t('Подключение и старт ответа (TTFB)'), formatStatsDuration(stats?.ttfbMs));
+    addTiming(t('Первый токен (TTFB)'), formatStatsDuration(stats?.ttfbMs));
     const thinking = !stats
       ? '—'
       : stats.thinkingMs === null
         ? t('Отключено')
         : formatStatsDuration(stats.thinkingMs);
-    addTiming(2, t('Фаза продумывания (DeepThink)'), thinking);
-    addTiming(3, t('Генерация первых 20 строк'), formatStatsDuration(stats?.first20LinesMs));
-    const speed = stats?.tokensPerSecond
-      ? ` · ~${Math.round(stats.tokensPerSecond)} ${currentLanguage === 'en' ? 'tok/s' : 'ток/с'}`
-      : '';
-    addTiming(4, t('Полная генерация ответа'), `${formatStatsDuration(stats?.totalMs)}${speed}`);
-    card.append(tokens, timings);
+    addTiming(t('Фаза размышлений (DeepThink)'), thinking);
+    addTiming(t('Первые 20 строк ответа'), formatStatsDuration(stats?.first20LinesMs));
+    addTiming(t('Общее время ответа'), formatStatsDuration(stats?.totalMs));
+    timingsCard.append(timings);
+    content.append(inputCard, outputCard, timingsCard);
+
     if (!stats) {
       const note = document.createElement('p');
       note.className = 'answer-stats-note';
       note.textContent = t('Для старых сообщений точные метрики не сохранены.');
-      card.append(note);
+      content.append(note);
     } else if (stats.inputTokensSource === 'estimate' || stats.outputTokensSource === 'estimate') {
       const note = document.createElement('p');
       note.className = 'answer-stats-note';
       note.textContent = t('API usage недоступен — токены показаны как локальная оценка.');
-      card.append(note);
+      content.append(note);
     }
-    if (getDisplayMessageContent(message)) {
-      const generationMetadata = createGenerationMetadata(message);
-      generationMetadata.classList.add('answer-stats-generation');
-      card.append(generationMetadata);
-    }
-    return card;
+    const contextCard = document.createElement('div');
+    contextCard.className = 'answer-stats-context-card';
+    const ring = document.createElement('div');
+    ring.className = 'answer-stats-ring';
+    ring.setAttribute('role', 'img');
+    ring.innerHTML = '<svg viewBox="0 0 44 44" aria-hidden="true"><circle class="answer-stats-ring-track" cx="22" cy="22" r="18"></circle><circle class="answer-stats-ring-value" cx="22" cy="22" r="18" pathLength="100"></circle></svg><span></span>';
+    const percent = getAnswerStatsContextPercent(stats);
+    const percentText = formatStatsPercent(percent);
+    ring.setAttribute('aria-label', `${t('Использование контекста к текущему ходу:')} ${percentText}`);
+    const ringValue = ring.querySelector('.answer-stats-ring-value');
+    if (ringValue) ringValue.style.strokeDashoffset = String(100 - (percent || 0));
+    ring.querySelector('span').textContent = percentText;
+    const contextCopy = document.createElement('div');
+    contextCopy.className = 'answer-stats-context-copy';
+    const contextLabel = document.createElement('span');
+    contextLabel.textContent = `${t('Использование контекста к текущему ходу:')} ${percentText}`;
+    const contextMeta = document.createElement('small');
+    contextMeta.textContent = `${formatStatsNumber(stats?.promptTokens)} / ${formatStatsNumber(getAnswerStatsContextWindow(stats))} tokens`;
+    contextCopy.append(contextLabel, contextMeta);
+    contextCard.append(ring, contextCopy);
+    content.append(contextCard);
+    return content;
   }
 
-  function createGenerationMetadata(message) {
-    const content = getDisplayMessageContent(message) || '';
-    const words = content.trim() ? content.trim().split(/\s+/).filter(Boolean).length : 0;
-    const characters = Array.from(content).length;
-    const duration = Number(message.generationDuration) || Number(message.reasoningDuration) || 0;
-    const badge = document.createElement('div');
-    badge.className = 'generation-metadata';
-    badge.title = t('Режим, время генерации и приблизительный объём ответа');
-    const mode = document.createElement('span');
-    mode.className = 'generation-mode';
-    mode.textContent = getGenerationModeLabel(message);
-    const stats = document.createElement('span');
-    stats.className = 'generation-stats';
-    const seconds = duration > 0 ? `${(duration / 1000).toFixed(1)}${currentLanguage === 'en' ? 's' : 'с'}` : '—';
-    stats.textContent = `${seconds} · ≈${words} ${t('слов')} · ${characters} ${t('симв.')}`;
-    badge.append(mode, stats);
-    return badge;
+  function openAnswerStatsModal(message) {
+    const modal = $('answer-stats-modal');
+    const body = $('answer-stats-modal-body');
+    if (!modal || !body || !message) return;
+    body.replaceChildren(createAnswerStatsModalContent(message));
+    openModal('answer-stats-modal');
   }
 
   function createMessageElement(message, isLast) {
@@ -5560,10 +5623,9 @@ body{display:grid;place-items:center;padding:24px}
       }
       const hasContent = !streaming && displayContent.trim();
       addAction('copy-message', 'copy', 'Копировать ответ');
-      const statsButton = addAction('stats-message', 'bar-chart-3', 'Статистика токенов и времени');
-      const statsCard = createAnswerStatsCard(message);
-      statsButton.setAttribute('aria-controls', statsCard.id);
-      statsButton.setAttribute('aria-expanded', 'false');
+      const statsButton = addAction('stats-message', 'bar-chart-3', 'Статистика ответа');
+      statsButton.setAttribute('aria-haspopup', 'dialog');
+      statsButton.setAttribute('aria-controls', 'answer-stats-modal');
       if (hasContent) addAction('tts-message', 'volume-2', 'Озвучить текст');
       if (hasContent) addAction('favorite', 'star', message.favorite ? 'Убрать из избранного' : 'В избранное');
       addAction('regenerate', 'rotate-cw', 'Повторить ответ');
@@ -5624,7 +5686,6 @@ body{display:grid;place-items:center;padding:24px}
         actions.append(moreWrap);
       }
       content.append(actions);
-      content.append(statsCard);
       if (!streaming && isLast && message.finishReason === 'length') {
         const continueButton = document.createElement('button');
         continueButton.className = 'continue-answer-button';
@@ -7271,9 +7332,10 @@ body{display:grid;place-items:center;padding:24px}
   function createMessageStats(state) {
     const promptApi = getApiTokenCount(state.apiUsage, 'prompt_tokens');
     const completionApi = getApiTokenCount(state.apiUsage, 'completion_tokens');
-    const promptTokens = promptApi ?? estimateRequestTokens(state.requestMessages);
+    const promptCacheHitTokens = getApiTokenCount(state.apiUsage, 'prompt_cache_hit_tokens');
+    const promptTokens = promptApi ?? estimateRequestTokens(state.requestMessages, ANSWER_STATS_CHARACTERS_PER_TOKEN);
     const outputText = [state.reasoning, state.content].filter(Boolean).join('\n');
-    const completionTokens = completionApi ?? estimateTextTokens(outputText);
+    const completionTokens = completionApi ?? estimateTextTokens(outputText, ANSWER_STATS_CHARACTERS_PER_TOKEN);
     const elapsed = (end) => typeof state.requestStartedPerf === 'number' && typeof end === 'number'
       ? Math.max(0, end - state.requestStartedPerf)
       : null;
@@ -7286,6 +7348,7 @@ body{display:grid;place-items:center;padding:24px}
     return {
       promptTokens,
       completionTokens,
+      promptCacheHitTokens,
       inputTokensSource: promptApi === null ? 'estimate' : 'api',
       outputTokensSource: completionApi === null ? 'estimate' : 'api',
       ttfbMs: elapsed(state.firstTokenPerf),
@@ -7293,6 +7356,7 @@ body{display:grid;place-items:center;padding:24px}
       first20LinesMs: elapsed(state.first20LinesPerf),
       totalMs,
       tokensPerSecond: totalMs !== null && totalMs > 0 ? completionTokens / (totalMs / 1000) : null,
+      contextWindowTokens: ANSWER_STATS_CONTEXT_WINDOW_TOKENS,
       requestStartedAt: state.requestStartedAt || state.message.generationStartedAt || Date.now(),
       completedAt: Date.now()
     };
@@ -7626,8 +7690,9 @@ body{display:grid;place-items:center;padding:24px}
     throw new Error('HTTP_429');
   }
 
-  function estimateTextTokens(text) {
-    return Math.ceil(String(text || '').length / 3);
+  function estimateTextTokens(text, charactersPerToken = 3) {
+    const divisor = Number(charactersPerToken) > 0 ? Number(charactersPerToken) : 3;
+    return Math.ceil(String(text || '').length / divisor);
   }
 
   function estimateMessageTokens(message) {
@@ -7643,8 +7708,8 @@ body{display:grid;place-items:center;padding:24px}
     return 0;
   }
 
-  function estimateRequestTokens(messages) {
-    return estimateTextTokens(JSON.stringify(Array.isArray(messages) ? messages : []));
+  function estimateRequestTokens(messages, charactersPerToken = 3) {
+    return estimateTextTokens(JSON.stringify(Array.isArray(messages) ? messages : []), charactersPerToken);
   }
 
   function renderPromptRole() {
@@ -9451,12 +9516,7 @@ body{display:grid;place-items:center;padding:24px}
       if (!message) return;
       const action = actionButton.dataset.action;
       if (action === 'stats-message') {
-        const card = actionButton.closest('.message')?.querySelector('.answer-stats-card');
-        if (!card) return;
-        const willOpen = card.hidden;
-        card.hidden = !willOpen;
-        actionButton.setAttribute('aria-expanded', String(willOpen));
-        actionButton.classList.toggle('active', willOpen);
+        openAnswerStatsModal(message);
         return;
       }
       if (action === 'toggle-user-prompt') {
