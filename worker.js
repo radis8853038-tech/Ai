@@ -243,6 +243,22 @@ async function fetchSitePageViaJina(url, requestSignal) {
   return { url, text: cleaned };
 }
 
+async function fetchSitePageViaMicrolink(url, requestSignal) {
+  const endpoint = `https://api.microlink.io/?url=${encodeURIComponent(url)}&data.text.selector=body`;
+  const raw = await fetchTextWithTimeout(endpoint, requestSignal);
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (error) {
+    throw siteReaderError('Некорректный ответ microlink', 502, 'SITE_FETCH_FAILED');
+  }
+  const text = data && data.data && typeof data.data.text === 'string'
+    ? stripHtmlToText(data.data.text).slice(0, SITE_READER_MAX_TEXT_CHARACTERS)
+    : '';
+  if (!text) throw siteReaderError('Пустой ответ microlink', 502, 'SITE_FETCH_FAILED');
+  return { url, text };
+}
+
 async function fetchSitePageDirect(initialUrl, requestSignal) {
   const controller = new AbortController();
   const removeAbortListener = forwardAbortSignal(requestSignal, controller);
@@ -300,17 +316,20 @@ async function fetchSitePageDirect(initialUrl, requestSignal) {
 
 async function fetchSitePage(initialUrl, requestSignal) {
   const parsed = parseSiteReaderUrl(initialUrl);
+  let directUrl = parsed.href;
   try {
     const direct = await fetchSitePageDirect(parsed.href, requestSignal);
-    const visibleText = stripHtmlToText(direct.html);
-    if (visibleText) {
-      return direct;
-    }
-    return await fetchSitePageViaJina(direct.url, requestSignal);
+    directUrl = direct.url;
+    if (stripHtmlToText(direct.html)) return direct;
   } catch (error) {
     if (requestSignal.aborted) throw error;
-    return await fetchSitePageViaJina(parsed.href, requestSignal);
   }
+  try {
+    return await fetchSitePageViaJina(directUrl, requestSignal);
+  } catch (error) {
+    if (requestSignal.aborted) throw error;
+  }
+  return fetchSitePageViaMicrolink(parsed.href, requestSignal);
 }
 
 async function handleSiteRead(request, payload, jsonResponse, limits = TIER_LIMITS[ACTIVE_TIER]) {
