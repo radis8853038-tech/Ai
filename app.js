@@ -683,6 +683,20 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Выгодно': 'Best value',
     'Максимум возможностей, DeepThink и Quasar Coder': 'Maximum features, DeepThink and Quasar Coder',
     'Выбрать Pro — 349 ₽': 'Choose Pro — ₽349',
+    'Статистика токенов и времени': 'Token and timing statistics',
+    'Входные токены': 'Input tokens',
+    'Выходные токены': 'Output tokens',
+    'весь контекст': 'entire context',
+    'ответ + мысли': 'answer + reasoning',
+    'API': 'API',
+    'локальная оценка': 'local estimate',
+    'Подключение и старт ответа (TTFB)': 'Connection and time to first token',
+    'Фаза продумывания (DeepThink)': 'DeepThink phase',
+    'Генерация первых 20 строк': 'First 20 lines generation',
+    'Полная генерация ответа': 'Full answer generation',
+    'Отключено': 'Disabled',
+    'Для старых сообщений точные метрики не сохранены.': 'Exact metrics were not saved for older messages.',
+    'API usage недоступен — токены показаны как локальная оценка.': 'API usage is unavailable — tokens are shown as a local estimate.',
     'Оплата пока не подключена. Кнопки откроют условия выбранного тарифа.': 'Payments are not connected yet. The buttons will open the selected plan terms.',
     'Оплата пока не подключена. Условия выбранного тарифа открыты.': 'Payments are not connected yet. The selected plan terms are open.',
     'Превышен лимит: не более 12 запросов в минуту. Подождите немного': 'Rate limit exceeded: no more than 12 requests per minute. Please wait a little.',
@@ -1627,6 +1641,28 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return { type, name, size, mime, text: String(value.text || '').slice(0, MAX_TEXT_FILE_SIZE) };
   }
 
+  function normalizeMessageStats(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const number = (key) => {
+      if (value[key] === null || value[key] === undefined || value[key] === '') return null;
+      const parsed = Number(value[key]);
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+    };
+    return {
+      promptTokens: number('promptTokens'),
+      completionTokens: number('completionTokens'),
+      inputTokensSource: value.inputTokensSource === 'api' ? 'api' : 'estimate',
+      outputTokensSource: value.outputTokensSource === 'api' ? 'api' : 'estimate',
+      ttfbMs: number('ttfbMs'),
+      thinkingMs: number('thinkingMs'),
+      first20LinesMs: number('first20LinesMs'),
+      totalMs: number('totalMs'),
+      tokensPerSecond: number('tokensPerSecond'),
+      requestStartedAt: number('requestStartedAt'),
+      completedAt: number('completedAt')
+    };
+  }
+
   function normalizeMessageVariants(value) {
     if (!Array.isArray(value)) return [];
     return value
@@ -1639,6 +1675,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         generationMode: String(variant.generationMode || ''),
         generationStartedAt: Number(variant.generationStartedAt) || 0,
         generationDuration: Number(variant.generationDuration) || 0,
+        stats: normalizeMessageStats(variant.stats),
         createdAt: Number(variant.createdAt) || Date.now()
       }));
   }
@@ -1654,6 +1691,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       message.generationMode = variant.generationMode || message.generationMode || '';
       message.generationStartedAt = variant.generationStartedAt || message.generationStartedAt || 0;
       message.generationDuration = variant.generationDuration || message.generationDuration || 0;
+      message.stats = variant.stats || null;
     } else {
       message.activeVariantIndex = 0;
     }
@@ -1767,7 +1805,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
             variants: normalizeMessageVariants(message.variants),
             activeVariantIndex: Number(message.activeVariantIndex) || 0,
             attachment: normalizeAttachment(message.attachment),
-            ...(message.role === 'assistant' ? normalizeMessageSiteState(message) : {})
+            ...(message.role === 'assistant' ? { stats: normalizeMessageStats(message.stats), ...normalizeMessageSiteState(message) } : {})
           })).map(syncActiveVariant)
       }));
   }
@@ -5124,6 +5162,79 @@ body{display:grid;place-items:center;padding:24px}
     return 'Quasar Flash';
   }
 
+  function formatStatsDuration(value) {
+    if (value === null || value === undefined) return '—';
+    return `${(value / 1000).toFixed(1)} ${currentLanguage === 'en' ? 's' : 'сек'}`;
+  }
+
+  function createAnswerStatsCard(message) {
+    const stats = normalizeMessageStats(message.stats);
+    const card = document.createElement('section');
+    card.className = 'answer-stats-card';
+    card.hidden = true;
+    card.id = `answer-stats-${String(message.id).replace(/[^a-zA-Z0-9_-]/g, '') || 'message'}`;
+    card.setAttribute('aria-label', t('Статистика токенов и времени'));
+    const tokens = document.createElement('div');
+    tokens.className = 'answer-stats-tokens';
+    const addToken = (label, value, source, hint) => {
+      const box = document.createElement('div');
+      box.className = 'answer-stat-token';
+      const caption = document.createElement('span');
+      caption.textContent = label;
+      const number = document.createElement('strong');
+      number.textContent = value === null || value === undefined ? '—' : String(value);
+      const meta = document.createElement('small');
+      meta.textContent = stats
+        ? `${hint} · ${source === 'api' ? t('API') : t('локальная оценка')}`
+        : hint;
+      box.append(caption, number, meta);
+      tokens.append(box);
+    };
+    addToken(t('Входные токены'), stats?.promptTokens, stats?.inputTokensSource, t('весь контекст'));
+    addToken(t('Выходные токены'), stats?.completionTokens, stats?.outputTokensSource, t('ответ + мысли'));
+    const timings = document.createElement('ol');
+    timings.className = 'answer-stats-timings';
+    const addTiming = (index, label, value) => {
+      const item = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = `${index}. ${label}`;
+      const result = document.createElement('strong');
+      result.textContent = value;
+      item.append(name, result);
+      timings.append(item);
+    };
+    addTiming(1, t('Подключение и старт ответа (TTFB)'), formatStatsDuration(stats?.ttfbMs));
+    const thinking = !stats
+      ? '—'
+      : stats.thinkingMs === null
+        ? t('Отключено')
+        : formatStatsDuration(stats.thinkingMs);
+    addTiming(2, t('Фаза продумывания (DeepThink)'), thinking);
+    addTiming(3, t('Генерация первых 20 строк'), formatStatsDuration(stats?.first20LinesMs));
+    const speed = stats?.tokensPerSecond
+      ? ` · ~${Math.round(stats.tokensPerSecond)} ${currentLanguage === 'en' ? 'tok/s' : 'ток/с'}`
+      : '';
+    addTiming(4, t('Полная генерация ответа'), `${formatStatsDuration(stats?.totalMs)}${speed}`);
+    card.append(tokens, timings);
+    if (!stats) {
+      const note = document.createElement('p');
+      note.className = 'answer-stats-note';
+      note.textContent = t('Для старых сообщений точные метрики не сохранены.');
+      card.append(note);
+    } else if (stats.inputTokensSource === 'estimate' || stats.outputTokensSource === 'estimate') {
+      const note = document.createElement('p');
+      note.className = 'answer-stats-note';
+      note.textContent = t('API usage недоступен — токены показаны как локальная оценка.');
+      card.append(note);
+    }
+    if (getDisplayMessageContent(message)) {
+      const generationMetadata = createGenerationMetadata(message);
+      generationMetadata.classList.add('answer-stats-generation');
+      card.append(generationMetadata);
+    }
+    return card;
+  }
+
   function createGenerationMetadata(message) {
     const content = getDisplayMessageContent(message) || '';
     const words = content.trim() ? content.trim().split(/\s+/).filter(Boolean).length : 0;
@@ -5314,6 +5425,7 @@ body{display:grid;place-items:center;padding:24px}
         button.innerHTML = `<i data-lucide="${icon}"></i><span></span>`;
         button.querySelector('span').textContent = t(label);
         actions.append(button);
+        return button;
       };
       if (message.role === 'assistant' && Array.isArray(message.variants) && message.variants.length > 1 && !streaming) {
         const switcher = document.createElement('div');
@@ -5342,6 +5454,10 @@ body{display:grid;place-items:center;padding:24px}
       }
       const hasContent = !streaming && displayContent.trim();
       addAction('copy-message', 'copy', 'Копировать ответ');
+      const statsButton = addAction('stats-message', 'bar-chart-3', 'Статистика токенов и времени');
+      const statsCard = createAnswerStatsCard(message);
+      statsButton.setAttribute('aria-controls', statsCard.id);
+      statsButton.setAttribute('aria-expanded', 'false');
       if (hasContent) addAction('tts-message', 'volume-2', 'Озвучить текст');
       if (hasContent) addAction('favorite', 'star', message.favorite ? 'Убрать из избранного' : 'В избранное');
       addAction('regenerate', 'rotate-cw', 'Повторить ответ');
@@ -5401,8 +5517,8 @@ body{display:grid;place-items:center;padding:24px}
         moreWrap.append(moreButton, moreMenu);
         actions.append(moreWrap);
       }
-      if (hasContent) actions.append(createGenerationMetadata(message));
       content.append(actions);
+      content.append(statsCard);
       if (!streaming && isLast && message.finishReason === 'length') {
         const continueButton = document.createElement('button');
         continueButton.className = 'continue-answer-button';
@@ -6821,6 +6937,7 @@ body{display:grid;place-items:center;padding:24px}
   function finishReasoning(state) {
     if (state.reasoningStartedAt && !state.reasoningFinishedAt) {
       state.reasoningFinishedAt = Date.now();
+      state.reasoningFinishedPerf = performance.now();
       state.message.reasoningDuration = state.reasoningFinishedAt - state.reasoningStartedAt;
       state.message.thinkingOpen = false;
       stopThinkingStatus();
@@ -6831,8 +6948,12 @@ body{display:grid;place-items:center;padding:24px}
     if (state.allowReasoning === false) return;
     const cleaned = cleanStreamText(text);
     if (!cleaned) return;
+    const now = performance.now();
+    if (state.firstTokenPerf === null) state.firstTokenPerf = now;
     if (!state.reasoningStartedAt) state.reasoningStartedAt = Date.now();
+    if (state.reasoningStartedPerf === null) state.reasoningStartedPerf = now;
     state.reasoningFinishedAt = null;
+    state.reasoningFinishedPerf = null;
     state.reasoning += cleaned;
     state.message.reasoning = state.reasoning;
     state.message.reasoningDuration = Date.now() - state.reasoningStartedAt;
@@ -6845,7 +6966,12 @@ body{display:grid;place-items:center;padding:24px}
     const cleaned = cleanStreamText(text);
     if (!cleaned) return;
     if (state.reasoningStartedAt && !state.reasoningFinishedAt) finishReasoning(state);
+    const now = performance.now();
+    if (state.firstTokenPerf === null) state.firstTokenPerf = now;
+    if (state.contentLines === 0) state.contentLines = 1;
+    state.contentLines += (cleaned.match(/\n/g) || []).length;
     state.content += cleaned;
+    if (state.first20LinesPerf === null && state.contentLines >= 20) state.first20LinesPerf = now;
     state.message.content = state.content;
     scheduleStreamRender();
   }
@@ -6905,6 +7031,7 @@ body{display:grid;place-items:center;padding:24px}
   function handleStreamPayload(state, payload) {
     if (!payload || typeof payload !== 'object') return;
     sanitizeStreamPayloadBrands(payload);
+    if (payload.usage && typeof payload.usage === 'object') state.apiUsage = payload.usage;
     if (payload.error) {
       const message = typeof payload.error === 'string' ? payload.error : payload.error.message;
       const error = new Error(message || 'Сервер вернул ошибку');
@@ -7012,10 +7139,65 @@ body{display:grid;place-items:center;padding:24px}
       inThink: allowReasoning && continuation && message.continuationInThink === true,
       reasoningStartedAt: null,
       reasoningFinishedAt: null,
+      requestStartedPerf: null,
+      requestStartedAt: null,
+      requestMessages: [],
+      apiUsage: null,
+      firstTokenPerf: null,
+      reasoningStartedPerf: null,
+      reasoningFinishedPerf: null,
+      first20LinesPerf: null,
+      completedPerf: null,
+      contentLines: continuation && message.content ? message.content.split('\n').length : 0,
+      statsFinalized: false,
       finishReason: null,
       continuation,
       allowReasoning
     };
+  }
+
+  function getApiTokenCount(usage, key) {
+    if (!usage || typeof usage !== 'object' || usage[key] === null || usage[key] === undefined || usage[key] === '') return null;
+    const value = Number(usage[key]);
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  }
+
+  function createMessageStats(state) {
+    const promptApi = getApiTokenCount(state.apiUsage, 'prompt_tokens');
+    const completionApi = getApiTokenCount(state.apiUsage, 'completion_tokens');
+    const promptTokens = promptApi ?? estimateRequestTokens(state.requestMessages);
+    const outputText = [state.reasoning, state.content].filter(Boolean).join('\n');
+    const completionTokens = completionApi ?? estimateTextTokens(outputText);
+    const elapsed = (end) => typeof state.requestStartedPerf === 'number' && typeof end === 'number'
+      ? Math.max(0, end - state.requestStartedPerf)
+      : null;
+    const totalMs = elapsed(state.completedPerf);
+    const thinkingMs = state.allowReasoning
+      ? typeof state.reasoningStartedPerf === 'number' && typeof state.reasoningFinishedPerf === 'number'
+        ? Math.max(0, state.reasoningFinishedPerf - state.reasoningStartedPerf)
+        : 0
+      : null;
+    return {
+      promptTokens,
+      completionTokens,
+      inputTokensSource: promptApi === null ? 'estimate' : 'api',
+      outputTokensSource: completionApi === null ? 'estimate' : 'api',
+      ttfbMs: elapsed(state.firstTokenPerf),
+      thinkingMs,
+      first20LinesMs: elapsed(state.first20LinesPerf),
+      totalMs,
+      tokensPerSecond: totalMs !== null && totalMs > 0 ? completionTokens / (totalMs / 1000) : null,
+      requestStartedAt: state.requestStartedAt || state.message.generationStartedAt || Date.now(),
+      completedAt: Date.now()
+    };
+  }
+
+  function finalizeMessageStats(state) {
+    if (state.statsFinalized) return;
+    if (state.completedPerf === null) state.completedPerf = performance.now();
+    if (state.first20LinesPerf === null && state.content) state.first20LinesPerf = state.completedPerf;
+    state.message.stats = createMessageStats(state);
+    state.statsFinalized = true;
   }
 
   function finalizeStream(state) {
@@ -7032,6 +7214,7 @@ body{display:grid;place-items:center;padding:24px}
     state.message.content = state.content;
     state.message.reasoning = state.reasoning;
     state.message.thinkingOpen = false;
+    finalizeMessageStats(state);
   }
 
   function cancelScheduledStreamRender() {
@@ -7354,6 +7537,10 @@ body{display:grid;place-items:center;padding:24px}
     return 0;
   }
 
+  function estimateRequestTokens(messages) {
+    return estimateTextTokens(JSON.stringify(Array.isArray(messages) ? messages : []));
+  }
+
   function renderPromptRole() {
     const chat = getActiveChat();
     if (refs.promptStudio) refs.promptStudio.hidden = Boolean(chat && chat.messages.length);
@@ -7535,7 +7722,13 @@ body{display:grid;place-items:center;padding:24px}
     return mode === 'think' ? 0.55 : 0.65;
   }
 
-  async function requestAssistant(chat, { siteContext = null, continuationMessage = null, regenerationMessage = null } = {}) {
+  async function requestAssistant(chat, {
+    siteContext = null,
+    continuationMessage = null,
+    regenerationMessage = null,
+    requestStartedPerf = performance.now(),
+    requestStartedAt = Date.now()
+  } = {}) {
     if (!requireAuth()) return;
     if (!acquireRequestLock()) return;
     const isContinuation = Boolean(continuationMessage);
@@ -7611,7 +7804,10 @@ body{display:grid;place-items:center;padding:24px}
     assistantMessage.errorText = '';
     if (!isContinuation && !isRegeneration) chat.messages.push(assistantMessage);
     chat.updatedAt = Date.now();
+    if (!isContinuation) assistantMessage.stats = null;
     const state = createStreamState(chat, assistantMessage, isContinuation, requestMode === 'think');
+    state.requestStartedPerf = requestStartedPerf;
+    state.requestStartedAt = requestStartedAt;
     const isComplexRequest = requestMode === 'think' || requestSelectedModel === 'coder';
     state.streamStallTimeoutMs = isComplexRequest ? COMPLEX_STREAM_STALL_TIMEOUT_MS : STREAM_STALL_TIMEOUT_MS;
     state.initialStreamStallTimeoutMs = isComplexRequest ? COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS : INITIAL_STREAM_STALL_TIMEOUT_MS;
@@ -7754,6 +7950,7 @@ body{display:grid;place-items:center;padding:24px}
       }
       consumeDailyLimits(requiredLimits);
       aiRequestStarted = true;
+      state.requestMessages = requestMessages;
       const firstByteTimeoutMs = isComplexRequest ? COMPLEX_FIRST_BYTE_TIMEOUT_MS : FIRST_BYTE_TIMEOUT_MS;
       const response = await fetchWithBusyRetry(PROXY_URL, {
         method: 'POST',
@@ -7795,6 +7992,7 @@ body{display:grid;place-items:center;padding:24px}
           generationMode: regenerationMessage.generationMode || '',
           generationStartedAt: regenerationMessage.generationStartedAt || 0,
           generationDuration: regenerationMessage.generationDuration || 0,
+          stats: normalizeMessageStats(state.message.stats),
           createdAt: Date.now()
         });
         regenerationMessage.activeVariantIndex = regenerationMessage.variants.length - 1;
@@ -7947,6 +8145,8 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   async function sendMessage(textOverride, options = {}) {
+    const requestStartedPerf = performance.now();
+    const requestStartedAt = Date.now();
     const draftChatId = activeChatId || 'new';
     primeCompletionAudio();
     stopVoiceInput();
@@ -8023,7 +8223,11 @@ body{display:grid;place-items:center;padding:24px}
     saveChats();
     renderAll();
     if (firstUserMessage) queueChatTitleAnimation(chat.id);
-    await requestAssistant(chat, { siteContext: options.siteContext || null });
+    await requestAssistant(chat, {
+      siteContext: options.siteContext || null,
+      requestStartedPerf,
+      requestStartedAt
+    });
   }
 
   function stopGeneration() {
@@ -8052,6 +8256,7 @@ body{display:grid;place-items:center;padding:24px}
         generationMode: message.generationMode || '',
         generationStartedAt: message.generationStartedAt || 0,
         generationDuration: message.generationDuration || 0,
+        stats: normalizeMessageStats(message.stats),
         createdAt: message.createdAt
       }];
       message.activeVariantIndex = 0;
@@ -8079,6 +8284,7 @@ body{display:grid;place-items:center;padding:24px}
     message.generationMode = variant.generationMode || '';
     message.generationStartedAt = variant.generationStartedAt || 0;
     message.generationDuration = variant.generationDuration || 0;
+    message.stats = variant.stats || null;
     messageElementCache = new WeakMap();
     saveChats();
     renderMessages();
@@ -9135,6 +9341,15 @@ body{display:grid;place-items:center;padding:24px}
       const message = chat && chat.messages.find((item) => item.id === actionButton.dataset.messageId);
       if (!message) return;
       const action = actionButton.dataset.action;
+      if (action === 'stats-message') {
+        const card = actionButton.closest('.message')?.querySelector('.answer-stats-card');
+        if (!card) return;
+        const willOpen = card.hidden;
+        card.hidden = !willOpen;
+        actionButton.setAttribute('aria-expanded', String(willOpen));
+        actionButton.classList.toggle('active', willOpen);
+        return;
+      }
       if (action === 'toggle-user-prompt') {
         if (expandedUserPrompts.has(message.id)) expandedUserPrompts.delete(message.id);
         else expandedUserPrompts.add(message.id);
