@@ -472,6 +472,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Закрыть окно, меню или остановить генерацию': 'Close window, menu or stop generation',
     'Соединение потеряно. Вы офлайн.': 'Connection lost. You are offline.',
     'Соединение восстановлено.': 'Connection restored.',
+    'Говори, я слушаю...': 'Speak, I am listening...',
     'Переключить тему': 'Toggle theme',
     'Включить тёмную тему': 'Switch to dark theme',
     'Включить светлую тему': 'Switch to light theme',
@@ -1027,6 +1028,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     attachButton: $('attach-button'),
     voiceInputButton: $('voice-input-button'),
     voiceRecordingIndicator: $('voice-recording-indicator'),
+    voiceLevelBars: $('voice-level-bars'),
     voiceRecordingTimer: $('voice-recording-timer'),
     attachmentMenu: $('attachment-menu'),
     fileInput: $('file-input'),
@@ -1941,6 +1943,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let voiceRecordChunks = [];
   let voiceRecordStream = null;
   let voiceFinalizeOnStop = false;
+  let voiceAudioContext = null;
+  let voiceAnalyser = null;
+  let voiceAnalyserFrame = null;
+  let voiceSilenceSince = 0;
+  let voiceHadSound = false;
   let voiceFinalTranscript = '';
   let voiceInterimTranscript = '';
   let voiceBaseText = '';
@@ -2655,6 +2662,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function initVoiceInput() {
+    if (refs.voiceLevelBars && !refs.voiceLevelBars.children.length) {
+      const fragment = document.createDocumentFragment();
+      for (let index = 0; index < 28; index += 1) fragment.append(document.createElement('span'));
+      refs.voiceLevelBars.append(fragment);
+    }
     refreshVoiceSupport();
   }
 
@@ -2736,6 +2748,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function stopVoiceInput() {
     voiceStartToken += 1;
+    stopVoiceLevelAnalysis();
     voiceStarting = false;
     voiceShouldListen = false;
     if (voiceRestartTimer) {
@@ -2955,6 +2968,65 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   }
 
+  function stopVoiceLevelAnalysis() {
+    if (voiceAnalyserFrame) cancelAnimationFrame(voiceAnalyserFrame);
+    voiceAnalyserFrame = null;
+    voiceAnalyser = null;
+    if (voiceAudioContext && voiceAudioContext.close) voiceAudioContext.close().catch(() => {});
+    voiceAudioContext = null;
+    voiceSilenceSince = 0;
+    voiceHadSound = false;
+    if (refs.voiceLevelBars) {
+      Array.from(refs.voiceLevelBars.children).forEach((bar) => {
+        bar.style.transform = 'scaleY(0.15)';
+      });
+    }
+  }
+
+  function startVoiceLevelAnalysis(stream) {
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor || !refs.voiceLevelBars) return;
+    try {
+      voiceAudioContext = new AudioContextConstructor();
+      if (voiceAudioContext.state === 'suspended' && voiceAudioContext.resume) voiceAudioContext.resume().catch(() => {});
+      const source = voiceAudioContext.createMediaStreamSource(stream);
+      voiceAnalyser = voiceAudioContext.createAnalyser();
+      voiceAnalyser.fftSize = 256;
+      voiceAnalyser.smoothingTimeConstant = 0.72;
+      source.connect(voiceAnalyser);
+      const dataArray = new Uint8Array(voiceAnalyser.frequencyBinCount);
+      const bars = Array.from(refs.voiceLevelBars.children);
+      const tick = () => {
+        if (!voiceAnalyser || !voiceRecorder) return;
+        voiceAnalyser.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let index = 0; index < dataArray.length; index += 1) sum += dataArray[index];
+        const level = sum / dataArray.length / 255;
+        if (level > 0.08) {
+          voiceHadSound = true;
+          voiceSilenceSince = 0;
+        } else if (voiceHadSound && voiceRecorder && voiceRecorder.state === 'recording') {
+          if (!voiceSilenceSince) voiceSilenceSince = Date.now();
+          else if (Date.now() - voiceSilenceSince > 1200) {
+            voiceSilenceSince = 0;
+            voiceFinalizeOnStop = true;
+            stopVoiceInput();
+            return;
+          }
+        }
+        bars.forEach((bar, index) => {
+          const dataIndex = Math.min(dataArray.length - 1, Math.floor((index / bars.length) * dataArray.length * 0.72));
+          const value = dataArray[dataIndex] / 255;
+          bar.style.transform = `scaleY(${Math.max(0.15, Math.min(1, value * 1.35)).toFixed(3)})`;
+        });
+        voiceAnalyserFrame = requestAnimationFrame(tick);
+      };
+      voiceAnalyserFrame = requestAnimationFrame(tick);
+    } catch (error) {
+      stopVoiceLevelAnalysis();
+    }
+  }
+
   function startMediaRecorderDictation() {
     if (!voiceShouldListen || isGenerating) return;
     if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
@@ -3003,6 +3075,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         transcribeVoiceBlob(blob);
       };
       recorder.onerror = () => {
+        stopVoiceLevelAnalysis();
         if (voiceRecordStream) {
           voiceRecordStream.getTracks().forEach((track) => track.stop());
           voiceRecordStream = null;
@@ -3013,6 +3086,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         showToast('Ошибка записи микрофона', 'error');
       };
       recorder.start(250);
+      startVoiceLevelAnalysis(stream);
       updateVoiceButton();
       voiceRestartTimer = setTimeout(() => {
         voiceRestartTimer = null;

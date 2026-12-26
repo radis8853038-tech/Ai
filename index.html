@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://myquasar.ru" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=63">
+  <link rel="stylesheet" href="style.css?v=64">
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css">
 </head>
@@ -450,8 +450,8 @@
             <div class="composer-input-row">
               <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" aria-describedby="composer-disclaimer" enterkeyhint="send" spellcheck="true"></textarea>
               <div class="voice-recording-indicator" id="voice-recording-indicator" role="status" aria-live="polite" hidden>
-                <span class="voice-equalizer" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>
-                <span class="voice-recording-text" data-i18n="Слушаю...">Слушаю...</span>
+                <span class="voice-equalizer" id="voice-level-bars" aria-hidden="true"></span>
+                <span class="voice-recording-text" data-i18n="Говори, я слушаю...">Говори, я слушаю...</span>
                 <output class="voice-recording-timer" id="voice-recording-timer" aria-label="Время записи" data-i18n-aria-label="Время записи">0:00</output>
               </div>
               <button class="attach-button voice-button" id="voice-input-button" type="button" aria-label="Диктовать вопрос" data-i18n-aria-label="Диктовать вопрос" data-i18n-title="Диктовать вопрос" title="Диктовать вопрос" aria-pressed="false" aria-controls="voice-recording-indicator" hidden>
@@ -870,6 +870,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=78"></script>
+  <script defer src="app.js?v=79"></script>
 </body>
 </html>
