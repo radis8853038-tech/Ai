@@ -2789,6 +2789,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       }
     }
     voiceFinalizeOnStop = false;
+    if (!recorder && voiceRecordStream) {
+      voiceRecordStream.getTracks().forEach((track) => track.stop());
+      voiceRecordStream = null;
+    }
     voiceFinalTranscript = '';
     voiceInterimTranscript = '';
     voiceBaseText = '';
@@ -3027,7 +3031,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   }
 
-  function startMediaRecorderDictation() {
+  function startMediaRecorderDictation(stream) {
     if (!voiceShouldListen || isGenerating) return;
     if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
       voiceShouldListen = false;
@@ -3035,8 +3039,19 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       showToast('Голосовой ввод не поддерживается браузером', 'info');
       return;
     }
-    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-      if (!voiceShouldListen || isGenerating) {
+    if (stream) {
+      startMediaRecorderWithStream(stream);
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(startMediaRecorderWithStream).catch((error) => {
+      voiceShouldListen = false;
+      updateVoiceButton();
+      showMicrophoneAccessError(error);
+    });
+  }
+
+  function startMediaRecorderWithStream(stream) {
+    if (!voiceShouldListen || isGenerating) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
@@ -3086,7 +3101,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         showToast('Ошибка записи микрофона', 'error');
       };
       recorder.start(250);
-      startVoiceLevelAnalysis(stream);
       updateVoiceButton();
       voiceRestartTimer = setTimeout(() => {
         voiceRestartTimer = null;
@@ -3095,11 +3109,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
           stopVoiceInput();
         }
       }, 60000);
-    }).catch((error) => {
-      voiceShouldListen = false;
-      updateVoiceButton();
-      showMicrophoneAccessError(error);
-    });
   }
 
   async function startVoiceInput() {
@@ -3117,20 +3126,37 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     voiceFinalTranscript = '';
     voiceInterimTranscript = '';
     updateVoiceButton();
-    const allowed = await requestMicrophoneAccess();
-    if (token !== voiceStartToken) return;
-    voiceStarting = false;
-    if (!allowed) {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      voiceStarting = false;
       voiceShouldListen = false;
       updateVoiceButton();
+      showToast('Голосовой ввод не поддерживается браузером', 'info');
       return;
     }
+    let stream = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      if (token !== voiceStartToken) return;
+      voiceStarting = false;
+      voiceShouldListen = false;
+      updateVoiceButton();
+      showMicrophoneAccessError(error);
+      return;
+    }
+    if (token !== voiceStartToken) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    voiceStarting = false;
+    voiceRecordStream = stream;
     if (!voiceShouldListen || isGenerating) {
       stopVoiceInput();
       return;
     }
+    startVoiceLevelAnalysis(stream);
     if (getSpeechRecognitionConstructor()) startVoiceRecognition();
-    else startMediaRecorderDictation();
+    else startMediaRecorderDictation(stream);
   }
 
   function toggleVoiceInput() {
