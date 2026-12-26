@@ -17,7 +17,7 @@ const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
 const VISION_MODEL_CHAIN = [VISION_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2', FALLBACK_MODEL, DEFAULT_MODEL];
 const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фото]';
 const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
-const FAST_MODEL_CHAIN = [FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
+const FAST_MODEL_CHAIN = ['gemini-3-1-flash-lite', FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
 const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN, VISION_MODEL]);
 const CLIENT_MODE_PRO = 'quasar-pro';
 const CLIENT_MODE_VISION = 'quasar-vision';
@@ -1144,18 +1144,20 @@ export default {
     };
     const fetchAttempt = async (chatUrl, model, requestPayload = upstreamPayload) => {
       const attempt = startUpstreamAttempt(getAttemptTimeout(model));
+      const attemptPayload = { ...requestPayload, model };
+      if (!String(model).startsWith('deepseek')) delete attemptPayload.thinking;
       let response = null;
       try {
         response = await Promise.race([
-          fetchUpstreamAt(chatUrl, { ...requestPayload, model }, attempt.controller.signal),
+          fetchUpstreamAt(chatUrl, attemptPayload, attempt.controller.signal),
           attempt.timeoutPromise
         ]);
-        if (!attempt.timedOut && response?.status === 400 && requestPayload.stream_options) {
+        if (!attempt.timedOut && response?.status === 400 && attemptPayload.stream_options) {
           if (response.body) await response.body.cancel().catch(() => {});
-          const fallbackPayload = { ...requestPayload };
+          const fallbackPayload = { ...attemptPayload };
           delete fallbackPayload.stream_options;
           response = await Promise.race([
-            fetchUpstreamAt(chatUrl, { ...fallbackPayload, model }, attempt.controller.signal),
+            fetchUpstreamAt(chatUrl, fallbackPayload, attempt.controller.signal),
             attempt.timeoutPromise
           ]);
         }
