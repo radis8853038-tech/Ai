@@ -3003,11 +3003,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (refs.onboardingPanel) refs.onboardingPanel.hidden = true;
   }
 
-  function maybeShowOnboarding() {
-    if (!refs.onboardingPanel) return;
-    refs.onboardingPanel.hidden = readStorage(STORAGE.onboarding, false) === true;
-  }
-
   function getFavoriteEntries() {
     return chats.flatMap((chat) => chat.messages
       .filter((message) => message.role === 'assistant' && message.favorite === true)
@@ -6811,7 +6806,6 @@ body{display:grid;place-items:center;padding:24px}
     renderHistoryWorkspace();
     renderProjectsWorkspace();
     renderWelcomeGreeting();
-    maybeShowOnboarding();
     renderModelSelector();
     renderMode();
     renderConversation();
