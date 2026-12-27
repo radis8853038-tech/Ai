@@ -5682,6 +5682,8 @@ body{display:grid;place-items:center;padding:24px}
       statsButton.setAttribute('aria-controls', 'answer-stats-modal');
       if (hasContent) addAction('favorite', 'star', message.favorite ? 'Убрать из избранного' : 'В избранное');
       addAction('regenerate', 'rotate-cw', 'Повторить ответ');
+      addAction('like', 'thumbs-up', 'Нравится ответ');
+      addAction('dislike', 'thumbs-down', 'Не нравится ответ');
 
       const moreActions = [];
       const collectAction = (action, icon, label) => {
@@ -5703,8 +5705,6 @@ body{display:grid;place-items:center;padding:24px}
         button.querySelector('span').textContent = t(label);
         moreActions.push(button);
       };
-      collectAction('like', 'thumbs-up', 'Нравится ответ');
-      collectAction('dislike', 'thumbs-down', 'Не нравится ответ');
       if (hasContent) {
         collectAction('download-message-md', 'file-text', 'Скачать ответ .md');
         collectAction('download-message-txt', 'file', 'Скачать ответ .txt');
