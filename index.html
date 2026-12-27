@@ -527,7 +527,7 @@
         <div><span class="modal-eyebrow">Quasar</span><h2 id="memory-title" data-i18n="Память пользователя">Память пользователя</h2></div>
         <button class="icon-button" type="button" data-close-modal="memory-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
       </div>
-      <p class="modal-subtitle" data-i18n="Факты хранятся только в этом браузере и передаются модели только для контекста диалога.">Факты хранятся только в этом браузере и передаются модели только для контекста диалога.</p>
+      <p class="modal-subtitle" data-i18n="Факты синхронизируются с сервером между устройствами; локальная копия используется для офлайн-доступа.">Факты синхронизируются с сервером между устройствами; локальная копия используется для офлайн-доступа.</p>
       <div class="memory-list" id="memory-list"></div>
       <form class="memory-add-form" id="memory-add-form">
         <input class="text-input" id="memory-add-input" type="text" maxlength="200" autocomplete="off" placeholder="Добавить факт о пользователе..." data-i18n-placeholder="Добавить факт о пользователе..." aria-label="Новый факт" data-i18n-aria-label="Новый факт">
@@ -594,7 +594,7 @@
           <li>Не более 12 запросов за 60 секунд.</li>
         </ul>
         <h3>Контекст диалога</h3>
-        <p>Для запроса автоматически используется не более 8 000 токенов (24 000 символов) с учётом системного промпта, истории и динамического блока. Полная история сохраняется в браузере.</p>
+        <p>Для запроса автоматически используется не более 8 000 токенов (24 000 символов) с учётом системного промпта, истории и динамического блока. Полная история синхронизируется с сервером и доступна на других устройствах после входа.</p>
       </div>
       <div class="modal-actions">
         <button class="primary-button" type="button" data-close-modal="limits-modal" data-i18n="Понятно">Понятно</button>
@@ -883,6 +883,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=90"></script>
+  <script defer src="app.js?v=91"></script>
 </body>
 </html>

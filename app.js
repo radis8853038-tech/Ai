@@ -38,6 +38,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     language: 'quasar_language_v1',
     siteReader: 'quasar_site_reader_v1',
     memory: 'quasar_user_memory',
+    memoryDeleted: 'quasar_memory_deleted_v1',
     promptRole: 'quasar_prompt_role',
     settings: 'quasar_settings_v1',
     voiceMicMigration: 'quasar_voice_mic_migration_v1',
@@ -52,10 +53,12 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     serverToken: 'quasar_server_token_v1',
     serverProfile: 'quasar_server_profile_v1',
     serverChatsOwner: 'quasar_server_chats_owner_v1',
+    serverMemoryOwner: 'quasar_server_memory_owner_v1',
     promoCode: 'quasar_promo_code_v1',
     reminders: 'quasar_reminders',
     bonusStartedAt: 'quasar_bonus_started_at_v1',
-    uploadEvents: 'quasar_upload_events_v1'
+    uploadEvents: 'quasar_upload_events_v1',
+    serverUploadEventCounts: 'quasar_server_upload_event_counts_v1'
   };
   const LEGACY_API_STORAGE_KEYS = [
     'customApiKey',
@@ -175,9 +178,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const PREVIEW_SCRIPT_LANGUAGES = ['js', 'javascript', 'jsx'];
   const PREVIEW_LANGUAGES = [...PREVIEW_HTML_LANGUAGES, ...PREVIEW_SCRIPT_LANGUAGES, 'css'];
   const PREVIEW_HTML_TAG_RE = /<!doctype|<html|<head|<body|<div|<span|<canvas|<button|<style|<script|<svg/i;
-  const QUASAR_MODEL_PRO = 'quasar-pro';
-  const QUASAR_MODEL_FLASH = 'quasar-flash';
-  const QUASAR_MODEL_VISION = 'quasar-vision';
+  const QUASAR_MODEL_PRO = 'pro';
+  const QUASAR_MODEL_FLASH = 'flash';
+  const QUASAR_MODEL_VISION = 'vision';
   const ANSWER_STATS_CONTEXT_WINDOW_TOKENS = 8000;
   const ANSWER_STATS_PLAN_CONTEXT_TOKENS = { free: 8000, day: 12000, pro: 16000, promo: 16000 };
   const ANSWER_STATS_CHARACTERS_PER_TOKEN = 3.2;
@@ -870,7 +873,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Не нравится ответ': 'Dislike answer',
     'Учту, постараюсь отвечать точнее': 'I will try to be more accurate',
     'Память пользователя': 'User memory',
-    'Факты хранятся только в этом браузере и передаются модели только для контекста диалога.': 'Facts are stored only in this browser and are sent to the model only for dialog context.',
+    'Факты синхронизируются с сервером между устройствами; локальная копия используется для офлайн-доступа.': 'Facts sync to the server across devices; a local copy is kept for offline access.',
     'Пока ничего не запомнено.': 'Nothing remembered yet.',
     'Удалить факт': 'Delete fact',
     'Очистить память': 'Clear memory',
@@ -1643,6 +1646,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const password = $('register-password').value;
     const confirmation = $('register-confirm-password').value;
     const consentAccepted = Boolean(refs.registerConsent && refs.registerConsent.checked);
+    const consentTextElement = document.querySelector('#register-consent-label .auth-consent-text');
+    const consentText = consentTextElement ? consentTextElement.textContent.replace(/\s+/g, ' ').trim() : '';
     clearAuthErrors();
     if (!consentAccepted) {
       const message = 'Пожалуйста, подтвердите согласие с политикой конфиденциальности и офертой.';
@@ -1674,7 +1679,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       try {
         const data = await apiRequest('/auth/register', {
           method: 'POST',
-          body: JSON.stringify({ email, password, name, consent: true, offerVersion: 'v1.0' }),
+          body: JSON.stringify({ email, password, name, consent: true, offerVersion: 'v1.0', consentType: 'registration', consentText }),
           auth: false
         });
         const profile = setServerAuthSession(data && data.token, data);
@@ -2115,6 +2120,18 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   uploadEvents = uploadEvents
     .map((timestamp) => Number(timestamp))
     .filter((timestamp) => Number.isFinite(timestamp) && timestamp > Date.now() - UPLOAD_MONTH_MS);
+  let serverUploadEventCounts = readStorage(STORAGE.serverUploadEventCounts, {});
+  if (!serverUploadEventCounts || typeof serverUploadEventCounts !== 'object' || Array.isArray(serverUploadEventCounts)) {
+    serverUploadEventCounts = {};
+  }
+  Object.keys(serverUploadEventCounts).forEach((timestamp) => {
+    const count = Number(serverUploadEventCounts[timestamp]);
+    if (!Number.isInteger(count) || count <= 0 || Number(timestamp) < Date.now() - UPLOAD_MONTH_MS) {
+      delete serverUploadEventCounts[timestamp];
+    } else {
+      serverUploadEventCounts[timestamp] = count;
+    }
+  });
   let promoCodeState = getInitialPromoCodeState();
   let requestTimestamps = readStorage(STORAGE.rate, []);
   if (!Array.isArray(requestTimestamps)) requestTimestamps = [];
@@ -2130,6 +2147,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       createdAt: Number(fact.createdAt) || Date.now(),
       updatedAt: Number(fact.updatedAt) || Date.now()
     }));
+  const storedMemoryDeleted = readStorage(STORAGE.memoryDeleted, []);
+  let memoryDeletedIds = new Set(Array.isArray(storedMemoryDeleted)
+    ? storedMemoryDeleted.filter((id) => typeof id === 'string' && id)
+    : []);
   let isGenerating = false;
   let lastSendTriggerAt = 0;
   let lastVoiceToggleAt = 0;
@@ -2204,16 +2225,22 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let serverToken = readStorage(STORAGE.serverToken, '');
   let serverProfile = readStorage(STORAGE.serverProfile, null);
   let serverChatsOwner = readStorage(STORAGE.serverChatsOwner, '');
+  let serverMemoryOwner = readStorage(STORAGE.serverMemoryOwner, '');
   let serverDataLoading = false;
   let serverChatSyncTimer = null;
   let serverChatSyncInFlight = false;
   let serverChatSyncQueued = false;
   let suppressServerChatSync = false;
+  let serverMemorySyncTimer = null;
+  let serverMemorySyncInFlight = false;
+  let serverMemorySyncQueued = false;
+  let suppressServerMemorySync = false;
   let authMode = 'login';
   let authBusy = false;
   if (typeof serverToken !== 'string') serverToken = '';
   if (!serverProfile || typeof serverProfile !== 'object' || Array.isArray(serverProfile)) serverProfile = null;
   if (typeof serverChatsOwner !== 'string') serverChatsOwner = '';
+  if (typeof serverMemoryOwner !== 'string') serverMemoryOwner = '';
   let greetingPhrase = '';
   let greetingLanguage = '';
   let lastGreetingPhrase = '';
@@ -2309,12 +2336,17 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     serverDataLoading = true;
     const token = serverToken;
     try {
-      const [profileData, chatsData] = await Promise.all([
+      const [profileData, chatsData, memoryData] = await Promise.all([
         apiRequest('/user/me'),
-        apiRequest('/chats')
+        apiRequest('/chats'),
+        apiRequest('/memory').catch((error) => error.status === 404 ? null : Promise.reject(error))
       ]);
       if (token !== serverToken) return;
-      applyServerProfile(profileData);
+      if (!applyServerProfile(profileData)) throw new Error('INVALID_RESPONSE');
+      const currentEmail = serverProfile ? serverProfile.email : '';
+      const canSyncLocalEvents = Boolean(currentEmail)
+        && (!serverChatsOwner || serverChatsOwner === currentEmail)
+        && (!serverMemoryOwner || serverMemoryOwner === currentEmail);
       if (chatsData && Array.isArray(chatsData.chats)) {
         const remoteChats = normalizeChats(chatsData.chats);
         suppressServerChatSync = true;
@@ -2322,8 +2354,22 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         saveChats();
         suppressServerChatSync = false;
       }
+      if (memoryData) {
+        suppressServerMemorySync = true;
+        mergeServerMemory(memoryData);
+        writeMemoryCache();
+        suppressServerMemorySync = false;
+      }
       renderAll();
       scheduleServerChatSync();
+      scheduleServerMemorySync();
+      const eventsToSync = getUnsyncedUploadEvents();
+      if (canSyncLocalEvents && eventsToSync.length) {
+        apiRequest('/user/upload-events/sync', {
+          method: 'POST',
+          body: JSON.stringify({ events: eventsToSync })
+        }).catch(() => {});
+      }
     } catch (error) {
       if (error.status === 401 && token === serverToken) {
         clearAuthSession();
@@ -2332,6 +2378,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       }
     } finally {
       suppressServerChatSync = false;
+      suppressServerMemorySync = false;
       serverDataLoading = false;
       if (token !== serverToken && serverToken && serverProfile) loadServerData();
     }
@@ -2372,6 +2419,90 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         scheduleServerChatSync();
       }
     }
+  }
+
+  function writeMemoryCache() {
+    writeStorage(STORAGE.memory, userMemory);
+    writeStorage(STORAGE.memoryDeleted, Array.from(memoryDeletedIds));
+  }
+
+  function mergeServerMemory(state) {
+    const remoteFacts = state && Array.isArray(state.memory) ? state.memory : [];
+    const remoteDeleted = state && Array.isArray(state.deletedIds) ? state.deletedIds : [];
+    const ownerChanged = serverMemoryOwner && serverProfile && serverMemoryOwner !== serverProfile.email;
+    if (ownerChanged) {
+      memoryDeletedIds = new Set(remoteDeleted);
+      userMemory = [];
+    } else {
+      remoteDeleted.forEach((id) => memoryDeletedIds.add(id));
+    }
+    const remoteById = new Map();
+    remoteFacts.forEach((fact) => {
+      if (!fact || typeof fact.id !== 'string' || memoryDeletedIds.has(fact.id)) return;
+      remoteById.set(fact.id, {
+        id: fact.id,
+        category: String(fact.category || 'note').slice(0, 40),
+        value: String(fact.value || '').slice(0, 2000),
+        createdAt: Number(fact.createdAt) || Date.now(),
+        updatedAt: Number(fact.updatedAt) || Date.now()
+      });
+    });
+    if (ownerChanged) {
+      userMemory = Array.from(remoteById.values());
+    } else {
+      const merged = new Map(remoteById);
+      userMemory.forEach((fact) => {
+        if (memoryDeletedIds.has(fact.id)) return;
+        const remote = merged.get(fact.id);
+        if (!remote || Number(fact.updatedAt || 0) > Number(remote.updatedAt || 0)) merged.set(fact.id, fact);
+      });
+      userMemory = Array.from(merged.values()).sort((left, right) => Number(right.updatedAt || 0) - Number(left.updatedAt || 0));
+    }
+    userMemory = userMemory.filter((fact) => !memoryDeletedIds.has(fact.id));
+    serverMemoryOwner = serverProfile ? serverProfile.email : '';
+    writeStorage(STORAGE.serverMemoryOwner, serverMemoryOwner);
+  }
+
+  function scheduleServerMemorySync() {
+    if (suppressServerMemorySync || !isServerAuthenticated()) return;
+    if (serverMemorySyncTimer) clearTimeout(serverMemorySyncTimer);
+    serverMemorySyncTimer = setTimeout(() => {
+      serverMemorySyncTimer = null;
+      syncServerMemory();
+    }, 800);
+  }
+
+  async function syncServerMemory() {
+    if (suppressServerMemorySync || !isServerAuthenticated()) return;
+    if (serverMemorySyncInFlight) {
+      serverMemorySyncQueued = true;
+      return;
+    }
+    serverMemorySyncInFlight = true;
+    const token = serverToken;
+    try {
+      await apiRequest('/memory/sync', {
+        method: 'POST',
+        body: JSON.stringify({ memory: userMemory, deletedIds: Array.from(memoryDeletedIds) })
+      });
+    } catch (error) {
+      if (error.status === 401 && token === serverToken) {
+        clearAuthSession();
+        renderAuthState();
+        renderComposerState();
+      }
+    } finally {
+      serverMemorySyncInFlight = false;
+      if (serverMemorySyncQueued) {
+        serverMemorySyncQueued = false;
+        scheduleServerMemorySync();
+      }
+    }
+  }
+
+  function persistUserMemory() {
+    writeMemoryCache();
+    scheduleServerMemorySync();
   }
 
   function saveChats() {
@@ -2546,7 +2677,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       result.saved.push(fact);
     });
     if (result.saved.length || result.updated.length) {
-      writeStorage(STORAGE.memory, userMemory);
+      persistUserMemory();
       renderMemory();
     }
     return result;
@@ -2741,7 +2872,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const index = userMemory.findIndex((fact) => fact.id === id);
     if (index < 0) return;
     userMemory.splice(index, 1);
-    writeStorage(STORAGE.memory, userMemory);
+    memoryDeletedIds.add(id);
+    persistUserMemory();
     renderMemory();
     showToast('Факт удалён', 'success');
   }
@@ -2762,8 +2894,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       return;
     }
     resetClearMemoryConfirmation();
+    userMemory.forEach((fact) => memoryDeletedIds.add(fact.id));
     userMemory = [];
-    writeStorage(STORAGE.memory, userMemory);
+    persistUserMemory();
     renderMemory();
     showToast('Память очищена', 'success');
   }
@@ -2883,7 +3016,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function getPlan() {
-    if (isPromoActive()) return PROMO_PLAN;
     if (isServerAuthenticated() && serverProfile) {
       const serverPlan = QUASAR_PLANS[serverProfile.planId];
       if (serverPlan) {
@@ -2893,6 +3025,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         return serverPlan;
       }
     }
+    if (isPromoActive()) return PROMO_PLAN;
     const plan = QUASAR_PLANS[ACTIVE_PLAN] || QUASAR_PLANS.free;
     if (plan.id === 'free' && Date.now() - bonusStartedAt > FREE_BONUS_PERIOD_MS) {
       return { ...plan, quickLimit: 0, coderLimit: 0, thinkLimit: 0, uploadLimit: 0, bonusExpired: true };
@@ -2902,6 +3035,30 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function saveUploadEvents() {
     writeStorage(STORAGE.uploadEvents, uploadEvents);
+  }
+
+  function getUnsyncedUploadEvents() {
+    const remaining = { ...serverUploadEventCounts };
+    return uploadEvents.filter((timestamp) => {
+      const synced = remaining[timestamp] || 0;
+      if (synced > 0) {
+        remaining[timestamp] = synced - 1;
+        return false;
+      }
+      return true;
+    });
+  }
+
+  function markUploadEventsSynced(timestamps) {
+    if (!Array.isArray(timestamps) || !timestamps.length) return;
+    timestamps.forEach((timestamp) => {
+      serverUploadEventCounts[timestamp] = (Number(serverUploadEventCounts[timestamp]) || 0) + 1;
+    });
+    const cutoff = Date.now() - UPLOAD_MONTH_MS;
+    Object.keys(serverUploadEventCounts).forEach((timestamp) => {
+      if (Number(timestamp) < cutoff) delete serverUploadEventCounts[timestamp];
+    });
+    writeStorage(STORAGE.serverUploadEventCounts, serverUploadEventCounts);
   }
 
   function countUploadEvents(sinceMs) {
@@ -2917,6 +3074,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function isFreeUploadCapsExceeded(additional) {
+    if (isServerAuthenticated()) return false;
     const plan = getPlan();
     if (plan.id !== 'free' || plan.unlimited) return false;
     const weekCap = plan.uploadLimit * 3;
@@ -7510,7 +7668,7 @@ body{display:grid;place-items:center;padding:24px}
     return false;
   }
 
-  async function consumeDailyLimits(required = getRequiredDailyLimits(), { mode = currentMode, model = selectedModel, uploads = 0 } = {}) {
+  async function consumeDailyLimits(required = getRequiredDailyLimits(), { mode = currentMode, model = selectedModel, uploads = 0, uploadEventTimestamps = [] } = {}) {
     if (getPlan().unlimited) return true;
     if (isServerAuthenticated()) {
       try {
@@ -7519,6 +7677,7 @@ body{display:grid;place-items:center;padding:24px}
           body: JSON.stringify({ mode, model, uploads })
         });
         applyServerProfile(data);
+        if (uploads > 0) markUploadEventsSynced(uploadEventTimestamps);
         renderProfile();
         return true;
       } catch (error) {
@@ -8474,7 +8633,8 @@ body{display:grid;place-items:center;padding:24px}
     requestStartedPerf = performance.now(),
     requestStartedAt = Date.now(),
     titleInstruction = false,
-    uploadsToConsume = 0
+    uploadsToConsume = 0,
+    uploadEventTimestamps = []
   } = {}) {
     if (!requireAuth()) return;
     if (!acquireRequestLock()) return;
@@ -8702,7 +8862,8 @@ body{display:grid;place-items:center;padding:24px}
       const consumed = await consumeDailyLimits(requiredLimits, {
         mode: requestMode,
         model: requestSelectedModel,
-        uploads: uploadsToConsume
+        uploads: uploadsToConsume,
+        uploadEventTimestamps
       });
       if (!consumed) {
         const error = new Error('DAILY_LIMIT_EXCEEDED');
@@ -8974,9 +9135,11 @@ body{display:grid;place-items:center;padding:24px}
       return;
     }
     recordRequestTimestamp();
+    let uploadEventTimestamps = [];
     if (attachments.length && !isRegeneration) {
       if (!isServerAuthenticated()) usage.uploads = (Number(usage.uploads) || 0) + attachments.length;
       recordUploadEvents(attachments.length);
+      uploadEventTimestamps = uploadEvents.slice(-attachments.length);
       saveUsage();
     }
     const previousChat = getActiveChat();
@@ -9026,7 +9189,8 @@ body{display:grid;place-items:center;padding:24px}
       requestStartedPerf,
       requestStartedAt,
       titleInstruction,
-      uploadsToConsume: isRegeneration ? 0 : attachments.length
+      uploadsToConsume: isRegeneration ? 0 : attachments.length,
+      uploadEventTimestamps
     });
   }
 

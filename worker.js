@@ -21,8 +21,8 @@ const FAST_MODEL_CHAIN = ['gemini-3-1-flash-lite', FALLBACK_MODEL, 'deepseek-v4-
 const CODER_MODEL_CHAIN = [DEFAULT_MODEL, 'gemini-3-1-flash-lite', FALLBACK_MODEL];
 const THINK_MODEL_CHAIN = ['gemini-3-1-flash-lite', DEFAULT_MODEL, FALLBACK_MODEL];
 const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN, ...CODER_MODEL_CHAIN, ...THINK_MODEL_CHAIN, ...VISION_MODEL_CHAIN]);
-const CLIENT_MODE_PRO = 'quasar-pro';
-const CLIENT_MODE_VISION = 'quasar-vision';
+const CLIENT_MODE_PRO = 'pro';
+const CLIENT_MODE_VISION = 'vision';
 const NORMAL_MAX_TOKENS = 2048;
 const DEEP_THINK_MAX_TOKENS = 3000;
 const ACTIVE_TIER = 'free';
@@ -689,7 +689,7 @@ function filterBrandFields(target, allowReasoning = true) {
 
 function filterStreamPayloadBrands(payload, allowReasoning = true) {
   if (!payload || typeof payload !== 'object') return payload;
-  if (typeof payload.model === 'string') payload.model = 'quasar-v1.0';
+  if (typeof payload.model === 'string') payload.model = 'quasar';
   filterBrandFields(payload, allowReasoning);
   return payload;
 }
@@ -991,8 +991,8 @@ export default {
       return jsonResponse({ error: 'Field "messages" must be an array' }, 400);
     }
     const clientMode = typeof payload.model === 'string' ? payload.model : '';
-    const proRequested = clientMode === CLIENT_MODE_PRO;
-    const clientVisionRequested = clientMode === CLIENT_MODE_VISION;
+    const proRequested = clientMode === CLIENT_MODE_PRO || clientMode === 'quasar-pro';
+    const clientVisionRequested = clientMode === CLIENT_MODE_VISION || clientMode === 'quasar-vision';
     payload.model = ALLOWED_MODEL_IDS.has(payload.model) ? payload.model : DEFAULT_MODEL;
 
     const limits = TIER_LIMITS[ACTIVE_TIER];

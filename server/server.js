@@ -11,11 +11,17 @@ const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '127.0.0.1';
 const DEFAULT_DB_PATH = '/var/lib/myquasar-data/quasar.db';
 const DATA_DIR = process.env.QUASAR_DATA_DIR || path.dirname(DEFAULT_DB_PATH);
-const DB_PATH = process.env.QUASAR_DB_PATH || (DATA_DIR === path.dirname(DEFAULT_DB_PATH)
+const DB_PATH = path.resolve(process.env.QUASAR_DB_PATH || (DATA_DIR === path.dirname(DEFAULT_DB_PATH)
   ? DEFAULT_DB_PATH
-  : path.join(DATA_DIR, 'quasar.db'));
+  : path.join(DATA_DIR, 'quasar.db')));
+const WEB_ROOT = path.resolve(process.env.WEB_ROOT || '/var/www/myquasar.ru');
+if (DB_PATH === WEB_ROOT || DB_PATH.startsWith(`${WEB_ROOT}/`)) {
+  throw new Error('Database path must be outside the web root');
+}
 const OFFER_VERSION = process.env.OFFER_VERSION || 'v1.0';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const UPLOAD_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const UPLOAD_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_CHATS_PER_SYNC = 500;
 const MAX_CHAT_JSON_BYTES = 2 * 1024 * 1024;
 const USAGE_KEYS = ['general', 'coder', 'think', 'uploads'];
@@ -63,7 +69,10 @@ db.exec(`
     updated_at TEXT NOT NULL,
     consent_date TEXT NOT NULL,
     consent_ip TEXT NOT NULL,
-    consent_offer_version TEXT NOT NULL
+    consent_offer_version TEXT NOT NULL,
+    consent_user_agent TEXT NOT NULL DEFAULT '',
+    consent_type TEXT NOT NULL DEFAULT 'registration',
+    consent_text TEXT NOT NULL DEFAULT ''
   );
   CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -91,7 +100,34 @@ db.exec(`
     PRIMARY KEY (user_id, id)
   );
   CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON chats(user_id, updated_at);
+  CREATE TABLE IF NOT EXISTS memory (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    category TEXT NOT NULL,
+    value TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    PRIMARY KEY (user_id, id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_memory_user_updated ON memory(user_id, updated_at);
+  CREATE TABLE IF NOT EXISTS upload_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    event_key TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_upload_events_user_created ON upload_events(user_id, created_at);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_upload_events_user_key ON upload_events(user_id, event_key);
 `);
+
+const userColumns = new Set(db.prepare('PRAGMA table_info(users)').all().map((column) => column.name));
+const addUserColumn = (name, definition) => {
+  if (!userColumns.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
+};
+addUserColumn('consent_user_agent', "TEXT NOT NULL DEFAULT ''");
+addUserColumn('consent_type', "TEXT NOT NULL DEFAULT 'registration'");
+addUserColumn('consent_text', "TEXT NOT NULL DEFAULT ''");
 
 const app = express();
 app.disable('x-powered-by');
@@ -267,6 +303,23 @@ function listChats(userId) {
     .map((row) => JSON.parse(row.payload));
 }
 
+function getMemoryState(userId) {
+  const rows = db.prepare(`
+    SELECT id, category, value, created_at, updated_at, deleted_at
+    FROM memory WHERE user_id = ? ORDER BY updated_at DESC
+  `).all(userId);
+  return {
+    memory: rows.filter((row) => !row.deleted_at).map((row) => ({
+      id: row.id,
+      category: row.category,
+      value: row.value,
+      createdAt: Number(row.created_at),
+      updatedAt: Number(row.updated_at)
+    })),
+    deletedIds: rows.filter((row) => row.deleted_at).map((row) => row.id)
+  };
+}
+
 app.get('/api/health', (req, res) => {
   db.prepare('SELECT 1 AS ok').get();
   res.json({ status: 'ok', db: 'connected' });
@@ -292,13 +345,17 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
   const passwordHash = await bcrypt.hash(password, 12);
   const now = new Date().toISOString();
   const ip = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 255);
+  const userAgent = String(req.get('user-agent') || '').slice(0, 500);
+  const consentType = body.consentType === 'payment' ? 'payment' : 'registration';
+  const consentText = String(body.consentText || 'Согласие на обработку персональных данных при регистрации.')
+    .replace(/\s+/g, ' ').trim().slice(0, 5000);
   const user = db.transaction(() => {
     const result = db.prepare(`
       INSERT INTO users (
         email, name, password_hash, plan, subscription_expires_at, created_at, updated_at,
-        consent_date, consent_ip, consent_offer_version
-      ) VALUES (?, ?, ?, 'free', NULL, ?, ?, ?, ?, ?)
-    `).run(email, name, passwordHash, now, now, now, ip, OFFER_VERSION);
+        consent_date, consent_ip, consent_offer_version, consent_user_agent, consent_type, consent_text
+      ) VALUES (?, ?, ?, 'free', NULL, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(email, name, passwordHash, now, now, now, ip, OFFER_VERSION, userAgent, consentType, consentText);
     const userId = Number(result.lastInsertRowid);
     db.prepare(`
       INSERT INTO usage (user_id, plan, general, coder, think, uploads, usage_date, reset_at)
@@ -364,12 +421,38 @@ app.post('/api/user/consume', requireAuth, (req, res) => {
         };
       }
     }
+    if (uploads > 0 && context.plan.id === 'free') {
+      const now = Date.now();
+      const weekUsed = db.prepare('SELECT COUNT(*) AS count FROM upload_events WHERE user_id = ? AND created_at >= ?')
+        .get(req.user.id, now - UPLOAD_WEEK_MS).count;
+      const monthUsed = db.prepare('SELECT COUNT(*) AS count FROM upload_events WHERE user_id = ? AND created_at >= ?')
+        .get(req.user.id, now - UPLOAD_MONTH_MS).count;
+      const weekLimit = context.plan.limits.uploads * 3;
+      const monthLimit = context.plan.limits.uploads * 10;
+      if (weekUsed + uploads > weekLimit || monthUsed + uploads > monthLimit) {
+        return {
+          limitError: {
+            key: 'uploads',
+            code: 'UPLOAD_CAP_EXCEEDED',
+            limit: weekUsed + uploads > weekLimit ? weekLimit : monthLimit,
+            used: weekUsed + uploads > weekLimit ? weekUsed : monthUsed,
+            requested: uploads
+          }
+        };
+      }
+    }
     const next = Object.fromEntries(USAGE_KEYS.map((key) => [key, Math.max(0, Number(context.usage[key]) || 0) + increments[key]]));
     db.prepare(`
       UPDATE usage SET general = ?, coder = ?, think = ?, uploads = ?, usage_date = ?, reset_at = ?
       WHERE user_id = ?
     `).run(next.general, next.coder, next.think, next.uploads, todayKey(),
     context.plan.dailyReset ? nextUtcMidnight() : null, req.user.id);
+    if (uploads > 0) {
+      const now = Date.now();
+      const insertEvent = db.prepare('INSERT INTO upload_events (user_id, created_at, event_key) VALUES (?, ?, ?)');
+      for (let index = 0; index < uploads; index += 1) insertEvent.run(req.user.id, now, crypto.randomUUID());
+      db.prepare('DELETE FROM upload_events WHERE user_id = ? AND created_at < ?').run(req.user.id, now - UPLOAD_MONTH_MS);
+    }
     return { context: ensureUsage(context.user) };
   })();
   if (result.limitError) {
@@ -377,13 +460,35 @@ app.post('/api/user/consume', requireAuth, (req, res) => {
     return res.status(429).json({
       ...profilePayload(data),
       error: {
-        code: 'LIMIT_EXCEEDED',
-        message: 'Дневной лимит тарифа исчерпан.',
+        code: result.limitError.code || 'LIMIT_EXCEEDED',
+        message: result.limitError.code === 'UPLOAD_CAP_EXCEEDED'
+          ? 'Недельный или месячный лимит загрузок исчерпан.'
+          : 'Дневной лимит тарифа исчерпан.',
         details: result.limitError
       }
     });
   }
   res.json(profilePayload(result.context ? getProfileData(result.context.user) : getProfileData(req.user)));
+});
+
+app.post('/api/user/upload-events/sync', requireAuth, (req, res) => {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const events = Array.isArray(body.events) ? body.events : [];
+  if (events.length > 10000) throw httpError(413, 'TOO_MANY_EVENTS', 'Слишком много событий загрузок.');
+  const occurrences = new Map();
+  const now = Date.now();
+  db.transaction(() => {
+    for (const rawTimestamp of events) {
+      const timestamp = Number(rawTimestamp);
+      if (!Number.isFinite(timestamp) || timestamp <= 0 || timestamp > now + 300000 || timestamp < now - UPLOAD_MONTH_MS) continue;
+      const occurrence = occurrences.get(timestamp) || 0;
+      occurrences.set(timestamp, occurrence + 1);
+      const eventKey = crypto.createHash('sha256').update(`${timestamp}:${occurrence}`).digest('hex');
+      db.prepare('INSERT OR IGNORE INTO upload_events (user_id, created_at, event_key) VALUES (?, ?, ?)')
+        .run(req.user.id, timestamp, eventKey);
+    }
+  })();
+  res.json({ status: 'ok' });
 });
 
 app.get('/api/chats', requireAuth, (req, res) => {
@@ -424,6 +529,72 @@ app.post('/api/chats/sync', requireAuth, (req, res) => {
     }
   })();
   res.json({ chats: listChats(req.user.id) });
+});
+
+app.get('/api/memory', requireAuth, (req, res) => {
+  res.json(getMemoryState(req.user.id));
+});
+
+app.post('/api/memory/sync', requireAuth, (req, res) => {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const hasMemory = Array.isArray(body) || Array.isArray(body.memory) || Array.isArray(body.facts);
+  const deletedIds = !Array.isArray(body) && Array.isArray(body.deletedIds) ? body.deletedIds : [];
+  if (!hasMemory && !Array.isArray(body.deletedIds)) {
+    throw httpError(400, 'VALIDATION_ERROR', 'Передайте память пользователя.');
+  }
+  const incoming = Array.isArray(body) ? body : Array.isArray(body.memory) ? body.memory : Array.isArray(body.facts) ? body.facts : [];
+  if (incoming.length > MAX_CHATS_PER_SYNC || deletedIds.length > MAX_CHATS_PER_SYNC) {
+    throw httpError(413, 'TOO_MANY_MEMORY_FACTS', 'Слишком много записей памяти за один запрос.');
+  }
+  db.transaction(() => {
+    const now = Date.now();
+    for (const fact of incoming) {
+      if (!fact || typeof fact !== 'object' || Array.isArray(fact) || typeof fact.id !== 'string'
+        || !fact.id.trim() || fact.id.length > 200 || typeof fact.category !== 'string'
+        || !fact.category.trim() || fact.category.length > 40 || typeof fact.value !== 'string'
+        || !fact.value.trim() || fact.value.length > 2000) {
+        throw httpError(400, 'VALIDATION_ERROR', 'Некорректные данные факта памяти.');
+      }
+      const id = fact.id.trim();
+      const category = fact.category.trim();
+      const value = fact.value.replace(/\s+/g, ' ').trim();
+      const createdAt = Number(fact.createdAt) || now;
+      const updatedAt = Number(fact.updatedAt) || now;
+      const existing = db.prepare('SELECT created_at, updated_at, deleted_at FROM memory WHERE user_id = ? AND id = ?')
+        .get(req.user.id, id);
+      if (existing && existing.deleted_at && updatedAt <= Number(existing.deleted_at)) continue;
+      if (existing && updatedAt < Number(existing.updated_at)) continue;
+      db.prepare(`
+        INSERT INTO memory (user_id, id, category, value, created_at, updated_at, deleted_at)
+        VALUES (?, ?, ?, ?, ?, ?, NULL)
+        ON CONFLICT(user_id, id) DO UPDATE SET
+          category = excluded.category,
+          value = excluded.value,
+          created_at = excluded.created_at,
+          updated_at = excluded.updated_at,
+          deleted_at = NULL
+      `).run(req.user.id, id, category, value, existing ? Number(existing.created_at) || createdAt : createdAt, updatedAt);
+    }
+    for (const rawId of deletedIds) {
+      if (typeof rawId !== 'string' || !rawId.trim() || rawId.length > 200) {
+        throw httpError(400, 'VALIDATION_ERROR', 'Некорректный идентификатор факта памяти.');
+      }
+      const id = rawId.trim();
+      const existing = db.prepare('SELECT updated_at, deleted_at FROM memory WHERE user_id = ? AND id = ?')
+        .get(req.user.id, id);
+      const deletedAt = Math.max(now, Number(existing && existing.updated_at) || 0, Number(existing && existing.deleted_at) || 0);
+      if (existing) {
+        db.prepare('UPDATE memory SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?')
+          .run(deletedAt, deletedAt, req.user.id, id);
+      } else {
+        db.prepare(`
+          INSERT INTO memory (user_id, id, category, value, created_at, updated_at, deleted_at)
+          VALUES (?, ?, '', '', ?, ?, ?)
+        `).run(req.user.id, id, deletedAt, deletedAt, deletedAt);
+      }
+    }
+  })();
+  res.json(getMemoryState(req.user.id));
 });
 
 app.use('/api', (req, res) => {
