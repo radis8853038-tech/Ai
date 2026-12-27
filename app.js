@@ -200,8 +200,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const QUASAR_MODEL_PRO = 'pro';
   const QUASAR_MODEL_FLASH = 'flash';
   const QUASAR_MODEL_VISION = 'vision';
-  const ANSWER_STATS_CONTEXT_WINDOW_TOKENS = 8000;
-  const ANSWER_STATS_PLAN_CONTEXT_TOKENS = { free: 8000, day: 12000, pro: 16000, promo: 16000 };
+  const ANSWER_STATS_CONTEXT_WINDOW_TOKENS = 16000;
   const ANSWER_STATS_CHARACTERS_PER_TOKEN = 3.2;
   const NORMAL_MAX_TOKENS = 2048;
   const DEEP_THINK_MAX_TOKENS = 1800;
@@ -263,8 +262,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       uploadLimit: 20,
       customPromptLimit: 1000,
       siteBudgetCharacters: 6000,
-      contextCharacters: 24000,
-      contextTokens: 8000,
+      contextCharacters: 51200,
+      contextTokens: 16000,
       maxTokens: 2048,
       deepThinkMaxTokens: 4000,
       userMessageCharacters: 4000,
@@ -282,8 +281,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       uploadLimit: 40,
       customPromptLimit: 3000,
       siteBudgetCharacters: 12000,
-      contextCharacters: 48000,
-      contextTokens: 12000,
+      contextCharacters: 102400,
+      contextTokens: 32000,
       maxTokens: 4096,
       deepThinkMaxTokens: 8000,
       userMessageCharacters: 12000,
@@ -301,8 +300,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       uploadLimit: 50,
       customPromptLimit: 5000,
       siteBudgetCharacters: 16000,
-      contextCharacters: 72000,
-      contextTokens: 16000,
+      contextCharacters: 204800,
+      contextTokens: 64000,
       maxTokens: 4096,
       deepThinkMaxTokens: 8000,
       userMessageCharacters: 20000,
@@ -326,15 +325,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const WEB_SEARCH_ENABLED = false;
   const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
   const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
-  const COMPACT_MEMORY_MARKER = '[КРАТКАЯ ПАМЯТЬ ДИАЛОГА]';
-  const MAX_COMPACT_HISTORY_CHARACTERS = 5000;
-  const MAX_FIRST_USER_CHARACTERS = 600;
-  const MAX_MEMORY_SUMMARY_CHARACTERS = 500;
+  const OUTGOING_VERBATIM_MESSAGES = 15;
+  const OUTGOING_COMPRESSION_RATIO = 6;
+  const OUTGOING_COMPRESSION_MIN_CHARACTERS = 80;
   const REQUEST_LOCK_KEY = 'quasar_request_lock_v1';
   const REQUEST_LOCK_TTL_MS = 120000;
   const DAY_DURATION_MS = 24 * 60 * 60 * 1000;
-  const REQUEST_COOLDOWN_MS = 3000;
-  const MAX_REQUESTS_PER_MINUTE = 12;
+  const MAX_REQUESTS_PER_MINUTE = 40;
   const THINKING_STATUSES = [
     'Анализирую запрос...',
     'Изучаю детали задачи...',
@@ -704,8 +701,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Ежедневные запросы': 'Daily requests',
     'Quasar Coder + DeepThink списывает оба лимита одновременно.': 'Quasar Coder + DeepThink uses both limits at the same time.',
     'Защита от спама': 'Spam protection',
-    'Пауза между запросами — 3 секунды.': 'Pause between requests — 3 seconds.',
-    'Не более 12 запросов за 60 секунд.': 'No more than 12 requests per 60 seconds.',
+    'Мягкий порог — 40 запросов в минуту на аккаунт.': 'Soft threshold: 40 requests per minute per account.',
+    'Повторная отправка блокируется только во время активного ответа.': 'Duplicate sending is blocked only while an answer is active.',
     'Контекст диалога': 'Dialog context',
     'Понятно': 'Got it',
     'Закрыть': 'Close',
@@ -770,10 +767,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'API usage недоступен — токены показаны как локальная оценка.': 'API usage is unavailable — tokens are shown as a local estimate.',
     'Оплата пока не подключена. Кнопки откроют условия выбранного тарифа.': 'Payments are not connected yet. The buttons will open the selected plan terms.',
     'Оплата пока не подключена. Условия выбранного тарифа открыты.': 'Payments are not connected yet. The selected plan terms are open.',
-    'Превышен лимит: не более 12 запросов в минуту. Подождите немного': 'Rate limit exceeded: no more than 12 requests per minute. Please wait a little.',
-    'Подождите ещё {seconds} сек перед следующим запросом': 'Wait {seconds}s before the next request',
+    'Превышен мягкий лимит: не более 40 запросов в минуту на аккаунт.': 'Soft rate limit exceeded: no more than 40 requests per minute per account.',
     'Доступ по этому домену запрещён сервером. Проверьте адрес Worker или настройки доступа.': 'Access to this domain is forbidden by the server. Check the Worker URL or access settings.',
-    'Все потоки сейчас заняты. Повторите запрос через 3 секунды.': 'All streams are busy. Try again in 3 seconds.',
+    'Все потоки сейчас заняты. Попробуйте снова чуть позже.': 'All streams are busy. Try again a little later.',
     'Не удалось получить ответ. Попробуйте ещё раз немного позже.': 'Could not get an answer. Try again a little later.',
     'HTTP {status}: {message}': 'HTTP {status}: {message}',
     'Похоже, пропало интернет-соединение. Проверьте сеть и попробуйте снова.': 'Looks like your internet connection dropped. Check your network and try again.',
@@ -1278,6 +1274,18 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       throw error;
     } finally {
       clearTimeout(timeoutId);
+    }
+  }
+
+  async function getWorkerRateLimitHeaders() {
+    const session = getAuthSession();
+    const email = session ? normalizeEmail(session.email) : '';
+    if (!email || !globalThis.crypto || !globalThis.crypto.subtle) return {};
+    try {
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(email));
+      return { 'X-Quasar-Account': bytesToBase64(new Uint8Array(digest)) };
+    } catch (error) {
+      return {};
     }
   }
 
@@ -2196,7 +2204,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     ? storedMemoryDeleted.filter((id) => typeof id === 'string' && id)
     : []);
   let isGenerating = false;
-  let lastSendTriggerAt = 0;
   let lastVoiceToggleAt = 0;
   const CLIENT_ID = createId();
   let requestLockOwner = null;
@@ -6142,7 +6149,7 @@ body{display:grid;place-items:center;padding:24px}
 
   function getAnswerStatsContextWindow() {
     const plan = getPlan();
-    return ANSWER_STATS_PLAN_CONTEXT_TOKENS[plan.id] || ANSWER_STATS_CONTEXT_WINDOW_TOKENS;
+    return Number(plan.contextTokens) || ANSWER_STATS_CONTEXT_WINDOW_TOKENS;
   }
 
   function getAnswerStatsContextPercent(stats) {
@@ -7278,7 +7285,7 @@ body{display:grid;place-items:center;padding:24px}
     if (code === 'STREAM_TIMEOUT') return t('Соединение прервалось во время ответа. Повторите запрос.');
     if (code === 'INTERRUPTED') return t('Запрос к ИИ-сервису прерван из-за перезагрузки страницы.');
     if (code === 'HTTP_403') return t('Доступ по этому домену запрещён сервером. Проверьте адрес Worker или настройки доступа.');
-    if (code === 'HTTP_429' || code === 'UPSTREAM_RATE_LIMITED') return t('Все потоки сейчас заняты. Повторите запрос через 3 секунды.');
+    if (code === 'HTTP_429' || code === 'UPSTREAM_RATE_LIMITED') return t('Все потоки сейчас заняты. Попробуйте снова чуть позже.');
     if (code === 'UPSTREAM_UNAVAILABLE') return t('Не удалось подключиться к upstream. Попробуйте ещё раз немного позже.');
     if (/^HTTP_\d{3}$/.test(code)) return t('ИИ-сервис вернул HTTP {status}.', { status });
     if (code === 'EMPTY_RESPONSE') return t('Сервер вернул пустой ответ. Попробуйте отправить сообщение ещё раз.');
@@ -7746,12 +7753,70 @@ body{display:grid;place-items:center;padding:24px}
     return { role: message.role, content: getMessageText(message) || '' };
   }
 
-  function keepCurrentImageOnly(messages) {
-    return messages.map((message, index) => {
-      if (index === messages.length - 1 || !Array.isArray(message.content)) return message;
-      if (!message.content.some((part) => part && part.type === 'image_url')) return message;
-      return { role: message.role, content: '[Пользователь прикреплял фото]' };
+  function cloneApiMessage(message) {
+    return {
+      role: message.role,
+      content: Array.isArray(message.content)
+        ? message.content.map((part) => part && typeof part === 'object' ? { ...part } : part)
+        : message.content
+    };
+  }
+
+  function withoutOldImages(message, keepImages = false) {
+    const copy = cloneApiMessage(message);
+    if (keepImages || !Array.isArray(copy.content)) return copy;
+    const parts = copy.content.filter((part) => part && part.type !== 'image_url');
+    copy.content = parts.length ? parts : '';
+    return copy;
+  }
+
+  function apiMessageText(message) {
+    if (!message) return '';
+    if (typeof message.content === 'string') return message.content;
+    if (Array.isArray(message.content)) {
+      return message.content
+        .filter((part) => part && part.type === 'text')
+        .map((part) => String(part.text || ''))
+        .join('\n');
+    }
+    return '';
+  }
+
+  function compressOutgoingText(text) {
+    const original = String(text || '');
+    const targetLength = Math.min(
+      original.length,
+      Math.max(OUTGOING_COMPRESSION_MIN_CHARACTERS, Math.floor(original.length / OUTGOING_COMPRESSION_RATIO))
+    );
+    if (original.length <= targetLength) return original;
+    const withoutBulkyCode = original.replace(/```[\s\S]*?```/g, (block) => {
+      if (block.length < 240) return block;
+      const firstLine = block.split('\n')[0] || '';
+      return `${firstLine.slice(0, 80)}${firstLine.length > 80 ? '…' : ''}`;
     });
+    if (withoutBulkyCode.length <= targetLength) return withoutBulkyCode;
+    const separator = '\n… ';
+    const available = Math.max(1, targetLength - separator.length);
+    const headLength = Math.max(1, Math.floor(available * 0.6));
+    const tailLength = Math.max(1, available - headLength);
+    return `${withoutBulkyCode.slice(0, headLength).trimEnd()}${separator}${withoutBulkyCode.slice(-tailLength).trimStart()}`.slice(0, targetLength);
+  }
+
+  function createOutgoingDialogueWindow(messages) {
+    const prepared = messages.map((message, index) => {
+      const isLatest = index === messages.length - 1;
+      const isVerbatim = index >= Math.max(0, messages.length - OUTGOING_VERBATIM_MESSAGES);
+      const copy = withoutOldImages(message, isLatest);
+      if (isVerbatim) return copy;
+      return { role: copy.role, content: compressOutgoingText(apiMessageText(copy)) };
+    });
+    if (!prepared.length) return { older: [], recent: [], current: null };
+    const recentStart = Math.max(0, prepared.length - OUTGOING_VERBATIM_MESSAGES);
+    return {
+      older: prepared.slice(0, recentStart),
+      recent: prepared.slice(recentStart, -1),
+      current: prepared[prepared.length - 1]
+    };
   }
 
   function createSourceContextMessage(message) {
@@ -7930,13 +7995,7 @@ body{display:grid;place-items:center;padding:24px}
     requestTimestamps = requestTimestamps.filter((timestamp) => Number(timestamp) > now - 60000);
     writeStorage(STORAGE.rate, requestTimestamps);
     if (requestTimestamps.length >= MAX_REQUESTS_PER_MINUTE) {
-      showToast('Превышен лимит: не более 12 запросов в минуту. Подождите немного', 'warning');
-      return false;
-    }
-    const lastRequest = requestTimestamps[requestTimestamps.length - 1];
-    if (lastRequest && now - Number(lastRequest) < REQUEST_COOLDOWN_MS) {
-      const seconds = Math.max(1, Math.ceil((REQUEST_COOLDOWN_MS - (now - Number(lastRequest))) / 1000));
-      showToast('Подождите ещё {seconds} сек перед следующим запросом', 'warning', null, { seconds });
+      showToast('Превышен мягкий лимит: не более 40 запросов в минуту на аккаунт.', 'warning');
       return false;
     }
     return acquireRequestLock();
@@ -8385,7 +8444,7 @@ body{display:grid;place-items:center;padding:24px}
       const fallbackMessage = error.status === 403
         ? 'Доступ по этому домену запрещён сервером. Проверьте адрес Worker или настройки доступа.'
         : error.status === 429
-          ? 'Все потоки сейчас заняты. Повторите запрос через 3 секунды.'
+          ? 'Все потоки сейчас заняты. Попробуйте снова чуть позже.'
           : 'Не удалось получить ответ. Попробуйте ещё раз немного позже.';
       showToast('HTTP {status}: {message}', error.status === 429 ? 'warning' : 'error', null, {
         status: error.status,
@@ -8598,8 +8657,8 @@ body{display:grid;place-items:center;padding:24px}
     throw new Error('HTTP_429');
   }
 
-  function estimateTextTokens(text, charactersPerToken = 3) {
-    const divisor = Number(charactersPerToken) > 0 ? Number(charactersPerToken) : 3;
+  function estimateTextTokens(text, charactersPerToken = ANSWER_STATS_CHARACTERS_PER_TOKEN) {
+    const divisor = Number(charactersPerToken) > 0 ? Number(charactersPerToken) : ANSWER_STATS_CHARACTERS_PER_TOKEN;
     return Math.ceil(String(text || '').length / divisor);
   }
 
@@ -8616,8 +8675,22 @@ body{display:grid;place-items:center;padding:24px}
     return 0;
   }
 
-  function estimateRequestTokens(messages, charactersPerToken = 3) {
-    return estimateTextTokens(JSON.stringify(Array.isArray(messages) ? messages : []), charactersPerToken);
+  function estimateRequestTokens(messages, charactersPerToken = ANSWER_STATS_CHARACTERS_PER_TOKEN) {
+    const items = Array.isArray(messages) ? messages : [];
+    let imageTokens = 0;
+    const normalized = items.map((message) => ({
+      role: message && message.role,
+      content: Array.isArray(message && message.content)
+        ? message.content.map((part) => {
+            if (part && part.type === 'image_url') {
+              imageTokens += 85;
+              return { type: 'image_url' };
+            }
+            return part;
+          })
+        : message && message.content
+    }));
+    return estimateTextTokens(JSON.stringify(normalized), charactersPerToken) + imageTokens;
   }
 
   function renderPromptRole() {
@@ -8693,85 +8766,36 @@ body{display:grid;place-items:center;padding:24px}
     return { role: 'system', content: `${DYNAMIC_CONTEXT_MARKER}\n${dynamicContext}` };
   }
 
-  function capApiMessageContent(message, maxCharacters) {
-    if (!message || typeof message.content !== 'string') return message;
-    return { ...message, content: message.content.slice(0, maxCharacters) };
-  }
-
-  function apiMessageCharacters(message) {
-    return message && typeof message.content === 'string' ? message.content.length : 0;
-  }
-
-  function fitCompactHistory(history, recent) {
-    let total = history.reduce((sum, message) => sum + apiMessageCharacters(message), 0);
-    while (total > MAX_COMPACT_HISTORY_CHARACTERS && recent.length > 3) {
-      const removed = recent.shift();
-      const index = history.indexOf(removed);
-      if (index >= 0) history.splice(index, 1);
-      total -= apiMessageCharacters(removed);
+  function fitOutgoingRequestMessages(window, systemMessage, sourceMessage, dynamicMessage) {
+    const { older, recent, current } = window;
+    if (!current) return null;
+    const contextTokens = Number(getPlan().contextTokens) || ANSWER_STATS_CONTEXT_WINDOW_TOKENS;
+    const olderMessages = [...older];
+    const makeMessages = () => [
+      systemMessage,
+      ...olderMessages,
+      ...recent,
+      current,
+      ...(sourceMessage ? [sourceMessage] : []),
+      dynamicMessage
+    ];
+    let messages = makeMessages();
+    while (olderMessages.length && estimateRequestTokens(messages, ANSWER_STATS_CHARACTERS_PER_TOKEN) > contextTokens) {
+      olderMessages.shift();
+      messages = makeMessages();
     }
-    let excess = total - MAX_COMPACT_HISTORY_CHARACTERS;
-    for (let index = 0; index < recent.length && excess > 0; index += 1) {
-      const message = recent[index];
-      const length = apiMessageCharacters(message);
-      if (!length) continue;
-      const nextLength = Math.max(0, length - excess);
-      const updated = capApiMessageContent(message, nextLength);
-      const historyIndex = history.indexOf(message);
-      if (historyIndex >= 0) history[historyIndex] = updated;
-      recent[index] = updated;
-      excess -= length - nextLength;
-    }
-  }
-
-  function createCompactMemorySummary(messages) {
-    const phrases = messages.flatMap((message) => {
-      if (typeof message.content !== 'string') return [];
-      return message.content.split(/(?<=[.!?])\s+/).map((part) => part.trim()).filter(Boolean);
-    });
-    const body = phrases.join(' · ').slice(0, Math.max(0, MAX_MEMORY_SUMMARY_CHARACTERS - COMPACT_MEMORY_MARKER.length - 1));
-    return body ? `${COMPACT_MEMORY_MARKER}\n${body}` : '';
-  }
-
-  function createCompactDialogueWindow(messages) {
-    if (!messages.length) return { history: [], current: null, memorySummary: '' };
-    const firstUser = messages.find((message) => message.role === 'user') || null;
-    const normalized = messages.map((message) => message === firstUser
-      ? capApiMessageContent(message, MAX_FIRST_USER_CHARACTERS)
-      : message);
-    const current = normalized[normalized.length - 1];
-    const firstUserNormalized = normalized.find((message) => message.role === 'user') || null;
-    if (normalized.length <= 6) {
-      const history = normalized.slice(0, -1);
-      fitCompactHistory(history, history.filter((message) => message !== firstUserNormalized));
-      return { history, current, memorySummary: '' };
-    }
-    const previous = normalized.slice(0, -1);
-    const recentPrevious = previous.slice(-5).filter((message) => message !== firstUserNormalized);
-    const recent = new Set([...recentPrevious, current]);
-    const middle = normalized.filter((message) => message !== firstUserNormalized && !recent.has(message));
-    const history = [];
-    if (firstUserNormalized && firstUserNormalized !== current) history.push(firstUserNormalized);
-    history.push(...recentPrevious);
-    fitCompactHistory(history, recentPrevious);
-    return { history, current, memorySummary: createCompactMemorySummary(middle) };
+    if (estimateRequestTokens(messages, ANSWER_STATS_CHARACTERS_PER_TOKEN) > contextTokens) return null;
+    return messages;
   }
 
   function buildRequestMessages(chat, assistantId, systemPrompt, contextOptions = {}) {
     const eligibleMessages = chat.messages.filter((message) => message.id !== assistantId && !isFailedAssistantMessage(message));
-    const { history, current: newQuestion, memorySummary } = createCompactDialogueWindow(keepCurrentImageOnly(eligibleMessages.map((message) => toApiMessage(message))));
-    if (!newQuestion) return null;
-    const systemMessage = { role: 'system', content: `${systemPrompt || ''}${memorySummary ? `\n\n${memorySummary}` : ''}` };
+    const window = createOutgoingDialogueWindow(eligibleMessages.map((message) => toApiMessage(message)));
+    if (!window.current) return null;
+    const systemMessage = { role: 'system', content: systemPrompt || '' };
     const sourceMessage = createSourceContextMessage(eligibleMessages[eligibleMessages.length - 1]);
     const dynamicMessage = createDynamicContextMessage(getDynamicContext(chat, contextOptions));
-    let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(newQuestion) + estimateMessageTokens(sourceMessage) + estimateMessageTokens(dynamicMessage) + history.reduce((sum, message) => sum + estimateMessageTokens(message), 0);
-    while (total > getPlan().contextTokens && history.length > 3) {
-      const removeIndex = history.findIndex((_, index) => index > 0);
-      if (removeIndex < 0) break;
-      total -= estimateMessageTokens(history.splice(removeIndex, 1)[0]);
-    }
-    if (total > getPlan().contextTokens) return null;
-    return [systemMessage, ...history, newQuestion, ...(sourceMessage ? [sourceMessage] : []), dynamicMessage];
+    return fitOutgoingRequestMessages(window, systemMessage, sourceMessage, dynamicMessage);
   }
 
   function buildContinuationRequestMessages(chat, assistantMessage, systemPrompt, contextOptions = {}) {
@@ -8782,19 +8806,12 @@ body{display:grid;place-items:center;padding:24px}
     const apiMessages = eligibleMessages.map((message) => message.id === assistantMessage.id
       ? { role: 'assistant', content: message.content || message.reasoning || '' }
       : toApiMessage(message));
-    const { history, current, memorySummary } = createCompactDialogueWindow(keepCurrentImageOnly(apiMessages));
-    if (!current) return null;
-    const systemMessage = { role: 'system', content: `${systemPrompt || ''}${memorySummary ? `\n\n${memorySummary}` : ''}` };
+    const window = createOutgoingDialogueWindow(apiMessages);
+    if (!window.current || window.current.role !== 'assistant') return null;
+    const systemMessage = { role: 'system', content: systemPrompt || '' };
     const sourceMessage = createSourceContextMessage([...chat.messages.slice(0, messageIndex)].reverse().find((message) => message.role === 'user'));
     const dynamicMessage = createDynamicContextMessage(getDynamicContext(chat, { ...contextOptions, language, continuation: true }));
-    let total = estimateMessageTokens(systemMessage) + estimateMessageTokens(sourceMessage) + estimateMessageTokens(dynamicMessage) + history.reduce((sum, message) => sum + estimateMessageTokens(message), 0) + estimateMessageTokens(current);
-    while (total > getPlan().contextTokens && history.length > 3) {
-      const removeIndex = history.findIndex((_, index) => index > 0);
-      if (removeIndex < 0) break;
-      total -= estimateMessageTokens(history.splice(removeIndex, 1)[0]);
-    }
-    if (total > getPlan().contextTokens || current.role !== 'assistant') return null;
-    return [systemMessage, ...history, current, ...(sourceMessage ? [sourceMessage] : []), dynamicMessage];
+    return fitOutgoingRequestMessages(window, systemMessage, sourceMessage, dynamicMessage);
   }
 
   function getRequestTemperature(mode = currentMode, model = selectedModel) {
@@ -9049,12 +9066,14 @@ body{display:grid;place-items:center;padding:24px}
       aiRequestStarted = true;
       state.requestMessages = requestMessages;
       const firstByteTimeoutMs = isComplexRequest ? COMPLEX_FIRST_BYTE_TIMEOUT_MS : FIRST_BYTE_TIMEOUT_MS;
+      const workerRateLimitHeaders = await getWorkerRateLimitHeaders();
       const response = await fetchWithBusyRetry(PROXY_URL, {
         method: 'POST',
         mode: 'cors',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...workerRateLimitHeaders },
         body: JSON.stringify({
           model: requestModel,
+          tier: getPlan().id === 'day' ? 'day' : getPlan().id === 'free' ? 'free' : 'pro',
           messages: requestMessages,
           stream: true,
           max_tokens: requestMode === 'think' ? DEEP_THINK_MAX_TOKENS : NORMAL_MAX_TOKENS,
@@ -10373,9 +10392,6 @@ body{display:grid;place-items:center;padding:24px}
     if (refs.chatShareButton) refs.chatShareButton.addEventListener('click', shareActiveChat);
     refs.chatForm.addEventListener('submit', (event) => {
       event.preventDefault();
-      const now = Date.now();
-      if (now - lastSendTriggerAt < 500) return;
-      lastSendTriggerAt = now;
       sendMessage();
     });
     refs.messageInput.addEventListener('input', () => {
