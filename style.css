@@ -13069,8 +13069,7 @@ html[data-theme="light"] .message-more-menu {
 .sidebar .chat-list,
 .sidebar-bottom > .settings-button,
 .sidebar-bottom .usage-reset,
-.sidebar-bottom .share-button,
-.sidebar-bottom .usage-block {
+.sidebar-bottom .share-button {
   display: none !important;
 }
 
