@@ -50,7 +50,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     authSession: 'quasar_auth_session_v1',
     authReset: 'quasar_auth_reset_v2',
     promoCode: 'quasar_promo_code_v1',
-    reminders: 'quasar_reminders'
+    reminders: 'quasar_reminders',
+    bonusStartedAt: 'quasar_bonus_started_at_v1',
+    uploadEvents: 'quasar_upload_events_v1'
   };
   const LEGACY_API_STORAGE_KEYS = [
     'customApiKey',
@@ -292,6 +294,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     unlimited: true
   };
   const ACTIVE_PLAN = 'free';
+  const FREE_BONUS_PERIOD_MS = 45 * 24 * 60 * 60 * 1000;
+  const UPLOAD_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+  const UPLOAD_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
   const ENABLE_VISION = true;
   const WEB_SEARCH_ENABLED = false;
   const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
@@ -1863,6 +1868,17 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   usage.coder = Number(usage.coder) || 0;
   usage.think = Number(usage.think) || 0;
   usage.uploads = Number(usage.uploads) || 0;
+  let bonusStartedAt = Number(readStorage(STORAGE.bonusStartedAt, 0)) || 0;
+  if (!bonusStartedAt) {
+    const storedAccount = readStorage(STORAGE.authAccount, null);
+    bonusStartedAt = Number(storedAccount && storedAccount.createdAt) || Date.now();
+    writeStorage(STORAGE.bonusStartedAt, bonusStartedAt);
+  }
+  let uploadEvents = readStorage(STORAGE.uploadEvents, []);
+  if (!Array.isArray(uploadEvents)) uploadEvents = [];
+  uploadEvents = uploadEvents
+    .map((timestamp) => Number(timestamp))
+    .filter((timestamp) => Number.isFinite(timestamp) && timestamp > Date.now() - UPLOAD_MONTH_MS);
   let promoCodeState = getInitialPromoCodeState();
   let requestTimestamps = readStorage(STORAGE.rate, []);
   if (!Array.isArray(requestTimestamps)) requestTimestamps = [];
@@ -2528,7 +2544,36 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function getPlan() {
     if (isPromoActive()) return PROMO_PLAN;
-    return QUASAR_PLANS[ACTIVE_PLAN] || QUASAR_PLANS.free;
+    const plan = QUASAR_PLANS[ACTIVE_PLAN] || QUASAR_PLANS.free;
+    if (plan.id === 'free' && Date.now() - bonusStartedAt > FREE_BONUS_PERIOD_MS) {
+      return { ...plan, quickLimit: 0, coderLimit: 0, thinkLimit: 0, uploadLimit: 0, bonusExpired: true };
+    }
+    return plan;
+  }
+
+  function saveUploadEvents() {
+    writeStorage(STORAGE.uploadEvents, uploadEvents);
+  }
+
+  function countUploadEvents(sinceMs) {
+    const cutoff = Date.now() - sinceMs;
+    return uploadEvents.filter((timestamp) => timestamp >= cutoff).length;
+  }
+
+  function recordUploadEvents(count) {
+    const now = Date.now();
+    for (let index = 0; index < count; index += 1) uploadEvents.push(now);
+    uploadEvents = uploadEvents.filter((timestamp) => timestamp > now - UPLOAD_MONTH_MS);
+    saveUploadEvents();
+  }
+
+  function isFreeUploadCapsExceeded(additional) {
+    const plan = getPlan();
+    if (plan.id !== 'free' || plan.unlimited) return false;
+    const weekCap = plan.uploadLimit * 3;
+    const monthCap = plan.uploadLimit * 10;
+    return countUploadEvents(UPLOAD_WEEK_MS) + additional > weekCap
+      || countUploadEvents(UPLOAD_MONTH_MS) + additional > monthCap;
   }
 
   function normalizePromoCodeState(value) {
@@ -4212,6 +4257,11 @@ body{display:grid;place-items:center;padding:24px}
     refs.planBadge.textContent = plan.unlimited ? 'Quasar Pro · Promo' : plan.name;
     refs.planBadge.title = plan.label;
     refs.planExpiry.textContent = `Тариф: ${plan.label}`;
+    if (plan.bonusExpired) {
+      refs.planExpiry.textContent = currentLanguage === 'en'
+        ? 'Tariff: Free (free bonus expired)'
+        : 'Тариф: Free (бесплатный бонус истёк)';
+    }
     refs.profileCard.classList.toggle('pro', plan.id === 'pro' || plan.unlimited === true);
     refs.profileCard.classList.toggle('day', plan.id === 'day');
     const renderUsage = (key, labelElement, valueElement, barElement, label, limit) => {
@@ -6094,6 +6144,25 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function showUploadLimitExceeded() {
+    const plan = getPlan();
+    if (plan.bonusExpired) {
+      showToast('Бесплатный бонус истёк. Оформи платный тариф для продолжения.', 'warning', {
+        label: 'Тарифы',
+        onClick: () => openFreeLimits()
+      });
+      return;
+    }
+    if (plan.id === 'free' && !plan.unlimited) {
+      const weekCap = plan.uploadLimit * 3;
+      const monthCap = plan.uploadLimit * 10;
+      if (countUploadEvents(UPLOAD_WEEK_MS) >= weekCap || countUploadEvents(UPLOAD_MONTH_MS) >= monthCap) {
+        showToast('Лимит фото на неделю или месяц исчерпан.', 'warning', {
+          label: 'Тарифы',
+          onClick: () => openFreeLimits()
+        });
+        return;
+      }
+    }
     showToast('Дневной лимит фото исчерпан — обновится завтра.', 'warning', {
       label: 'Тарифы',
       onClick: () => openFreeLimits()
@@ -6125,6 +6194,10 @@ body{display:grid;place-items:center;padding:24px}
         continue;
       }
       if (!plan.unlimited && (Number(usage.uploads) || 0) + pendingAttachments.length >= plan.uploadLimit) {
+        showUploadLimitExceeded();
+        break;
+      }
+      if (isFreeUploadCapsExceeded(pendingAttachments.length + 1)) {
         showUploadLimitExceeded();
         break;
       }
@@ -8510,7 +8583,8 @@ body{display:grid;place-items:center;padding:24px}
     resetUsageIfNeeded();
     if (!checkDailyLimits() || !checkRequestRateLimits()) return;
     const plan = getPlan();
-    if (attachments.length && !isRegeneration && !plan.unlimited && (Number(usage.uploads) || 0) + attachments.length > plan.uploadLimit) {
+    if (attachments.length && !isRegeneration && !plan.unlimited
+      && ((Number(usage.uploads) || 0) + attachments.length > plan.uploadLimit || isFreeUploadCapsExceeded(attachments.length))) {
       releaseRequestLock();
       showUploadLimitExceeded();
       return;
@@ -8518,6 +8592,7 @@ body{display:grid;place-items:center;padding:24px}
     recordRequestTimestamp();
     if (attachments.length && !isRegeneration) {
       usage.uploads = (Number(usage.uploads) || 0) + attachments.length;
+      recordUploadEvents(attachments.length);
       saveUsage();
     }
     const previousChat = getActiveChat();
