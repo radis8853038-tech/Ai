@@ -29,7 +29,7 @@ const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
 const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
 const RATE_LIMIT_WINDOW_MS = 60000;
-const RATE_LIMIT_MAX_REQUESTS = 12;
+const RATE_LIMIT_MAX_REQUESTS = 40;
 const MAX_RATE_LIMIT_CLIENTS = 1000;
 const MAX_REQUEST_BODY_BYTES = 3145728;
 const ALLOWED_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'thinking', 'reasoning_effort', 'stream_options'];
@@ -64,7 +64,8 @@ const requestLog = new Map();
 
 const TIER_LIMITS = {
   free: {
-    contextCharacters: 24000,
+    contextCharacters: 51200,
+    contextTokens: 16000,
     maxTokens: 2048,
     deepThinkMaxTokens: 4000,
     userMessageCharacters: 4000,
@@ -74,7 +75,8 @@ const TIER_LIMITS = {
     maxMessages: 100
   },
   day: {
-    contextCharacters: 48000,
+    contextCharacters: 102400,
+    contextTokens: 32000,
     maxTokens: 4096,
     deepThinkMaxTokens: 8000,
     userMessageCharacters: 12000,
@@ -84,7 +86,8 @@ const TIER_LIMITS = {
     maxMessages: 200
   },
   pro: {
-    contextCharacters: 72000,
+    contextCharacters: 204800,
+    contextTokens: 64000,
     maxTokens: 4096,
     deepThinkMaxTokens: 8000,
     userMessageCharacters: 20000,
@@ -573,14 +576,35 @@ function getCorsOrigin(request, allowedOrigins, strict) {
   return normalizeOrigin(allowedOrigins[0]);
 }
 
-function getClientKey(request) {
-  const client = request.headers.get('CF-Connecting-IP');
-  return client ? client.trim() : 'unknown';
+function fallbackRateLimitHash(value) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
 }
 
-function consumeRateLimit(request) {
+async function getClientKey(request) {
+  const account = (request.headers.get('X-Quasar-Account') || '').trim();
+  const authorization = request.headers.get('Authorization') || '';
+  const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
+  const identity = account || (bearer ? bearer[1].trim() : '');
+  if (identity) {
+    if (globalThis.crypto && globalThis.crypto.subtle) {
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
+      const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+      return `account:${hash}`;
+    }
+    return `account:fnv:${fallbackRateLimitHash(identity)}`;
+  }
+  const client = request.headers.get('CF-Connecting-IP');
+  return `ip:${client ? client.trim() : 'unknown'}`;
+}
+
+async function consumeRateLimit(request) {
   const now = Date.now();
-  const key = getClientKey(request);
+  const key = await getClientKey(request);
   for (const [client, timestamps] of requestLog.entries()) {
     const fresh = timestamps.filter((timestamp) => now - timestamp < RATE_LIMIT_WINDOW_MS);
     if (fresh.length) requestLog.set(client, fresh);
@@ -613,6 +637,23 @@ function messageContentText(content) {
   }
   if (content === null || content === undefined) return '';
   return String(content);
+}
+
+function estimateWorkerMessagesTokens(messages) {
+  let imageTokens = 0;
+  const normalized = messages.map((message) => ({
+    role: message.role,
+    content: Array.isArray(message.content)
+      ? message.content.map((part) => {
+          if (part && part.type === 'image_url') {
+            imageTokens += 85;
+            return { type: 'image_url' };
+          }
+          return part;
+        })
+      : message.content
+  }));
+  return Math.ceil(JSON.stringify(normalized).length / 3.2) + imageTokens;
 }
 
 function extractCurrentVision(messages) {
@@ -939,12 +980,14 @@ function trimMessages(messages, limits) {
   const boundedMessages = messages.length > limits.maxMessages
     ? [messages[0], ...messages.slice(-(limits.maxMessages - 1))]
     : messages;
+  const rawContent = new Map();
   const normalized = boundedMessages
     .filter((message) => message && ['system', 'user', 'assistant'].includes(message.role))
-    .map((message) => ({
-      role: message.role,
-      content: messageContentText(message.content).slice(0, limits.contextCharacters)
-    }));
+    .map((message) => {
+      const normalizedMessage = { role: message.role, content: messageContentText(message.content) };
+      rawContent.set(normalizedMessage, message.content);
+      return normalizedMessage;
+    });
   if (!normalized.length) return null;
   const systemIndex = normalized.findIndex((message) => message.role === 'system');
   const systemMessage = systemIndex >= 0
@@ -957,10 +1000,22 @@ function trimMessages(messages, limits) {
   const lastMessage = remaining[remaining.length - 1];
   const lastUserMessage = [...remaining].reverse().find((message) => message.role === 'user') || null;
   const firstUserMessage = remaining.find((message) => message.role === 'user') || null;
-  const protectedCore = remaining.filter((message) => message === lastMessage || message === lastUserMessage);
+  const protectedCore = remaining.slice(-15);
   const history = remaining.filter((message) => !protectedCore.includes(message));
-  if (lastUserMessage) lastUserMessage.content = capUserMessageContent(lastUserMessage.content, limits);
-  if (lastMessage !== lastUserMessage) {
+  protectedCore.forEach((message) => {
+    const content = rawContent.get(message);
+    if (!Array.isArray(content)) {
+      message.content = typeof content === 'string' ? content : messageContentText(content);
+      return;
+    }
+    const isLatest = message === lastMessage;
+    const parts = content
+      .filter((part) => isLatest || (part && part.type !== 'image_url'))
+      .map((part) => part && typeof part === 'object' ? { ...part } : part);
+    message.content = parts.length ? parts : '';
+  });
+  if (lastUserMessage && !protectedCore.includes(lastUserMessage)) lastUserMessage.content = capUserMessageContent(lastUserMessage.content, limits);
+  if (!protectedCore.includes(lastMessage) && lastMessage !== lastUserMessage) {
     const dynamicIndex = lastMessage.content.indexOf(DYNAMIC_CONTEXT_MARKER);
     if (dynamicIndex >= 0) {
       const base = lastMessage.content.slice(0, dynamicIndex).slice(0, limits.contextCharacters);
@@ -994,9 +1049,10 @@ function trimMessages(messages, limits) {
   const result = [systemMessage, ...history, ...protectedCore];
   if (sourceMessage) result.push(sourceMessage);
   if (dynamicMessage) result.push(dynamicMessage);
-  const size = () => result.reduce((total, message) => total + message.content.length, 0);
+  const tokenSize = () => estimateWorkerMessagesTokens(result);
+  const contextTokens = Number(limits.contextTokens) || Math.ceil(limits.contextCharacters / 3.2);
   const protectedMessages = 1 + protectedCore.length + (sourceMessage ? 1 : 0) + (dynamicMessage ? 1 : 0);
-  while (result.length > protectedMessages && size() > limits.contextCharacters) {
+  while (result.length > protectedMessages && tokenSize() > contextTokens) {
     const removableIndex = result.findIndex((message, index) => index > 0
       && message !== firstUserMessage
       && !protectedCore.includes(message)
@@ -1005,22 +1061,15 @@ function trimMessages(messages, limits) {
     if (removableIndex < 0) break;
     result.splice(removableIndex, 1);
   }
-  if (size() > limits.contextCharacters) {
-    const fixedSize = size() - lastMessage.content.length;
-    lastMessage.content = lastMessage.content.slice(0, Math.max(0, limits.contextCharacters - fixedSize));
-  }
-  if (size() > limits.contextCharacters && sourceMessage) {
-    const fixedSize = size() - sourceMessage.content.length;
-    sourceMessage.content = sourceMessage.content.slice(0, Math.max(SOURCE_CONTEXT_MARKER.length + 1, limits.contextCharacters - fixedSize));
-  }
-  if (size() > limits.contextCharacters && dynamicMessage) {
-    const fixedSize = size() - dynamicMessage.content.length;
-    dynamicMessage.content = dynamicMessage.content.slice(0, Math.max(DYNAMIC_CONTEXT_MARKER.length + 1, limits.contextCharacters - fixedSize));
-  }
-  if (size() > limits.contextCharacters) {
-    const fixedSize = size() - systemMessage.content.length;
-    systemMessage.content = systemMessage.content.slice(0, Math.max(0, limits.contextCharacters - fixedSize));
-  }
+  const trimUnprotected = (message, minimum = 0) => {
+    if (!message || protectedCore.includes(message) || tokenSize() <= contextTokens) return;
+    const excessCharacters = Math.ceil((tokenSize() - contextTokens) * 3.2) + 1;
+    message.content = message.content.slice(0, Math.max(minimum, message.content.length - excessCharacters));
+  };
+  trimUnprotected(sourceMessage, SOURCE_CONTEXT_MARKER.length + 1);
+  trimUnprotected(dynamicMessage, DYNAMIC_CONTEXT_MARKER.length + 1);
+  trimUnprotected(systemMessage);
+  if (tokenSize() > contextTokens) return null;
   return result;
 }
 
@@ -1075,7 +1124,7 @@ export default {
     const corsHeaders = {
       'Access-Control-Allow-Origin': corsOrigin,
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-Quasar-Account',
       'Access-Control-Max-Age': '86400',
       'Vary': 'Origin'
     };
@@ -1115,8 +1164,8 @@ export default {
       return jsonResponse({ error: 'Method not allowed' }, 405);
     }
 
-    if (!consumeRateLimit(request)) {
-      return jsonResponse({ error: 'Too many requests', code: 'RATE_LIMITED' }, 429, { 'Retry-After': '3' });
+    if (!await consumeRateLimit(request)) {
+      return jsonResponse({ error: 'Too many requests', code: 'RATE_LIMITED' }, 429, { 'Retry-After': '60' });
     }
 
     const rawUpstreamBase = String(env.UPSTREAM_API_URL || '').trim();
@@ -1158,8 +1207,9 @@ export default {
     const clientMode = typeof payload.model === 'string' ? payload.model : '';
     const proRequested = clientMode === CLIENT_MODE_PRO || clientMode === 'quasar-pro';
     const clientVisionRequested = clientMode === CLIENT_MODE_VISION || clientMode === 'quasar-vision';
+    const requestedTier = payload.tier === 'day' ? 'day' : payload.tier === 'pro' || payload.tier === 'promo' ? 'pro' : ACTIVE_TIER;
 
-    const limits = TIER_LIMITS[ACTIVE_TIER];
+    const limits = TIER_LIMITS[requestedTier] || TIER_LIMITS[ACTIVE_TIER];
     const vision = extractCurrentVision(payload.messages);
     const visionRequested = Boolean(vision) || clientVisionRequested;
     payload.messages = trimMessages(payload.messages, limits);
