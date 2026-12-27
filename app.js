@@ -772,7 +772,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Отключено': 'Disabled',
     'Недоступно': 'Unavailable',
     'Для старых сообщений точные метрики не сохранены.': 'Exact metrics were not saved for older messages.',
-    'API usage недоступен — токены показаны как локальная оценка.': 'API usage is unavailable — tokens are shown as a local estimate.',
+    'Входные токены скорректированы: исключён встроенный системный промпт.': 'Input tokens are adjusted to exclude the built-in system prompt.',
+    'Входные токены — локальная оценка без встроенного системного промпта.': 'Input tokens are a local estimate excluding the built-in system prompt.',
+    'Выходные токены — локальная оценка.': 'Output tokens are a local estimate.',
+    'Системные промпты запроса': 'Request system prompts',
+    'Промпт {number}': 'Prompt {number}',
     'Оплата пока не подключена. Кнопки откроют условия выбранного тарифа.': 'Payments are not connected yet. The buttons will open the selected plan terms.',
     'Оплата пока не подключена. Условия выбранного тарифа открыты.': 'Payments are not connected yet. The selected plan terms are open.',
     'Превышен мягкий лимит: не более 40 запросов в минуту на аккаунт.': 'Soft rate limit exceeded: no more than 40 requests per minute per account.',
@@ -1994,7 +1998,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       promptTokens: number('promptTokens'),
       completionTokens: number('completionTokens'),
       promptCacheHitTokens: number('promptCacheHitTokens'),
-      inputTokensSource: value.inputTokensSource === 'api' ? 'api' : 'estimate',
+      inputTokensSource: ['api', 'api_adjusted'].includes(value.inputTokensSource) ? value.inputTokensSource : 'estimate',
       outputTokensSource: value.outputTokensSource === 'api' ? 'api' : 'estimate',
       ttfbMs: number('ttfbMs'),
       thinkingMs: number('thinkingMs'),
@@ -2219,6 +2223,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let requestLockHeartbeat = null;
   let activeController = null;
   let activeGeneration = null;
+  const answerRequestPrompts = new Map();
   let renderFrame = null;
   const streamMarkdownStates = new WeakMap();
   let streamScrollFrame = null;
@@ -6242,11 +6247,25 @@ body{display:grid;place-items:center;padding:24px}
       note.className = 'answer-stats-note';
       note.textContent = t('Для старых сообщений точные метрики не сохранены.');
       content.append(note);
-    } else if (stats.inputTokensSource === 'estimate' || stats.outputTokensSource === 'estimate') {
-      const note = document.createElement('p');
-      note.className = 'answer-stats-note';
-      note.textContent = t('API usage недоступен — токены показаны как локальная оценка.');
-      content.append(note);
+    } else {
+      if (stats.inputTokensSource === 'api_adjusted') {
+        const note = document.createElement('p');
+        note.className = 'answer-stats-note';
+        note.textContent = t('Входные токены скорректированы: исключён встроенный системный промпт.');
+        content.append(note);
+      }
+      if (stats.inputTokensSource === 'estimate') {
+        const note = document.createElement('p');
+        note.className = 'answer-stats-note';
+        note.textContent = t('Входные токены — локальная оценка без встроенного системного промпта.');
+        content.append(note);
+      }
+      if (stats.outputTokensSource === 'estimate') {
+        const note = document.createElement('p');
+        note.className = 'answer-stats-note';
+        note.textContent = t('Выходные токены — локальная оценка.');
+        content.append(note);
+      }
     }
     const contextCard = document.createElement('div');
     contextCard.className = 'answer-stats-context-card';
@@ -6269,6 +6288,21 @@ body{display:grid;place-items:center;padding:24px}
     contextCopy.append(contextLabel, contextMeta);
     contextCard.append(ring, contextCopy);
     content.append(contextCard);
+    const requestPrompts = answerRequestPrompts.get(message.id) || [];
+    if (requestPrompts.length) {
+      const promptsCard = makeCard(t('Системные промпты запроса'), 'answer-stats-prompts-card');
+      requestPrompts.forEach((prompt, index) => {
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = t('Промпт {number}', { number: index + 1 });
+        const promptText = document.createElement('p');
+        promptText.className = 'answer-stats-note';
+        promptText.textContent = prompt;
+        details.append(summary, promptText);
+        promptsCard.append(details);
+      });
+      content.append(promptsCard);
+    }
     return content;
   }
 
@@ -8395,7 +8429,17 @@ body{display:grid;place-items:center;padding:24px}
     const promptApi = getApiTokenCount(state.apiUsage, 'prompt_tokens');
     const completionApi = getApiTokenCount(state.apiUsage, 'completion_tokens');
     const promptCacheHitTokens = getApiTokenCount(state.apiUsage, 'prompt_cache_hit_tokens');
-    const promptTokens = promptApi ?? estimateRequestTokens(state.requestMessages, ANSWER_STATS_CHARACTERS_PER_TOKEN);
+    const requestMessages = Array.isArray(state.requestMessages) ? state.requestMessages : [];
+    const [builtInPromptMessage, ...contextMessages] = requestMessages;
+    const builtInPromptTokens = builtInPromptMessage
+      ? estimateRequestTokens([builtInPromptMessage], ANSWER_STATS_CHARACTERS_PER_TOKEN)
+      : 0;
+    const contextPromptTokens = contextMessages.length
+      ? estimateRequestTokens(contextMessages, ANSWER_STATS_CHARACTERS_PER_TOKEN)
+      : 0;
+    const promptTokens = promptApi === null
+      ? contextPromptTokens
+      : Math.max(0, promptApi - builtInPromptTokens);
     const outputText = [state.reasoning, state.content].filter(Boolean).join('\n');
     const completionTokens = completionApi ?? estimateTextTokens(outputText, ANSWER_STATS_CHARACTERS_PER_TOKEN);
     const elapsed = (end) => typeof state.requestStartedPerf === 'number' && typeof end === 'number'
@@ -8413,7 +8457,7 @@ body{display:grid;place-items:center;padding:24px}
       promptTokens,
       completionTokens,
       promptCacheHitTokens,
-      inputTokensSource: promptApi === null ? 'estimate' : 'api',
+      inputTokensSource: promptApi === null ? 'estimate' : 'api_adjusted',
       outputTokensSource: completionApi === null ? 'estimate' : 'api',
       ttfbMs,
       thinkingMs,
@@ -9202,6 +9246,9 @@ body{display:grid;place-items:center;padding:24px}
       }
       aiRequestStarted = true;
       state.requestMessages = requestMessages;
+      answerRequestPrompts.set(assistantMessage.id, requestMessages
+        .filter((message) => message && message.role === 'system')
+        .map((message) => String(message.content || '')));
       const firstByteTimeoutMs = isComplexRequest ? COMPLEX_FIRST_BYTE_TIMEOUT_MS : FIRST_BYTE_TIMEOUT_MS;
       const workerRateLimitHeaders = await getWorkerRateLimitHeaders();
       const response = await fetchWithBusyRetry(PROXY_URL, {
