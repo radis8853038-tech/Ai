@@ -8806,7 +8806,7 @@ body{display:grid;place-items:center;padding:24px}
         if (!retryableStatus || attempt === 2 || !appSettings.autoRetry) return response;
         if (response.body) await response.body.cancel().catch(() => {});
         if (onRetry) onRetry(attempt + 1);
-        await delayWithAbort(2500, controller.signal);
+        await delayWithAbort(500, controller.signal);
       } catch (error) {
         const code = getErrorCode(error);
         const retryable = code === 'FIRST_BYTE_TIMEOUT' || code === 'NETWORK_ERROR' || code === 'EMPTY_RESPONSE';
@@ -8817,7 +8817,7 @@ body{display:grid;place-items:center;padding:24px}
           throw error;
         }
         if (onRetry) onRetry(attempt + 1);
-        await delayWithAbort(2500, controller.signal);
+        await delayWithAbort(500, controller.signal);
       }
     }
     throw new Error('HTTP_429');
