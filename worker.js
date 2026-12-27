@@ -11,16 +11,16 @@ const UPSTREAM_ERROR_BODY_TIMEOUT_MS = 1000;
 const SSE_HEARTBEAT_INTERVAL_MS = 5000;
 const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 15000;
 const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
+const PRIMARY_MODEL = 'gemini-3-1-flash-lite';
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const FALLBACK_MODEL = 'deepseek-v4-1-flash';
 const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
-const VISION_MODEL_CHAIN = ['gemini-3-1-flash-lite', VISION_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2', FALLBACK_MODEL, DEFAULT_MODEL];
+const VISION_MODEL_CHAIN = [VISION_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2', FALLBACK_MODEL];
 const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фото]';
 const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
-const FAST_MODEL_CHAIN = ['gemini-3-1-flash-lite', FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
-const CODER_MODEL_CHAIN = [DEFAULT_MODEL, 'gemini-3-1-flash-lite', FALLBACK_MODEL];
-const THINK_MODEL_CHAIN = ['gemini-3-1-flash-lite', DEFAULT_MODEL, FALLBACK_MODEL];
-const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN, ...CODER_MODEL_CHAIN, ...THINK_MODEL_CHAIN, ...VISION_MODEL_CHAIN]);
+const FAST_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
+const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, DEFAULT_MODEL];
+const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
 const CLIENT_MODE_PRO = 'pro';
 const CLIENT_MODE_VISION = 'vision';
 const NORMAL_MAX_TOKENS = 2048;
@@ -677,10 +677,155 @@ async function captureUpstreamFailure(response, timeoutMs = UPSTREAM_ERROR_BODY_
   };
 }
 
+const REASONING_FIELDS = ['reasoning_content', 'reasoning', 'thought', 'thinking', 'reasoningText'];
+
+function createReasoningState() {
+  return { insideThink: false, pending: '' };
+}
+
+function createReasoningStates() {
+  return { root: createReasoningState(), choices: new Map() };
+}
+
+function partialTagSuffix(text, tag) {
+  const maximum = Math.min(tag.length - 1, text.length);
+  for (let length = maximum; length > 0; length -= 1) {
+    if (tag.startsWith(text.slice(-length))) return length;
+  }
+  return 0;
+}
+
+function splitThinkContent(text, state) {
+  const input = state.pending + String(text || '');
+  state.pending = '';
+  let content = '';
+  let reasoning = '';
+  let cursor = 0;
+  while (cursor < input.length) {
+    if (!state.insideThink) {
+      const start = input.indexOf('<think>', cursor);
+      if (start < 0) {
+        const remainder = input.slice(cursor);
+        const keep = partialTagSuffix(remainder, '<think>');
+        const end = remainder.length - keep;
+        content += remainder.slice(0, end);
+        state.pending = remainder.slice(end);
+        cursor = input.length;
+      } else {
+        content += input.slice(cursor, start);
+        state.insideThink = true;
+        cursor = start + '<think>'.length;
+      }
+    } else {
+      const end = input.indexOf('</think>', cursor);
+      if (end < 0) {
+        const remainder = input.slice(cursor);
+        const keep = partialTagSuffix(remainder, '</think>');
+        const count = remainder.length - keep;
+        reasoning += remainder.slice(0, count);
+        state.pending = remainder.slice(count);
+        cursor = input.length;
+      } else {
+        reasoning += input.slice(cursor, end);
+        state.insideThink = false;
+        cursor = end + '</think>'.length;
+      }
+    }
+  }
+  return { content, reasoning };
+}
+
+function mergeReasoning(existing, addition) {
+  const left = String(existing || '');
+  const right = String(addition || '');
+  if (!left) return right;
+  if (!right) return left;
+  if (left === right || left.endsWith(right) || right.endsWith(left)) {
+    return left.length >= right.length ? left : right;
+  }
+  return left + right;
+}
+
+function normalizeReasoningContainer(container, allowReasoning, state) {
+  if (!container || typeof container !== 'object') return;
+  let explicitReasoning = '';
+  for (const field of REASONING_FIELDS) {
+    if (typeof container[field] === 'string' && container[field]) {
+      explicitReasoning = mergeReasoning(explicitReasoning, container[field]);
+    }
+    delete container[field];
+  }
+  let tagReasoning = '';
+  if (typeof container.content === 'string') {
+    const split = splitThinkContent(container.content, state);
+    container.content = split.content;
+    tagReasoning = split.reasoning;
+  } else if (typeof container.text === 'string') {
+    const split = splitThinkContent(container.text, state);
+    container.text = split.content;
+    tagReasoning = split.reasoning;
+  }
+  const reasoning = allowReasoning ? mergeReasoning(explicitReasoning, tagReasoning) : '';
+  if (reasoning) container.reasoning_content = reasoning;
+}
+
+function normalizeReasoningPayload(payload, allowReasoning, states = createReasoningStates()) {
+  if (!payload || typeof payload !== 'object') return payload;
+  if (payload.delta && typeof payload.delta === 'object') {
+    normalizeReasoningContainer(payload.delta, allowReasoning, states.root);
+  }
+  if (Array.isArray(payload.choices)) {
+    payload.choices.forEach((choice, index) => {
+      if (!choice || typeof choice !== 'object') return;
+      if (!states.choices.has(index)) states.choices.set(index, createReasoningState());
+      const state = states.choices.get(index);
+      if (choice.delta && typeof choice.delta === 'object') {
+        normalizeReasoningContainer(choice.delta, allowReasoning, state);
+      } else if (choice.message && typeof choice.message === 'object') {
+        normalizeReasoningContainer(choice.message, allowReasoning, state);
+        choice.delta = choice.message;
+        delete choice.message;
+      } else if (typeof choice.text === 'string') {
+        normalizeReasoningContainer(choice, allowReasoning, state);
+      }
+    });
+  }
+  return payload;
+}
+
+function flushReasoningPayloads(states, allowReasoning) {
+  const payloads = [];
+  const flushState = (state, createPayload) => {
+    if (!state.pending) {
+      state.insideThink = false;
+      return;
+    }
+    const pending = state.pending;
+    state.pending = '';
+    if (['<think>', '</think>'].some((tag) => tag.startsWith(pending))) {
+      state.insideThink = false;
+      return;
+    }
+    const delta = {};
+    if (state.insideThink) {
+      if (allowReasoning && pending) delta.reasoning_content = pending;
+    } else if (pending) {
+      delta.content = pending;
+    }
+    state.insideThink = false;
+    if (Object.keys(delta).length) payloads.push(createPayload(delta));
+  };
+  flushState(states.root, (delta) => ({ delta }));
+  for (const [index, state] of states.choices) {
+    flushState(state, (delta) => ({ choices: [{ index, delta }] }));
+  }
+  return payloads;
+}
+
 function filterBrandFields(target, allowReasoning = true) {
   if (!target || typeof target !== 'object') return;
   for (const [field, value] of Object.entries(target)) {
-    if (!allowReasoning && (field === 'reasoning_content' || field === 'reasoning')) {
+    if (!allowReasoning && REASONING_FIELDS.includes(field)) {
       delete target[field];
     } else if (typeof value === 'string') target[field] = filterThirdPartyAiBrands(value);
     else if (value && typeof value === 'object') filterBrandFields(value, allowReasoning);
@@ -694,7 +839,15 @@ function filterStreamPayloadBrands(payload, allowReasoning = true) {
   return payload;
 }
 
-function filterSseBlockBrands(block, allowReasoning = true) {
+function isSseDoneBlock(block) {
+  const data = String(block || '').split(/\r\n|\n|\r/)
+    .filter((line) => line.startsWith('data:'))
+    .map((line) => line.slice(5).replace(/^ /, ''))
+    .join('\n');
+  return data.trim() === '[DONE]';
+}
+
+function filterSseBlockBrands(block, allowReasoning = true, states = createReasoningStates()) {
   const source = String(block || '');
   const lines = source.split(/\r\n|\n|\r/);
   const dataLines = [];
@@ -707,7 +860,7 @@ function filterSseBlockBrands(block, allowReasoning = true) {
   const data = dataLines.join('\n');
   if (data.trim() === '[DONE]') return filterThirdPartyAiBrands(source);
   try {
-    const payload = JSON.parse(data);
+    const payload = normalizeReasoningPayload(JSON.parse(data), allowReasoning, states);
     const filtered = filterThirdPartyAiBrands(JSON.stringify(filterStreamPayloadBrands(payload, allowReasoning)));
     return [...otherLines, `data: ${filtered}`].join('\n');
   } catch (error) {
@@ -720,10 +873,16 @@ function findSseBoundary(buffer) {
   return match ? { index: match.index, length: match[0].length } : null;
 }
 
-function createBrandFilterTransform(onComplete, allowReasoning = true) {
+function createBrandFilterTransform(onComplete, allowReasoning = true, states = createReasoningStates()) {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = '';
+  const enqueueFlush = (controller) => {
+    for (const payload of flushReasoningPayloads(states, allowReasoning)) {
+      const filtered = filterThirdPartyAiBrands(JSON.stringify(filterStreamPayloadBrands(payload, allowReasoning)));
+      controller.enqueue(encoder.encode(`data: ${filtered}\n\n`));
+    }
+  };
   const drain = (controller, flush = false) => {
     while (true) {
       const boundary = findSseBoundary(buffer);
@@ -731,11 +890,14 @@ function createBrandFilterTransform(onComplete, allowReasoning = true) {
       const block = buffer.slice(0, boundary.index);
       const separator = buffer.slice(boundary.index, boundary.index + boundary.length);
       buffer = buffer.slice(boundary.index + boundary.length);
-      controller.enqueue(encoder.encode(`${filterSseBlockBrands(block, allowReasoning)}${separator}`));
+      if (isSseDoneBlock(block)) enqueueFlush(controller);
+      controller.enqueue(encoder.encode(`${filterSseBlockBrands(block, allowReasoning, states)}${separator}`));
     }
     if (flush && buffer) {
-      controller.enqueue(encoder.encode(filterSseBlockBrands(buffer, allowReasoning)));
+      const remaining = buffer;
       buffer = '';
+      if (isSseDoneBlock(remaining)) enqueueFlush(controller);
+      controller.enqueue(encoder.encode(filterSseBlockBrands(remaining, allowReasoning, states)));
     }
   };
   return new TransformStream({
@@ -746,6 +908,7 @@ function createBrandFilterTransform(onComplete, allowReasoning = true) {
     flush(controller) {
       buffer += decoder.decode();
       drain(controller, true);
+      enqueueFlush(controller);
       if (onComplete) onComplete();
     },
     cancel() {
@@ -861,12 +1024,14 @@ function trimMessages(messages, limits) {
   return result;
 }
 
-function applyTierLimits(payload, limits) {
+function applyTierLimits(payload, limits, clientMode = payload.model) {
   const isDeepThinkRequest = payload.deep_thinking === true
     || payload.thinking === 'enabled'
-    || Boolean(payload.thinking && typeof payload.thinking === 'object' && payload.thinking.type === 'enabled');
+    || Boolean(payload.thinking && typeof payload.thinking === 'object' && payload.thinking.type === 'enabled')
+    || ['think', 'deepthink', 'quasar-deepthink'].includes(clientMode);
   const isCoderRequest = payload.coder === true
     || payload.selectedModel === 'coder'
+    || ['coder', 'quasar-coder'].includes(clientMode)
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
   const modelChain = isDeepThinkRequest ? THINK_MODEL_CHAIN : isCoderRequest ? CODER_MODEL_CHAIN : FAST_MODEL_CHAIN;
   payload.model = modelChain[0];
@@ -993,7 +1158,6 @@ export default {
     const clientMode = typeof payload.model === 'string' ? payload.model : '';
     const proRequested = clientMode === CLIENT_MODE_PRO || clientMode === 'quasar-pro';
     const clientVisionRequested = clientMode === CLIENT_MODE_VISION || clientMode === 'quasar-vision';
-    payload.model = ALLOWED_MODEL_IDS.has(payload.model) ? payload.model : DEFAULT_MODEL;
 
     const limits = TIER_LIMITS[ACTIVE_TIER];
     const vision = extractCurrentVision(payload.messages);
@@ -1002,16 +1166,11 @@ export default {
     if (!payload.messages) {
       return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
     }
-    const tierResult = applyTierLimits(payload, limits);
+    const tierResult = applyTierLimits(payload, limits, clientMode);
     payload.messages = trimMessages(payload.messages, limits);
     const { isDeepThinkRequest, isCoderRequest } = tierResult;
     const isComplexUpstreamRequest = tierResult.isDeepThinkRequest || tierResult.isCoderRequest || proRequested;
 
-    if (!isComplexUpstreamRequest) {
-      payload.model = FALLBACK_MODEL;
-      payload.max_tokens = NORMAL_MAX_TOKENS;
-      payload.thinking = { type: 'disabled' };
-    }
     if (vision) {
       const currentUserMessage = [...payload.messages].reverse().find((message) => message.role === 'user');
       if (currentUserMessage) {
@@ -1283,9 +1442,18 @@ export default {
     };
     const runUpstream = async () => {
       const excludedModels = new Set();
+      let reasoningStates = createReasoningStates();
       let lastError = null;
       for (let attemptNumber = 0; attemptNumber < 2; attemptNumber += 1) {
+        reasoningStates = createReasoningStates();
         let receivedChunk = false;
+        let sseLineBuffer = '';
+        const sseDecoder = new TextDecoder();
+        const probeSseLine = (line) => {
+          if (!line.startsWith('data:')) return;
+          const data = line.slice(5).trim();
+          if (data && data !== '[DONE]') receivedChunk = true;
+        };
         try {
           const selected = await selectUpstream(excludedModels);
           if (!selected) {
@@ -1304,7 +1472,7 @@ export default {
           const contentType = selected.headers.get('Content-Type') || 'application/json';
           const isEventStream = contentType.toLowerCase().includes('text/event-stream');
           if (isEventStream && selected.body) {
-            const streamTransform = createBrandFilterTransform(cleanupUpstream, tierResult.isDeepThinkRequest);
+            const streamTransform = createBrandFilterTransform(cleanupUpstream, tierResult.isDeepThinkRequest, reasoningStates);
             const filteredBody = selected.body.pipeThrough(streamTransform);
             const reader = filteredBody.getReader();
             activeReader = reader;
@@ -1312,10 +1480,15 @@ export default {
               const { done, value } = await readWithStreamTimeout(reader.read(), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
               if (done) break;
               if (value && value.byteLength > 0) {
-                receivedChunk = true;
+                sseLineBuffer += sseDecoder.decode(value, { stream: true });
+                const lines = sseLineBuffer.split(/\r\n|\n|\r/);
+                sseLineBuffer = lines.pop() || '';
+                lines.forEach(probeSseLine);
                 enqueueBytes(value);
               }
             }
+            sseLineBuffer += sseDecoder.decode();
+            probeSseLine(sseLineBuffer);
             activeReader = null;
             if (!receivedChunk) {
               const error = new Error('EMPTY_RESPONSE');
@@ -1325,18 +1498,23 @@ export default {
             return;
           }
           const text = await readWithStreamTimeout(selected.text().catch(() => ''), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
-          if (!text) {
+          if (!text || !text.trim()) {
             const error = new Error('EMPTY_RESPONSE');
             error.code = 'EMPTY_RESPONSE';
             throw error;
           }
           let responsePayload;
           try {
-            responsePayload = filterStreamPayloadBrands(JSON.parse(text), tierResult.isDeepThinkRequest);
+            responsePayload = normalizeReasoningPayload(JSON.parse(text), tierResult.isDeepThinkRequest, reasoningStates);
           } catch (error) {
-            responsePayload = { choices: [{ delta: { content: filterThirdPartyAiBrands(text) } }] };
+            responsePayload = normalizeReasoningPayload({ choices: [{ delta: { content: text } }] }, tierResult.isDeepThinkRequest, reasoningStates);
           }
-          enqueueText(`data: ${JSON.stringify(responsePayload)}\n\n`);
+          responsePayload = filterStreamPayloadBrands(responsePayload, tierResult.isDeepThinkRequest);
+          enqueueText(`data: ${JSON.stringify(filterThirdPartyAiBrands(JSON.stringify(responsePayload)))}\n\n`);
+          for (const pendingPayload of flushReasoningPayloads(reasoningStates, tierResult.isDeepThinkRequest)) {
+            const filtered = filterThirdPartyAiBrands(JSON.stringify(filterStreamPayloadBrands(pendingPayload, tierResult.isDeepThinkRequest)));
+            enqueueText(`data: ${filtered}\n\n`);
+          }
           enqueueText('data: [DONE]\n\n');
           return;
         } catch (error) {

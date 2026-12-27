@@ -7459,16 +7459,6 @@ body{display:grid;place-items:center;padding:24px}
     return { sources: fitSourcesToBudget(rankedSources, budget), errors };
   }
 
-  function isGoogleNewsRedirect(value) {
-    try {
-      const url = new URL(value);
-      return (url.hostname === 'news.google.com' && url.pathname.startsWith('/rss/articles/'))
-        || (url.hostname === 'www.google.com' && url.pathname === '/url');
-    } catch (error) {
-      return false;
-    }
-  }
-
   function normalizeSearchResult(result) {
     if (!result) return null;
     const rawUrl = String(result.url || result.link || '').trim();
@@ -7487,7 +7477,7 @@ body{display:grid;place-items:center;padding:24px}
       title: (title || url).slice(0, 300),
       snippet: snippet.slice(0, 600),
       domain: getSiteDomain(url),
-      readable: !isGoogleNewsRedirect(url)
+      readable: true
     };
   }
 
@@ -7510,48 +7500,6 @@ body{display:grid;place-items:center;padding:24px}
       `${result.title || ''} ${result.snippet || ''}`
     ) > 0);
     return (relevant.length ? relevant : ranked).slice(0, SEARCH_MAX_RESULTS);
-  }
-
-  function parseGoogleNewsMarkdown(text) {
-    const source = String(text || '');
-    const results = [];
-    const seen = new Set();
-    const pattern = /### \[([^\]]+)]\((https?:\/\/[^)\s]+)\)/gi;
-    for (const match of source.matchAll(pattern)) {
-      if (seen.has(match[2])) continue;
-      seen.add(match[2]);
-      const nextHeading = source.indexOf('\n### [', match.index + match[0].length);
-      const block = source.slice(match.index, nextHeading < 0 ? source.length : nextHeading);
-      const snippet = block
-        .replace(/\[([^\]]+)]\([^)]+\)/g, '$1')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const result = normalizeSearchResult({ url: match[2], title: match[1], snippet });
-      if (result) results.push(result);
-      if (results.length >= SEARCH_CANDIDATE_RESULTS) break;
-    }
-    return results;
-  }
-
-  async function searchWebWithGoogleNews(query, controller) {
-    const feed = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=ru&gl=RU&ceid=RU:ru`;
-    const data = JSON.parse(await fetchPublicGatewayText(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed)}`, controller));
-    if (!data || data.status !== 'ok' || !Array.isArray(data.items)) throw new Error('EMPTY_SEARCH_RESULTS');
-    const results = data.items.slice(0, SEARCH_CANDIDATE_RESULTS).map((item) => {
-      const description = String(item.description || '').replace(/<[^>]*>/g, ' ');
-      const date = item.pubDate ? ` Дата: ${item.pubDate}.` : '';
-      return normalizeSearchResult({ url: item.link, title: item.title, snippet: `${description} ${date}` });
-    }).filter(Boolean);
-    if (!results.length) throw new Error('EMPTY_SEARCH_RESULTS');
-    return results;
-  }
-
-  async function searchWebWithJinaGoogleNews(query, controller) {
-    const feed = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=ru&gl=RU&ceid=RU:ru`;
-    const text = await fetchPublicGatewayText(`https://r.jina.ai/${feed}`, controller);
-    const results = parseGoogleNewsMarkdown(text);
-    if (!results.length) throw new Error('EMPTY_SEARCH_RESULTS');
-    return results;
   }
 
   async function searchWebWithWikipedia(query, controller) {
@@ -7582,8 +7530,6 @@ body{display:grid;place-items:center;padding:24px}
   async function searchWebInBrowser(query, controller) {
     const channels = [
       () => searchWebWithWorker(query, controller),
-      () => searchWebWithGoogleNews(query, controller),
-      () => searchWebWithJinaGoogleNews(query, controller),
       () => searchWebWithWikipedia(query, controller)
     ];
     const channelErrors = [];
@@ -9039,7 +8985,7 @@ body{display:grid;place-items:center;padding:24px}
           const result = await searchWebInBrowser(searchQuery, controller);
           searchResults = result.results;
           searchErrors = result.errors;
-          const readableSearchResults = searchResults.filter((result) => result.readable !== false && !isGoogleNewsRedirect(result.url));
+          const readableSearchResults = searchResults.filter((result) => result.readable !== false);
           if (readableSearchResults.length) {
             const readResult = await readSites(
               readableSearchResults.map((result) => result.url),
