@@ -24,7 +24,7 @@ const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
 const CLIENT_MODE_PRO = 'pro';
 const CLIENT_MODE_VISION = 'vision';
 const NORMAL_MAX_TOKENS = 8000;
-const DEEP_THINK_MAX_TOKENS = 8000;
+const DEEP_THINK_MAX_TOKENS = 6000;
 const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
 const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
@@ -67,7 +67,7 @@ const TIER_LIMITS = {
     contextCharacters: 51200,
     contextTokens: 16000,
     maxTokens: 8000,
-    deepThinkMaxTokens: 8000,
+    deepThinkMaxTokens: 6000,
     userMessageCharacters: 4000,
     sourceContextCharacters: 6000,
     dynamicContextCharacters: 4000,
@@ -78,7 +78,7 @@ const TIER_LIMITS = {
     contextCharacters: 102400,
     contextTokens: 32000,
     maxTokens: 8000,
-    deepThinkMaxTokens: 8000,
+    deepThinkMaxTokens: 6000,
     userMessageCharacters: 12000,
     sourceContextCharacters: 12000,
     dynamicContextCharacters: 8000,
@@ -89,7 +89,7 @@ const TIER_LIMITS = {
     contextCharacters: 204800,
     contextTokens: 64000,
     maxTokens: 8000,
-    deepThinkMaxTokens: 8000,
+    deepThinkMaxTokens: 6000,
     userMessageCharacters: 20000,
     sourceContextCharacters: 16000,
     dynamicContextCharacters: 12000,
