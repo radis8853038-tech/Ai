@@ -220,8 +220,8 @@
               </div>
               <div class="progress-track"><div class="progress-fill think-fill" id="think-usage-bar"></div></div>
               <div class="usage-label">
-                <span id="upload-usage-label">Загрузки: временно отключены</span>
-                <span id="upload-usage-value">—</span>
+                <span id="upload-usage-label">Фото: 20 / 20</span>
+                <span id="upload-usage-value">20</span>
               </div>
               <div class="progress-track"><div class="progress-fill upload-fill" id="upload-usage-bar"></div></div>
             </div>
@@ -469,7 +469,7 @@
                 </button>
               </div>
               <div class="composer-actions">
-                <div class="attachment-picker" hidden>
+                <div class="attachment-picker">
                   <button class="attach-button" id="attach-button" type="button" aria-label="Прикрепить фото или файл" data-i18n-aria-label="Прикрепить фото или файл" title="Прикрепить фото или файл" data-i18n-title="Прикрепить фото или файл">
                     <i data-lucide="paperclip"></i>
                   </button>
@@ -564,19 +564,19 @@
         <article class="plan-card active">
           <div class="plan-card-head"><strong>Free</strong><span>0 ₽</span></div>
           <p>100 обычных запросов · 15 Quasar Coder · 8 DeepThink навсегда после регистрации</p>
-          <small>Свой промпт: 1 000 символов · Reader/поиск: 6 000 символов · Контекст: 16 000 токенов</small>
+          <small>Свой промпт: 1 000 символов · Reader/поиск: 6 000 символов · Контекст: 16 000 токенов · Фото: 20 в день (60 в неделю, 200 в месяц)</small>
           <em>Текущий тариф</em>
         </article>
         <article class="plan-card">
           <div class="plan-card-head"><strong>Доступ на 48 часов</strong><span>99 ₽ / 48 часов</span></div>
           <p>60 обычных · 15 Coder · 10 DeepThink на 48 часов · Увеличенный контекст до 32 000 токенов</p>
-          <small>Свой промпт: 3 000 символов · Reader/поиск: 12 000 символов</small>
+          <small>Свой промпт: 3 000 символов · Reader/поиск: 12 000 символов · Фото: 40 в день</small>
           <button class="plan-soon-badge" type="button" data-plan-info="day">Скоро открытие оплаты</button>
         </article>
         <article class="plan-card">
           <div class="plan-card-head"><strong>Quasar Pro</strong><span>349 ₽ / 30 дней</span></div>
           <p>40 обычных · 12 Coder · 7 DeepThink каждый день · Максимальный контекст до 64 000 токенов и приоритет</p>
-          <small>Свой промпт: 5 000 символов · Reader/поиск: 16 000 символов</small>
+          <small>Свой промпт: 5 000 символов · Reader/поиск: 16 000 символов · Фото: 50 в день</small>
           <button class="plan-soon-badge" type="button" data-plan-info="pro">Скоро открытие оплаты</button>
         </article>
       </div>
@@ -585,7 +585,7 @@
         <ul>
           <li>Quasar Coder + DeepThink списывает оба лимита одновременно.</li>
           <li>Свой системный промпт: 0 / 1 000 символов.</li>
-          <li>Загрузка изображений временно отключена.</li>
+          <li>Распознавание изображений: 20 фото в день; дополнительный лимит — 60 в неделю и 200 в месяц.</li>
           <li>Одновременный поток только один на браузерную сессию.</li>
         </ul>
         <h3>Защита от спама</h3>
@@ -779,7 +779,7 @@
           <p class="auth-switch"><span data-i18n="Уже есть аккаунт?">Уже есть аккаунт?</span><button type="button" data-auth-switch="login" data-i18n="Войти">Войти</button></p>
         </form>
       </div>
-      <p class="auth-note" data-i18n="Аккаунт сохраняется на сервере. Если сервер недоступен, используется локальный режим этого браузера.">Аккаунт сохраняется на сервере. Если сервер недоступен, используется локальный режим этого браузера.</p>
+      <p class="auth-note" data-i18n="Аккаунт, тариф, лимиты и история диалогов синхронизируются на защищённом сервере в РФ (152-ФЗ).">Аккаунт, тариф, лимиты и история диалогов синхронизируются на защищённом сервере в РФ (152-ФЗ).</p>
     </section>
   </div>
 
@@ -883,6 +883,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=92"></script>
+  <script defer src="app.js?v=93"></script>
 </body>
 </html>

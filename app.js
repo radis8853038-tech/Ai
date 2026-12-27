@@ -322,7 +322,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const FREE_BONUS_PERIOD_MS = 45 * 24 * 60 * 60 * 1000;
   const UPLOAD_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
   const UPLOAD_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
-  const ENABLE_VISION = true;
   const WEB_SEARCH_ENABLED = false;
   const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
   const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
@@ -643,7 +642,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Экспорт диалога': 'Export chat',
     'Удалить чат': 'Delete chat',
     'Обычные (v1.0 + Flash)': 'Standard (v1.0 + Flash)',
-    'Загрузки': 'Uploads',
+    'Фото': 'Photos',
     'Б': 'B',
     'КБ': 'KB',
     'МБ': 'MB',
@@ -771,6 +770,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Генерация первых 20 строк': 'First 20 lines generation',
     'Полная генерация ответа': 'Full answer generation',
     'Отключено': 'Disabled',
+    'Недоступно': 'Unavailable',
     'Для старых сообщений точные метрики не сохранены.': 'Exact metrics were not saved for older messages.',
     'API usage недоступен — токены показаны как локальная оценка.': 'API usage is unavailable — tokens are shown as a local estimate.',
     'Оплата пока не подключена. Кнопки откроют условия выбранного тарифа.': 'Payments are not connected yet. The buttons will open the selected plan terms.',
@@ -826,6 +826,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Создать аккаунт': 'Create account',
     'Войти': 'Sign in',
     'Демо-режим: аккаунт и хеш пароля хранятся только в этом браузере.': 'Demo mode: the account and password hash are stored only in this browser.',
+    'Аккаунт, тариф, лимиты и история диалогов синхронизируются на защищённом сервере в РФ (152-ФЗ).': 'Account, plan, limits, and chat history are synchronized on a secure server in Russia (152-FZ).',
     'Войти или создать аккаунт': 'Sign in or create an account',
     'Авторизация': 'Authorization',
     'Зарегистрироваться': 'Create account',
@@ -5023,7 +5024,7 @@ body{display:grid;place-items:center;padding:24px}
         return;
       }
       if (limit <= 0) {
-        labelElement.textContent = `${t(label)}: ${t('временно отключены')}`;
+        labelElement.textContent = `${t(label)}: ${t('Недоступно')}`;
         valueElement.textContent = '—';
         barElement.style.width = '0%';
         return;
@@ -5037,7 +5038,7 @@ body{display:grid;place-items:center;padding:24px}
     renderUsage('general', refs.quickUsageLabel, refs.quickUsageValue, refs.quickUsageBar, 'Обычные (v1.0 + Flash)', plan.quickLimit);
     renderUsage('coder', refs.coderUsageLabel, refs.coderUsageValue, refs.coderUsageBar, 'Quasar Coder', plan.coderLimit);
     renderUsage('think', refs.thinkUsageLabel, refs.thinkUsageValue, refs.thinkUsageBar, 'DeepThink', plan.thinkLimit);
-    renderUsage('uploads', refs.uploadUsageLabel, refs.uploadUsageValue, refs.uploadUsageBar, 'Загрузки', plan.uploadLimit);
+    renderUsage('uploads', refs.uploadUsageLabel, refs.uploadUsageValue, refs.uploadUsageBar, 'Фото', plan.uploadLimit);
     updateUsageResetLabel();
     if (refs.profileMenuMemoryLabel) {
       refs.profileMenuMemoryLabel.textContent = `🧠 ${t('Память о пользователе')} (${userMemory.length})`;
@@ -5152,7 +5153,7 @@ body{display:grid;place-items:center;padding:24px}
   function applyVisionAvailability() {
     if (!refs.attachButton) return;
     const picker = refs.attachButton.closest('.attachment-picker');
-    if (picker) picker.hidden = !ENABLE_VISION;
+    if (picker) picker.hidden = false;
     refs.fileInput.hidden = true;
     refs.cameraInput.hidden = true;
   }
@@ -5187,9 +5188,9 @@ body{display:grid;place-items:center;padding:24px}
     document.querySelectorAll('[data-mode], [data-site-reader], [data-coder-mode]').forEach((modeButton) => {
       modeButton.disabled = isGenerating || !authenticated;
     });
-    refs.attachButton.disabled = isGenerating || !ENABLE_VISION || !authenticated;
-    refs.fileInput.disabled = isGenerating || !ENABLE_VISION || !authenticated;
-    refs.cameraInput.disabled = isGenerating || !ENABLE_VISION || !authenticated;
+    refs.attachButton.disabled = isGenerating || !authenticated;
+    refs.fileInput.disabled = isGenerating || !authenticated;
+    refs.cameraInput.disabled = isGenerating || !authenticated;
     if (isGenerating) {
       closeAttachmentMenu();
     }
@@ -6949,10 +6950,6 @@ body{display:grid;place-items:center;padding:24px}
       const extension = file.name.includes('.') ? file.name.split('.').pop().toLocaleLowerCase('ru') : '';
       const isImage = file.type.startsWith('image/') || IMAGE_FILE_EXTENSIONS.includes(extension);
       const isText = !isImage && isTextFile(file, extension);
-      if (!ENABLE_VISION && isImage) {
-        showToast('Загрузка изображений временно отключена.', 'info');
-        break;
-      }
       if (!isImage && !isText) {
         showToast('Поддерживаются фото и текстовые файлы.', 'warning');
         continue;
@@ -7856,7 +7853,7 @@ body{display:grid;place-items:center;padding:24px}
 
   function toApiMessage(message, { applyInputBudget = false } = {}) {
     const attachments = getMessageAttachments(message);
-    const messageImages = ENABLE_VISION && message.role === 'user'
+    const messageImages = message.role === 'user'
       ? attachments.filter((item) => item && item.type === 'image')
       : [];
     if (applyInputBudget && message.role === 'user') {
@@ -9439,11 +9436,6 @@ body{display:grid;place-items:center;padding:24px}
     const attachments = normalizeAttachments(options.attachments !== undefined ? options.attachments : (options.attachment !== undefined ? options.attachment : pendingAttachments));
     const attachment = attachments[0] || null;
     const imageAttachments = attachments.filter((item) => item && item.type === 'image');
-    if (imageAttachments.length && !ENABLE_VISION) {
-      clearAttachment();
-      showToast('Загрузка изображений временно отключена.', 'info');
-      return;
-    }
     const isRegeneration = Boolean(options.regeneration);
     if (!text && !attachments.length) {
       if (!hasOverride) showToast('Введите сообщение.', 'warning');
@@ -10578,11 +10570,6 @@ body{display:grid;place-items:center;padding:24px}
       const file = imageItem
         ? imageItem.getAsFile()
         : Array.from(clipboard.files || []).find((item) => item.type.startsWith('image/'));
-      if (file && !ENABLE_VISION) {
-        event.preventDefault();
-        showToast('Вставка изображений временно отключена.', 'info');
-        return;
-      }
       if (!file) {
         const pastedText = clipboard.getData('text') || '';
         if (WEB_SEARCH_ENABLED && appSettings.autoReadLinks && /https?:\/\//i.test(pastedText) && !siteReaderEnabled) {
