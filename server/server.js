@@ -74,6 +74,18 @@ db.exec(`
     consent_type TEXT NOT NULL DEFAULT 'registration',
     consent_text TEXT NOT NULL DEFAULT ''
   );
+  CREATE TABLE IF NOT EXISTS consent_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    consent_date TEXT NOT NULL,
+    consent_ip TEXT NOT NULL,
+    consent_user_agent TEXT NOT NULL DEFAULT '',
+    consent_type TEXT NOT NULL DEFAULT 'registration',
+    consent_offer_version TEXT NOT NULL,
+    consent_text TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    UNIQUE(user_id, consent_date, consent_offer_version, consent_type)
+  );
   CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -128,6 +140,15 @@ const addUserColumn = (name, definition) => {
 addUserColumn('consent_user_agent', "TEXT NOT NULL DEFAULT ''");
 addUserColumn('consent_type', "TEXT NOT NULL DEFAULT 'registration'");
 addUserColumn('consent_text', "TEXT NOT NULL DEFAULT ''");
+db.prepare(`
+  INSERT OR IGNORE INTO consent_logs (
+    user_id, consent_date, consent_ip, consent_user_agent, consent_type,
+    consent_offer_version, consent_text, created_at
+  )
+  SELECT id, consent_date, consent_ip, consent_user_agent, consent_type,
+         consent_offer_version, consent_text, created_at
+  FROM users
+`).run();
 
 const app = express();
 app.disable('x-powered-by');
@@ -361,6 +382,12 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
       INSERT INTO usage (user_id, plan, general, coder, think, uploads, usage_date, reset_at)
       VALUES (?, 'free', 0, 0, 0, 0, ?, NULL)
     `).run(userId, todayKey());
+    db.prepare(`
+      INSERT INTO consent_logs (
+        user_id, consent_date, consent_ip, consent_user_agent, consent_type,
+        consent_offer_version, consent_text, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(userId, now, ip, userAgent, consentType, OFFER_VERSION, consentText, now);
     return db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
   })();
   sendProfile(res, user, createSession(user.id), 201);

@@ -26,7 +26,7 @@ if [[ "${node_major}" -lt 20 ]]; then
     bash /tmp/quasar-nodesource-setup.sh
     rm -f /tmp/quasar-nodesource-setup.sh
 fi
-apt-get install -y nodejs npm nginx
+apt-get install -y nodejs npm nginx cron util-linux
 
 if ! id quasar-api >/dev/null 2>&1; then
     useradd --system --home-dir "${DATA_DIR}" --shell /usr/sbin/nologin quasar-api
@@ -72,6 +72,32 @@ EOF
 systemctl daemon-reload
 systemctl enable "${SERVICE_NAME}"
 systemctl restart "${SERVICE_NAME}"
+chmod 755 "${SERVER_DIR}/deploy.sh"
+
+cat > /etc/systemd/system/quasar-deploy.service <<EOF
+[Unit]
+Description=Quasar post-deploy tasks
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=${SERVER_DIR}/deploy.sh
+EOF
+
+cat > /etc/systemd/system/quasar-deploy.path <<EOF
+[Unit]
+Description=Run Quasar deploy when main changes
+
+[Path]
+PathChanged=${APP_DIR}/.git/refs/heads/main
+Unit=quasar-deploy.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now quasar-deploy.path
 
 install -d -m 755 /etc/nginx/snippets
 install -m 644 "${SERVER_DIR}/nginx-api.conf" "${NGINX_SNIPPET}"
@@ -134,14 +160,25 @@ if [[ -d "${HOOK_DIR}" ]]; then
     fi
     cat > "${HOOK}" <<EOF
 #!/usr/bin/env bash
+set -euo pipefail
 if [[ -f '${BACKUP}' ]]; then
     bash '${BACKUP}' "\$@"
 fi
-if git diff --name-only 'HEAD@{1}'..HEAD -- server/ | grep -q .; then
-    systemctl restart ${SERVICE_NAME}
+if [[ -x '${SERVER_DIR}/deploy.sh' ]]; then
+    '${SERVER_DIR}/deploy.sh'
 fi
 EOF
     chmod 755 "${HOOK}"
+fi
+
+if command -v crontab >/dev/null 2>&1; then
+    cron_backup="/root/quasar-crontab.pre-deploy-$(date +%Y%m%d%H%M%S)"
+    crontab -l 2>/dev/null > "${cron_backup}" || true
+    cron_file="$(mktemp)"
+    crontab -l 2>/dev/null | grep -vF "cd ${APP_DIR} && git fetch origin main" > "${cron_file}" || true
+    printf '%s\n' "* * * * * cd ${APP_DIR} && git fetch origin main --quiet && git reset --hard origin/main --quiet && ${SERVER_DIR}/deploy.sh && chown -R www-data:www-data ${APP_DIR}" >> "${cron_file}"
+    crontab "${cron_file}"
+    rm -f "${cron_file}"
 fi
 
 systemctl restart "${SERVICE_NAME}"
