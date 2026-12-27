@@ -4,8 +4,13 @@ set -euo pipefail
 APP_DIR="${APP_DIR:-/var/www/myquasar.ru}"
 SERVER_DIR="$APP_DIR/server"
 DATA_DIR="${QUASAR_DATA_DIR:-/var/lib/myquasar-data}"
+if [[ "${DATA_DIR}" == "${APP_DIR}" || "${DATA_DIR}" == "${APP_DIR}/"* ]]; then
+    echo "Database directory must be outside ${APP_DIR}." >&2
+    exit 1
+fi
 SERVICE_NAME="quasar-api"
 NGINX_SNIPPET="/etc/nginx/snippets/myquasar-api.conf"
+NGINX_SECURITY_SNIPPET="/etc/nginx/snippets/myquasar-security.conf"
 
 if [[ ${EUID} -ne 0 ]]; then
     echo "Run this installer as root." >&2
@@ -21,7 +26,7 @@ if [[ "${node_major}" -lt 20 ]]; then
     bash /tmp/quasar-nodesource-setup.sh
     rm -f /tmp/quasar-nodesource-setup.sh
 fi
-apt-get install -y nodejs npm nginx
+apt-get install -y nodejs npm nginx cron util-linux
 
 if ! id quasar-api >/dev/null 2>&1; then
     useradd --system --home-dir "${DATA_DIR}" --shell /usr/sbin/nologin quasar-api
@@ -52,6 +57,7 @@ Environment=NODE_ENV=production
 Environment=HOST=127.0.0.1
 Environment=PORT=3000
 Environment=QUASAR_DATA_DIR=${DATA_DIR}
+Environment=WEB_ROOT=${APP_DIR}
 Environment=TRUST_PROXY=true
 NoNewPrivileges=true
 PrivateTmp=true
@@ -66,9 +72,36 @@ EOF
 systemctl daemon-reload
 systemctl enable "${SERVICE_NAME}"
 systemctl restart "${SERVICE_NAME}"
+chmod 755 "${SERVER_DIR}/deploy.sh"
+
+cat > /etc/systemd/system/quasar-deploy.service <<EOF
+[Unit]
+Description=Quasar post-deploy tasks
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=${SERVER_DIR}/deploy.sh
+EOF
+
+cat > /etc/systemd/system/quasar-deploy.path <<EOF
+[Unit]
+Description=Run Quasar deploy when main changes
+
+[Path]
+PathChanged=${APP_DIR}/.git/refs/heads/main
+Unit=quasar-deploy.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now quasar-deploy.path
 
 install -d -m 755 /etc/nginx/snippets
 install -m 644 "${SERVER_DIR}/nginx-api.conf" "${NGINX_SNIPPET}"
+install -m 644 "${SERVER_DIR}/nginx-security.conf" "${NGINX_SECURITY_SNIPPET}"
 NGINX_SITE=""
 for candidate in /etc/nginx/sites-available/myquasar.ru /etc/nginx/sites-enabled/myquasar.ru /etc/nginx/sites-available/myquasar.ru.conf; do
     if [[ -f "${candidate}" ]]; then
@@ -86,6 +119,7 @@ server {
     server_name myquasar.ru;
     root ${APP_DIR};
     index index.html;
+    include ${NGINX_SECURITY_SNIPPET};
     include ${NGINX_SNIPPET};
     location / {
         try_files \$uri \$uri/ /index.html;
@@ -93,14 +127,25 @@ server {
 }
 EOF
     ln -sfn "${NGINX_SITE}" /etc/nginx/sites-enabled/myquasar.ru
-elif ! grep -q 'myquasar-api.conf' "${NGINX_SITE}" && ! grep -qE 'location[[:space:]]+/api/' "${NGINX_SITE}"; then
-    cp -a "${NGINX_SITE}" "${NGINX_SITE}.pre-quasar-api"
-    server_line="$(grep -n -m1 -E '^[[:space:]]*server[[:space:]]*\{' "${NGINX_SITE}" | cut -d: -f1 || true)"
-    if [[ -z "${server_line}" ]]; then
-        echo "Could not find a server block in ${NGINX_SITE}." >&2
-        exit 1
+else
+    nginx_includes=()
+    if ! grep -q 'myquasar-security.conf' "${NGINX_SITE}" && ! grep -q 'worker.js' "${NGINX_SITE}"; then
+        nginx_includes+=("${NGINX_SECURITY_SNIPPET}")
     fi
-    sed -i "${server_line}a\\    include ${NGINX_SNIPPET};" "${NGINX_SITE}"
+    if ! grep -q 'myquasar-api.conf' "${NGINX_SITE}" && ! grep -qE 'location[[:space:]]+/api/' "${NGINX_SITE}"; then
+        nginx_includes+=("${NGINX_SNIPPET}")
+    fi
+    if [[ ${#nginx_includes[@]} -gt 0 ]]; then
+        cp -a "${NGINX_SITE}" "${NGINX_SITE}.pre-quasar-api"
+        server_line="$(grep -n -m1 -E '^[[:space:]]*server[[:space:]]*\{' "${NGINX_SITE}" | cut -d: -f1 || true)"
+        if [[ -z "${server_line}" ]]; then
+            echo "Could not find a server block in ${NGINX_SITE}." >&2
+            exit 1
+        fi
+        for snippet in "${nginx_includes[@]}"; do
+            sed -i "${server_line}a\\    include ${snippet};" "${NGINX_SITE}"
+        done
+    fi
 fi
 
 nginx -t
@@ -115,14 +160,25 @@ if [[ -d "${HOOK_DIR}" ]]; then
     fi
     cat > "${HOOK}" <<EOF
 #!/usr/bin/env bash
+set -euo pipefail
 if [[ -f '${BACKUP}' ]]; then
     bash '${BACKUP}' "\$@"
 fi
-if git diff --name-only 'HEAD@{1}'..HEAD -- server/ | grep -q .; then
-    systemctl restart ${SERVICE_NAME}
+if [[ -x '${SERVER_DIR}/deploy.sh' ]]; then
+    '${SERVER_DIR}/deploy.sh'
 fi
 EOF
     chmod 755 "${HOOK}"
+fi
+
+if command -v crontab >/dev/null 2>&1; then
+    cron_backup="/root/quasar-crontab.pre-deploy-$(date +%Y%m%d%H%M%S)"
+    crontab -l 2>/dev/null > "${cron_backup}" || true
+    cron_file="$(mktemp)"
+    crontab -l 2>/dev/null | grep -vF "cd ${APP_DIR} && git fetch origin main" > "${cron_file}" || true
+    printf '%s\n' "* * * * * cd ${APP_DIR} && git fetch origin main --quiet && git reset --hard origin/main --quiet && ${SERVER_DIR}/deploy.sh && chown -R www-data:www-data ${APP_DIR}" >> "${cron_file}"
+    crontab "${cron_file}"
+    rm -f "${cron_file}"
 fi
 
 systemctl restart "${SERVICE_NAME}"
