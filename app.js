@@ -12084,7 +12084,10 @@ body{display:grid;place-items:center;padding:24px}
     title.textContent = 'Юридическая информация и реквизиты';
     const owner = document.createElement('p');
     owner.className = 'settings-legal-owner';
-    owner.textContent = 'Владелец платформы: Вахитов Радис · г. Нижнекамск · Поддержка: support@myquasar.ru';
+    owner.textContent = 'Оператор: физическое лицо, применяющее специальный налоговый режим «Налог на профессиональный доход» (самозанятый), Вахитов Радис Ренатович';
+    const details = document.createElement('p');
+    details.className = 'settings-legal-owner';
+    details.textContent = 'ИНН: 165130804891 · Республика Татарстан, г. Нижнекамск · Сайт: https://myquasar.ru · Поддержка: support@myquasar.ru · Редакция документов: 27 декабря 2026 г.';
     const disclaimer = document.createElement('p');
     disclaimer.className = 'settings-legal-disclaimer';
     disclaimer.textContent = 'Ответы ИИ носят справочный характер и не являются медицинской, юридической или финансовой консультацией.';
@@ -12103,7 +12106,7 @@ body{display:grid;place-items:center;padding:24px}
       link.rel = 'noopener';
       links.append(link);
     });
-    section.append(title, owner, disclaimer, links);
+    section.append(title, owner, details, disclaimer, links);
     return [section];
   }
 
