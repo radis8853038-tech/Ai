@@ -49,6 +49,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     authAccount: 'quasar_auth_account_v1',
     authSession: 'quasar_auth_session_v1',
     authReset: 'quasar_auth_reset_v2',
+    serverToken: 'quasar_server_token_v1',
+    serverProfile: 'quasar_server_profile_v1',
+    serverChatsOwner: 'quasar_server_chats_owner_v1',
     promoCode: 'quasar_promo_code_v1',
     reminders: 'quasar_reminders',
     bonusStartedAt: 'quasar_bonus_started_at_v1',
@@ -1194,6 +1197,184 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return String(value || '').trim().toLowerCase();
   }
 
+  function isServerUnavailable(error) {
+    return !error || !error.status;
+  }
+
+  function serverErrorMessage(error, fallback) {
+    if (error && error.serverMessage) return error.serverMessage;
+    if (error && error.status === 401) return 'Неверная почта или пароль.';
+    if (error && error.status === 409) return 'Аккаунт с этой почтой уже существует.';
+    return fallback;
+  }
+
+  async function apiRequest(path, options = {}) {
+    const { auth = true, headers: extraHeaders = {}, ...fetchOptions } = options;
+    const headers = {
+      ...(fetchOptions.body ? { 'Content-Type': 'application/json' } : {}),
+      ...extraHeaders
+    };
+    if (auth && serverToken) headers.Authorization = `Bearer ${serverToken}`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(`/api${path}`, {
+        ...fetchOptions,
+        headers,
+        signal: controller.signal,
+        credentials: 'same-origin',
+        cache: 'no-store'
+      });
+      let data = null;
+      try {
+        data = await response.json();
+      } catch (error) {}
+      if (!response.ok) {
+        const serverError = data && data.error;
+        const message = typeof serverError === 'string'
+          ? serverError
+          : serverError && typeof serverError.message === 'string' ? serverError.message : '';
+        const error = new Error(message || `HTTP_${response.status}`);
+        error.status = response.status;
+        error.code = serverError && serverError.code ? serverError.code : `HTTP_${response.status}`;
+        error.serverMessage = message;
+        error.details = serverError && serverError.details ? serverError.details : null;
+        error.data = data;
+        throw error;
+      }
+      return data;
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        const timeoutError = new Error('SERVER_TIMEOUT');
+        timeoutError.serverUnavailable = true;
+        throw timeoutError;
+      }
+      if (!error.status) error.serverUnavailable = true;
+      throw error;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  function getPlanLimit(plan, key) {
+    if (key === 'general') return plan.quickLimit;
+    if (key === 'coder') return plan.coderLimit;
+    if (key === 'think') return plan.thinkLimit;
+    return plan.uploadLimit;
+  }
+
+  function normalizeServerProfile(data) {
+    if (!data || typeof data !== 'object') return null;
+    const source = data.profile && typeof data.profile === 'object'
+      ? data.profile
+      : data.user && typeof data.user === 'object' ? data.user : data;
+    const email = normalizeEmail(source.email);
+    if (!email || typeof source.name !== 'string') return null;
+    const planSource = data.plan && typeof data.plan === 'object'
+      ? data.plan
+      : source.plan && typeof source.plan === 'object' ? source.plan : {};
+    const requestedPlan = source.planId || (typeof source.plan === 'string' ? source.plan : '') || planSource.id || 'free';
+    const planId = QUASAR_PLANS[requestedPlan] ? requestedPlan : 'free';
+    const plan = QUASAR_PLANS[planId];
+    const usageSource = data.usage && typeof data.usage === 'object'
+      ? data.usage
+      : source.usage && typeof source.usage === 'object' ? source.usage : {};
+    const remainingSource = data.remaining && typeof data.remaining === 'object'
+      ? data.remaining
+      : source.remaining && typeof source.remaining === 'object'
+        ? source.remaining
+        : data.limits && typeof data.limits === 'object' ? data.limits : null;
+    const used = {};
+    const remaining = {};
+    ['general', 'coder', 'think', 'uploads'].forEach((key) => {
+      const limit = getPlanLimit(plan, key);
+      const rawUsed = Number(usageSource[key]);
+      const rawRemaining = remainingSource ? Number(remainingSource[key]) : NaN;
+      used[key] = Number.isFinite(rawUsed) && rawUsed >= 0
+        ? rawUsed
+        : Number.isFinite(rawRemaining) && rawRemaining >= 0 ? Math.max(0, limit - rawRemaining) : 0;
+      remaining[key] = Number.isFinite(rawRemaining) && rawRemaining >= 0
+        ? rawRemaining
+        : Math.max(0, limit - used[key]);
+    });
+    const rawExpiration = data.subscriptionExpiresAt ?? source.subscriptionExpiresAt
+      ?? source.subscription_expires_at ?? planSource.subscriptionExpiresAt ?? null;
+    const expiration = Number(rawExpiration) || null;
+    const resetAt = Number(usageSource.resetAt ?? source.resetAt) || null;
+    return {
+      ...source,
+      id: source.id || (data.user && data.user.id) || null,
+      email,
+      name: source.name.replace(/\s+/g, ' ').trim().slice(0, 40) || 'Пользователь',
+      plan: planId,
+      planId,
+      subscriptionExpiresAt: expiration,
+      usage: { ...used, date: usageSource.date || getDayKey(), resetAt },
+      remaining: { ...remaining, photo: remaining.uploads },
+      resetAt,
+      expiresAt: expiration
+    };
+  }
+
+  function applyServerUsage(profile) {
+    if (!profile) return;
+    const plan = QUASAR_PLANS[profile.planId] || QUASAR_PLANS.free;
+    const used = profile.usage || {};
+    usage = {
+      date: used.date || getDayKey(),
+      plan: plan.id,
+      resetAt: Number(profile.resetAt || used.resetAt) || null,
+      expiresAt: Number(profile.subscriptionExpiresAt || profile.expiresAt) || null,
+      general: Math.max(0, Number(used.general) || 0),
+      coder: Math.max(0, Number(used.coder) || 0),
+      think: Math.max(0, Number(used.think) || 0),
+      uploads: Math.max(0, Number(used.uploads) || 0)
+    };
+    saveUsage();
+  }
+
+  function applyServerProfile(data) {
+    const profile = normalizeServerProfile(data);
+    if (!profile) return null;
+    serverProfile = profile;
+    writeStorage(STORAGE.serverProfile, profile);
+    if (authSession && authSession.source === 'server') {
+      authSession = { ...authSession, email: profile.email, name: profile.name };
+      writeStorage(STORAGE.authSession, authSession);
+    }
+    applyServerUsage(profile);
+    return profile;
+  }
+
+  function setServerAuthSession(token, data) {
+    const profile = normalizeServerProfile(data);
+    if (!profile || typeof token !== 'string' || !token) throw new Error('INVALID_RESPONSE');
+    serverToken = token;
+    serverProfile = profile;
+    writeStorage(STORAGE.serverToken, token);
+    writeStorage(STORAGE.serverProfile, profile);
+    authSession = { email: profile.email, signedInAt: Date.now(), source: 'server' };
+    writeStorage(STORAGE.authSession, authSession);
+    applyServerProfile(data);
+    greetingPhrase = '';
+    greetingLanguage = '';
+    return profile;
+  }
+
+  function clearServerAuthSession() {
+    serverToken = '';
+    serverProfile = null;
+    try {
+      localStorage.removeItem(STORAGE.serverToken);
+      localStorage.removeItem(STORAGE.serverProfile);
+    } catch (error) {}
+  }
+
+  function isServerAuthenticated() {
+    const session = getAuthSession();
+    return Boolean(session && session.source === 'server' && serverToken);
+  }
+
   function getAuthAccount() {
     if (!authAccount || typeof authAccount !== 'object') return null;
     const email = normalizeEmail(authAccount.email);
@@ -1202,11 +1383,22 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function getAuthSession() {
+    if (serverToken && serverProfile) {
+      return {
+        email: serverProfile.email,
+        name: serverProfile.name,
+        source: 'server',
+        token: serverToken,
+        promo_code: authSession && authSession.promo_code || '',
+        promo_plan: authSession && authSession.promo_plan || null
+      };
+    }
     const account = getAuthAccount();
     if (!account || !authSession || normalizeEmail(authSession.email) !== account.email) return null;
     return {
       email: account.email,
       name: account.name,
+      source: 'local',
       promo_code: authSession.promo_code || '',
       promo_plan: authSession.promo_plan || null
     };
@@ -1219,6 +1411,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function resetLegacyAuthAccounts() {
     if (readStorage(STORAGE.authReset, false) === true) return;
+    if (serverToken && serverProfile) {
+      authSession = { email: serverProfile.email, signedInAt: Date.now(), source: 'server' };
+      writeStorage(STORAGE.authSession, authSession);
+      return;
+    }
     authAccount = null;
     authSession = null;
     try {
@@ -1238,7 +1435,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function setAuthSession(account) {
-    authSession = { email: account.email, signedInAt: Date.now(), ...getPromoProfile() };
+    clearServerAuthSession();
+    authSession = { email: account.email, signedInAt: Date.now(), source: 'local', ...getPromoProfile() };
     writeStorage(STORAGE.authSession, authSession);
     syncPromoProfile();
     greetingPhrase = '';
@@ -1247,6 +1445,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function clearAuthSession() {
     authSession = null;
+    clearServerAuthSession();
     try {
       localStorage.removeItem(STORAGE.authSession);
     } catch (error) {}
@@ -1385,23 +1584,41 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       setAuthError('login', 'Введите пароль.');
       return;
     }
-    const account = getAuthAccount();
-    if (!account || account.email !== email) {
-      setAuthError('login', 'Неверная почта или пароль.');
-      return;
-    }
-    if (!globalThis.crypto || !globalThis.crypto.subtle) {
-      setAuthError('login', 'Локальное хранение паролей не поддерживается этим браузером.');
-      return;
-    }
     setAuthBusy(true);
     try {
-      const passwordHash = await hashAuthPassword(password, account.salt);
-      if (passwordHash !== account.passwordHash) {
-        setAuthError('login', 'Неверная почта или пароль.');
-        return;
+      let displayName = '';
+      let serverAuthenticated = false;
+      try {
+        const data = await apiRequest('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+          auth: false
+        });
+        const profile = setServerAuthSession(data && data.token, data);
+        displayName = profile.name;
+        serverAuthenticated = true;
+      } catch (error) {
+        if (!isServerUnavailable(error)) {
+          setAuthError('login', serverErrorMessage(error, 'Не удалось выполнить вход. Попробуйте ещё раз.'));
+          return;
+        }
+        const account = getAuthAccount();
+        if (!account || account.email !== email) {
+          setAuthError('login', 'Неверная почта или пароль.');
+          return;
+        }
+        if (!globalThis.crypto || !globalThis.crypto.subtle) {
+          setAuthError('login', 'Локальное хранение паролей не поддерживается этим браузером.');
+          return;
+        }
+        const passwordHash = await hashAuthPassword(password, account.salt);
+        if (passwordHash !== account.passwordHash) {
+          setAuthError('login', 'Неверная почта или пароль.');
+          return;
+        }
+        setAuthSession(account);
+        displayName = account.name;
       }
-      setAuthSession(account);
       refs.loginForm.reset();
       resetAuthPasswordVisibility();
       closeModal('auth-modal');
@@ -1409,7 +1626,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       renderComposerState();
       renderWelcomeGreeting();
       animateWelcomeGreeting();
-      showToast('Вход выполнен. С возвращением, {name}!', 'success', null, { name: account.name });
+      if (serverAuthenticated) loadServerData();
+      showToast('Вход выполнен. С возвращением, {name}!', 'success', null, { name: displayName });
     } catch (error) {
       setAuthError('login', 'Не удалось выполнить вход. Попробуйте ещё раз.');
     } finally {
@@ -1449,33 +1667,51 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       setAuthError('register', 'Пароли не совпадают.');
       return;
     }
-    const existing = getAuthAccount();
-    if (existing && existing.email === email) {
-      setAuthError('register', 'Аккаунт с этой почтой уже существует.');
-      return;
-    }
-    if (!globalThis.crypto || !globalThis.crypto.subtle) {
-      setAuthError('register', 'Локальное хранение паролей не поддерживается этим браузером.');
-      return;
-    }
     setAuthBusy(true);
     try {
-      const salt = bytesToBase64(globalThis.crypto.getRandomValues(new Uint8Array(16)));
-      const passwordHash = await hashAuthPassword(password, salt);
-      const account = {
-        name,
-        email,
-        salt,
-        passwordHash,
-        createdAt: Date.now(),
-        consentAccepted: true,
-        consentDate: new Date().toISOString(),
-        consentVersion: 'v1.0',
-        ...getPromoProfile()
-      };
-      authAccount = account;
-      writeStorage(STORAGE.authAccount, account);
-      setAuthSession(account);
+      let displayName = '';
+      let serverAuthenticated = false;
+      try {
+        const data = await apiRequest('/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({ email, password, name, consent: true, offerVersion: 'v1.0' }),
+          auth: false
+        });
+        const profile = setServerAuthSession(data && data.token, data);
+        displayName = profile.name;
+        serverAuthenticated = true;
+      } catch (error) {
+        if (!isServerUnavailable(error)) {
+          setAuthError('register', serverErrorMessage(error, 'Не удалось создать аккаунт. Попробуйте ещё раз.'));
+          return;
+        }
+        if (!globalThis.crypto || !globalThis.crypto.subtle) {
+          setAuthError('register', 'Локальное хранение паролей не поддерживается этим браузером.');
+          return;
+        }
+        const existing = getAuthAccount();
+        if (existing && existing.email === email) {
+          setAuthError('register', 'Аккаунт с этой почтой уже существует.');
+          return;
+        }
+        const salt = bytesToBase64(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+        const passwordHash = await hashAuthPassword(password, salt);
+        const account = {
+          name,
+          email,
+          salt,
+          passwordHash,
+          createdAt: Date.now(),
+          consentAccepted: true,
+          consentDate: new Date().toISOString(),
+          consentVersion: 'v1.0',
+          ...getPromoProfile()
+        };
+        authAccount = account;
+        writeStorage(STORAGE.authAccount, account);
+        setAuthSession(account);
+        displayName = account.name;
+      }
       refs.registerForm.reset();
       setRegisterConsentError(false);
       resetAuthPasswordVisibility();
@@ -1484,9 +1720,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       renderComposerState();
       renderWelcomeGreeting();
       animateWelcomeGreeting();
-      showToast('Аккаунт создан. Добро пожаловать, {name}!', 'success', null, { name: account.name });
+      if (serverAuthenticated) loadServerData();
+      showToast('Аккаунт создан. Добро пожаловать, {name}!', 'success', null, { name: displayName });
     } catch (error) {
-      setAuthError('register', 'Не удалось создать локальный аккаунт. Попробуйте ещё раз.');
+      setAuthError('register', 'Не удалось создать аккаунт. Попробуйте ещё раз.');
     } finally {
       setAuthBusy(false);
     }
@@ -1503,7 +1740,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function renderAuthState() {
     const session = getAuthSession();
-    const account = getAuthAccount();
     const authenticated = Boolean(session);
     const name = session ? session.name : '';
     if (refs.appShell) refs.appShell.classList.toggle('auth-required', !authenticated);
@@ -1517,7 +1753,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (refs.profileAvatar) refs.profileAvatar.textContent = name ? name.charAt(0).toUpperCase() : 'Q';
     if (refs.profileEmail) {
       refs.profileEmail.hidden = !authenticated;
-      refs.profileEmail.textContent = authenticated && account ? account.email : '';
+      refs.profileEmail.textContent = authenticated ? session.email : '';
     }
     if (refs.authButtonLabel) refs.authButtonLabel.textContent = t(authenticated ? 'Профиль и выход' : 'Войти');
     if (refs.authButton) refs.authButton.setAttribute('aria-label', t(authenticated ? 'Профиль и выход' : 'Войти'));
@@ -1965,8 +2201,19 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let appSettings = { ...DEFAULT_SETTINGS };
   let authAccount = readStorage(STORAGE.authAccount, null);
   let authSession = readStorage(STORAGE.authSession, null);
+  let serverToken = readStorage(STORAGE.serverToken, '');
+  let serverProfile = readStorage(STORAGE.serverProfile, null);
+  let serverChatsOwner = readStorage(STORAGE.serverChatsOwner, '');
+  let serverDataLoading = false;
+  let serverChatSyncTimer = null;
+  let serverChatSyncInFlight = false;
+  let serverChatSyncQueued = false;
+  let suppressServerChatSync = false;
   let authMode = 'login';
   let authBusy = false;
+  if (typeof serverToken !== 'string') serverToken = '';
+  if (!serverProfile || typeof serverProfile !== 'object' || Array.isArray(serverProfile)) serverProfile = null;
+  if (typeof serverChatsOwner !== 'string') serverChatsOwner = '';
   let greetingPhrase = '';
   let greetingLanguage = '';
   let lastGreetingPhrase = '';
@@ -2039,9 +2286,98 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     premiumCommand('scroll-bottom', 'arrow-down', 'К концу диалога|Scroll to latest', 'Вернуться к последнему ответу|Return to the latest answer', () => scrollToBottom(), 'navigation')
   ];
 
+  function mergeServerChats(remoteChats) {
+    if (serverChatsOwner && serverProfile && serverChatsOwner !== serverProfile.email) {
+      chats = remoteChats;
+    } else {
+      const merged = new Map(remoteChats.map((chat) => [chat.id, chat]));
+      chats.forEach((chat) => {
+        const remote = merged.get(chat.id);
+        if (!remote || Number(chat.updatedAt || 0) > Number(remote.updatedAt || 0)) merged.set(chat.id, chat);
+      });
+      chats = Array.from(merged.values()).sort((left, right) => Number(right.updatedAt || 0) - Number(left.updatedAt || 0));
+    }
+    serverChatsOwner = serverProfile ? serverProfile.email : '';
+    writeStorage(STORAGE.serverChatsOwner, serverChatsOwner);
+    if (typeof activeChatId !== 'string' || !chats.some((chat) => chat.id === activeChatId)) {
+      activeChatId = chats.length ? chats[0].id : null;
+    }
+  }
+
+  async function loadServerData() {
+    if (serverDataLoading || !serverToken) return;
+    serverDataLoading = true;
+    const token = serverToken;
+    try {
+      const [profileData, chatsData] = await Promise.all([
+        apiRequest('/user/me'),
+        apiRequest('/chats')
+      ]);
+      if (token !== serverToken) return;
+      applyServerProfile(profileData);
+      if (chatsData && Array.isArray(chatsData.chats)) {
+        const remoteChats = normalizeChats(chatsData.chats);
+        suppressServerChatSync = true;
+        mergeServerChats(remoteChats);
+        saveChats();
+        suppressServerChatSync = false;
+      }
+      renderAll();
+      scheduleServerChatSync();
+    } catch (error) {
+      if (error.status === 401 && token === serverToken) {
+        clearAuthSession();
+        renderAuthState();
+        renderComposerState();
+      }
+    } finally {
+      suppressServerChatSync = false;
+      serverDataLoading = false;
+      if (token !== serverToken && serverToken && serverProfile) loadServerData();
+    }
+  }
+
+  function scheduleServerChatSync() {
+    if (suppressServerChatSync || !isServerAuthenticated()) return;
+    if (serverChatSyncTimer) clearTimeout(serverChatSyncTimer);
+    serverChatSyncTimer = setTimeout(() => {
+      serverChatSyncTimer = null;
+      syncServerChats();
+    }, 800);
+  }
+
+  async function syncServerChats() {
+    if (suppressServerChatSync || !isServerAuthenticated()) return;
+    if (serverChatSyncInFlight) {
+      serverChatSyncQueued = true;
+      return;
+    }
+    serverChatSyncInFlight = true;
+    const token = serverToken;
+    try {
+      await apiRequest('/chats/sync', {
+        method: 'POST',
+        body: JSON.stringify({ chats })
+      });
+    } catch (error) {
+      if (error.status === 401 && token === serverToken) {
+        clearAuthSession();
+        renderAuthState();
+        renderComposerState();
+      }
+    } finally {
+      serverChatSyncInFlight = false;
+      if (serverChatSyncQueued) {
+        serverChatSyncQueued = false;
+        scheduleServerChatSync();
+      }
+    }
+  }
+
   function saveChats() {
     writeStorage(STORAGE.chats, chats);
     writeStorage(STORAGE.activeChat, activeChatId);
+    scheduleServerChatSync();
   }
 
   function saveUsage() {
@@ -2484,6 +2820,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function resetUsageIfNeeded() {
+    if (isServerAuthenticated() && serverProfile) {
+      applyServerUsage(serverProfile);
+      return;
+    }
     const now = Date.now();
     const plan = getPlan();
     const isLifetime = !plan.durationMs;
@@ -2544,6 +2884,15 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function getPlan() {
     if (isPromoActive()) return PROMO_PLAN;
+    if (isServerAuthenticated() && serverProfile) {
+      const serverPlan = QUASAR_PLANS[serverProfile.planId];
+      if (serverPlan) {
+        if (serverProfile.subscriptionExpiresAt && Date.now() >= Number(serverProfile.subscriptionExpiresAt)) {
+          return QUASAR_PLANS.free;
+        }
+        return serverPlan;
+      }
+    }
     const plan = QUASAR_PLANS[ACTIVE_PLAN] || QUASAR_PLANS.free;
     if (plan.id === 'free' && Date.now() - bonusStartedAt > FREE_BONUS_PERIOD_MS) {
       return { ...plan, quickLimit: 0, coderLimit: 0, thinkLimit: 0, uploadLimit: 0, bonusExpired: true };
@@ -7161,13 +7510,38 @@ body{display:grid;place-items:center;padding:24px}
     return false;
   }
 
-  function consumeDailyLimits(required = getRequiredDailyLimits()) {
-    if (getPlan().unlimited) return;
+  async function consumeDailyLimits(required = getRequiredDailyLimits(), { mode = currentMode, model = selectedModel, uploads = 0 } = {}) {
+    if (getPlan().unlimited) return true;
+    if (isServerAuthenticated()) {
+      try {
+        const data = await apiRequest('/user/consume', {
+          method: 'POST',
+          body: JSON.stringify({ mode, model, uploads })
+        });
+        applyServerProfile(data);
+        renderProfile();
+        return true;
+      } catch (error) {
+        if (error.data) applyServerProfile(error.data);
+        if (!isServerUnavailable(error)) {
+          if (error.status === 401) {
+            clearAuthSession();
+            requireAuth('login');
+          } else if (error.code === 'LIMIT_EXCEEDED' || error.status === 429) {
+            openLimitExhausted();
+          } else {
+            showToast(serverErrorMessage(error, 'Не удалось списать лимит. Попробуйте ещё раз.'), 'error');
+          }
+          return false;
+        }
+      }
+    }
     required.forEach((item) => {
       usage[item.key] = (Number(usage[item.key]) || 0) + 1;
     });
     saveUsage();
     renderProfile();
+    return true;
   }
 
   function acquireRequestLock() {
@@ -8099,7 +8473,8 @@ body{display:grid;place-items:center;padding:24px}
     regenerationMessage = null,
     requestStartedPerf = performance.now(),
     requestStartedAt = Date.now(),
-    titleInstruction = false
+    titleInstruction = false,
+    uploadsToConsume = 0
   } = {}) {
     if (!requireAuth()) return;
     if (!acquireRequestLock()) return;
@@ -8324,7 +8699,16 @@ body{display:grid;place-items:center;padding:24px}
         error.code = 'DAILY_LIMIT_EXCEEDED';
         throw error;
       }
-      consumeDailyLimits(requiredLimits);
+      const consumed = await consumeDailyLimits(requiredLimits, {
+        mode: requestMode,
+        model: requestSelectedModel,
+        uploads: uploadsToConsume
+      });
+      if (!consumed) {
+        const error = new Error('DAILY_LIMIT_EXCEEDED');
+        error.code = 'DAILY_LIMIT_EXCEEDED';
+        throw error;
+      }
       aiRequestStarted = true;
       state.requestMessages = requestMessages;
       const firstByteTimeoutMs = isComplexRequest ? COMPLEX_FIRST_BYTE_TIMEOUT_MS : FIRST_BYTE_TIMEOUT_MS;
@@ -8591,7 +8975,7 @@ body{display:grid;place-items:center;padding:24px}
     }
     recordRequestTimestamp();
     if (attachments.length && !isRegeneration) {
-      usage.uploads = (Number(usage.uploads) || 0) + attachments.length;
+      if (!isServerAuthenticated()) usage.uploads = (Number(usage.uploads) || 0) + attachments.length;
       recordUploadEvents(attachments.length);
       saveUsage();
     }
@@ -8641,7 +9025,8 @@ body{display:grid;place-items:center;padding:24px}
       siteContext: options.siteContext || null,
       requestStartedPerf,
       requestStartedAt,
-      titleInstruction
+      titleInstruction,
+      uploadsToConsume: isRegeneration ? 0 : attachments.length
     });
   }
 
@@ -11533,6 +11918,7 @@ body{display:grid;place-items:center;padding:24px}
     refs.messageInput.setAttribute('enterkeyhint', window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'enter' : 'send');
     syncViewportHeight();
     renderAll();
+    if (serverToken) loadServerData();
     restoreInputDraft();
     applySettings();
     activityTimer = setInterval(() => {
