@@ -203,7 +203,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const ANSWER_STATS_CONTEXT_WINDOW_TOKENS = 16000;
   const ANSWER_STATS_CHARACTERS_PER_TOKEN = 3.2;
   const NORMAL_MAX_TOKENS = 8000;
-  const DEEP_THINK_MAX_TOKENS = 8000;
+  const DEEP_THINK_MAX_TOKENS = 6000;
   const MESSAGE_INPUT_TOKEN_BUDGET = 14000;
   const FIRST_BYTE_TIMEOUT_MS = 120000;
   const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 150000;
@@ -266,7 +266,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       contextCharacters: 51200,
       contextTokens: 16000,
       maxTokens: 8000,
-      deepThinkMaxTokens: 8000,
+      deepThinkMaxTokens: 6000,
       userMessageCharacters: 4000,
       dynamicContextCharacters: 4000
     },
@@ -285,7 +285,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       contextCharacters: 102400,
       contextTokens: 32000,
       maxTokens: 8000,
-      deepThinkMaxTokens: 8000,
+      deepThinkMaxTokens: 6000,
       userMessageCharacters: 12000,
       dynamicContextCharacters: 8000
     },
@@ -304,7 +304,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       contextCharacters: 204800,
       contextTokens: 64000,
       maxTokens: 8000,
-      deepThinkMaxTokens: 8000,
+      deepThinkMaxTokens: 6000,
       userMessageCharacters: 20000,
       dynamicContextCharacters: 12000
     }
