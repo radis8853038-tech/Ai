@@ -1653,6 +1653,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const MAX_TEXT_FILE_SIZE = 2 * 1024 * 1024;
   const IMAGE_FILE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
 
+  const MAX_ATTACHMENTS = 10;
+
   function normalizeAttachment(value) {
     if (!value || typeof value !== 'object') return null;
     const type = value.type === 'image' ? 'image' : value.type === 'file' ? 'file' : null;
@@ -1667,6 +1669,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       return { type, name, size, mime, dataUrl, fullDataUrl };
     }
     return { type, name, size, mime, text: String(value.text || '').slice(0, MAX_TEXT_FILE_SIZE) };
+  }
+
+  function normalizeAttachments(value) {
+    const list = Array.isArray(value) ? value : value ? [value] : [];
+    return list.map(normalizeAttachment).filter(Boolean).slice(0, MAX_ATTACHMENTS);
   }
 
   function normalizeMessageStats(value) {
@@ -1835,6 +1842,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
             variants: normalizeMessageVariants(message.variants),
             activeVariantIndex: Number(message.activeVariantIndex) || 0,
             attachment: normalizeAttachment(message.attachment),
+            attachments: normalizeAttachments(message.attachments && message.attachments.length ? message.attachments : message.attachment),
             ...(message.role === 'assistant' ? { stats: normalizeMessageStats(message.stats), ...normalizeMessageSiteState(message) } : {})
           })).map(syncActiveVariant)
       }));
@@ -1907,7 +1915,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let completionAudioContext = null;
   let sidebarTouchStart = null;
   let scrollbarTimer = null;
-  let pendingAttachment = null;
+  let pendingAttachments = [];
   let lastFocusedElement = null;
   let requestErrorToast = null;
   let messageElementCache = new WeakMap();
@@ -4373,7 +4381,7 @@ body{display:grid;place-items:center;padding:24px}
       button.innerHTML = `<i data-lucide="square"></i><span>${t('Остановить')}</span>`;
     } else {
       button.classList.remove('stop');
-      button.disabled = !authenticated || (!refs.messageInput.value.trim() && !pendingAttachment);
+      button.disabled = !authenticated || (!refs.messageInput.value.trim() && !pendingAttachments.length);
       button.innerHTML = `<i data-lucide="arrow-up"></i><span>${t('Отправить')}</span>`;
     }
     document.querySelectorAll('[data-mode], [data-site-reader], [data-coder-mode]').forEach((modeButton) => {
@@ -5524,12 +5532,13 @@ body{display:grid;place-items:center;padding:24px}
           : t('Развернуть полностью (ещё {count} симв.)', { count: promptView.remaining });
         bubble.append(toggleButton);
       }
-      if (message.attachment) {
-        if (message.attachment.type === 'image') {
+      const bubbleAttachments = message.attachments && message.attachments.length ? message.attachments : (message.attachment ? [message.attachment] : []);
+      bubbleAttachments.forEach((attachment) => {
+        if (attachment.type === 'image') {
           const image = document.createElement('img');
           image.className = 'message-attachment-image';
-          image.src = message.attachment.fullDataUrl || message.attachment.dataUrl;
-          image.alt = message.attachment.name;
+          image.src = attachment.fullDataUrl || attachment.dataUrl;
+          image.alt = attachment.name;
           image.dataset.action = 'view-image';
           image.dataset.messageId = message.id;
           image.dataset.imageSrc = image.src;
@@ -5543,14 +5552,14 @@ body{display:grid;place-items:center;padding:24px}
           file.innerHTML = '<i data-lucide="file-text"></i>';
           const fileCopy = document.createElement('span');
           const fileName = document.createElement('strong');
-          fileName.textContent = message.attachment.name;
+          fileName.textContent = attachment.name;
           const fileSize = document.createElement('small');
-          fileSize.textContent = formatFileSize(message.attachment.size);
+          fileSize.textContent = formatFileSize(attachment.size);
           fileCopy.append(fileName, fileSize);
           file.append(fileCopy);
           bubble.append(file);
         }
-      }
+      });
       if (editingMessageId === message.id) {
         const editForm = document.createElement('form');
         editForm.className = 'user-edit-form';
@@ -5783,6 +5792,7 @@ body{display:grid;place-items:center;padding:24px}
       && cached.thinkingOpen === thinkingOpen
       && cached.isLast === isLast
       && cached.attachment === message.attachment
+      && cached.attachments === message.attachments
       && cached.generating === generating
       && cached.compressed === compressed
       && cached.compressedContent === compressedContent
@@ -5800,6 +5810,7 @@ body{display:grid;place-items:center;padding:24px}
       thinkingOpen,
       isLast,
       attachment: message.attachment,
+      attachments: message.attachments,
       generating,
       compressed,
       compressedContent,
@@ -5987,7 +5998,7 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function clearAttachment() {
-    pendingAttachment = null;
+    pendingAttachments = [];
     refs.fileInput.value = '';
     refs.cameraInput.value = '';
     closeAttachmentMenu();
@@ -5998,45 +6009,47 @@ body{display:grid;place-items:center;padding:24px}
   function renderAttachmentPreview() {
     const container = refs.attachmentPreview;
     container.replaceChildren();
-    if (!pendingAttachment) {
+    if (!pendingAttachments.length) {
       container.hidden = true;
       return;
     }
     container.hidden = false;
-    const item = document.createElement('div');
-    item.className = `attachment-item ${pendingAttachment.type}`;
-    let visual;
-    if (pendingAttachment.type === 'image') {
-      visual = document.createElement('img');
-      visual.className = 'attachment-thumbnail';
-      visual.src = pendingAttachment.dataUrl;
-      visual.alt = pendingAttachment.name || t('Фото');
-      visual.title = t('Нажмите, чтобы открыть');
-      visual.addEventListener('click', () => openImageLightbox(pendingAttachment.fullDataUrl || pendingAttachment.dataUrl, pendingAttachment.name));
-    } else {
-      visual = document.createElement('span');
-      visual.className = 'attachment-file-icon';
-      visual.innerHTML = '<i data-lucide="file-text"></i>';
-    }
-    let copy = null;
-    if (pendingAttachment.type !== 'image') {
-      copy = document.createElement('span');
-      copy.className = 'attachment-copy';
-      const name = document.createElement('strong');
-      name.textContent = pendingAttachment.name || t('Фото');
-      const meta = document.createElement('small');
-      meta.textContent = formatFileSize(pendingAttachment.size);
-      copy.append(name, meta);
-    }
-    const remove = document.createElement('button');
-    remove.className = 'attachment-remove';
-    remove.type = 'button';
-    remove.dataset.removeAttachment = 'true';
-    remove.setAttribute('aria-label', t('Удалить вложение'));
-    remove.innerHTML = '<i data-lucide="x"></i>';
-    if (copy) item.append(visual, copy, remove);
-    else item.append(visual, remove);
-    container.append(item);
+    pendingAttachments.forEach((attachment, index) => {
+      const item = document.createElement('div');
+      item.className = `attachment-item ${attachment.type}`;
+      let visual;
+      if (attachment.type === 'image') {
+        visual = document.createElement('img');
+        visual.className = 'attachment-thumbnail';
+        visual.src = attachment.dataUrl;
+        visual.alt = attachment.name || t('Фото');
+        visual.title = t('Нажмите, чтобы открыть');
+        visual.addEventListener('click', () => openImageLightbox(attachment.fullDataUrl || attachment.dataUrl, attachment.name));
+      } else {
+        visual = document.createElement('span');
+        visual.className = 'attachment-file-icon';
+        visual.innerHTML = '<i data-lucide="file-text"></i>';
+      }
+      let copy = null;
+      if (attachment.type !== 'image') {
+        copy = document.createElement('span');
+        copy.className = 'attachment-copy';
+        const name = document.createElement('strong');
+        name.textContent = attachment.name || t('Фото');
+        const meta = document.createElement('small');
+        meta.textContent = formatFileSize(attachment.size);
+        copy.append(name, meta);
+      }
+      const remove = document.createElement('button');
+      remove.className = 'attachment-remove';
+      remove.type = 'button';
+      remove.dataset.removeAttachment = String(index);
+      remove.setAttribute('aria-label', t('Удалить вложение'));
+      remove.innerHTML = '<i data-lucide="x"></i>';
+      if (copy) item.append(visual, copy, remove);
+      else item.append(visual, remove);
+      container.append(item);
+    });
     refreshIcons();
   }
 
@@ -6087,43 +6100,49 @@ body{display:grid;place-items:center;padding:24px}
     });
   }
 
-  async function handleFileSelection(file, pasted = false) {
-    if (!file) return;
-    const extension = file.name.includes('.') ? file.name.split('.').pop().toLocaleLowerCase('ru') : '';
-    const isImage = file.type.startsWith('image/') || IMAGE_FILE_EXTENSIONS.includes(extension);
-    if (!ENABLE_VISION && isImage) {
-      refs.fileInput.value = '';
-      refs.cameraInput.value = '';
-      showToast('Загрузка изображений временно отключена.', 'info');
-      return;
-    }
-    if (!isImage) {
-      showToast('Поддерживаются только фото и скриншоты.', 'warning');
-      return;
-    }
-    if (file.size > MAX_FILE_SIZE) {
-      showToast('Изображение слишком большое. Максимум 10 МБ.', 'error');
-      return;
-    }
+  async function handleFileSelection(input, pasted = false) {
+    const files = Array.isArray(input) ? input : input ? [input] : [];
+    if (!files.length) return;
     const plan = getPlan();
-    if (!plan.unlimited && !pendingAttachment && (Number(usage.uploads) || 0) >= plan.uploadLimit) {
-      showUploadLimitExceeded();
-      return;
+    let added = 0;
+    for (const file of files) {
+      if (pendingAttachments.length >= MAX_ATTACHMENTS) {
+        showToast(`Можно прикрепить не более ${MAX_ATTACHMENTS} фото за одно сообщение.`, 'warning');
+        break;
+      }
+      const extension = file.name.includes('.') ? file.name.split('.').pop().toLocaleLowerCase('ru') : '';
+      const isImage = file.type.startsWith('image/') || IMAGE_FILE_EXTENSIONS.includes(extension);
+      if (!ENABLE_VISION && isImage) {
+        showToast('Загрузка изображений временно отключена.', 'info');
+        break;
+      }
+      if (!isImage) {
+        showToast('Поддерживаются только фото и скриншоты.', 'warning');
+        continue;
+      }
+      if (file.size > MAX_FILE_SIZE) {
+        showToast('Изображение слишком большое. Максимум 10 МБ.', 'error');
+        continue;
+      }
+      if (!plan.unlimited && (Number(usage.uploads) || 0) + pendingAttachments.length >= plan.uploadLimit) {
+        showUploadLimitExceeded();
+        break;
+      }
+      try {
+        const { dataUrl, fullDataUrl } = await compressImage(file);
+        const base64 = dataUrl.split(',')[1] || '';
+        const compressedSize = Math.max(1, Math.round(base64.length * 3 / 4));
+        pendingAttachments.push({ type: 'image', name: file.name || t('Фото'), size: compressedSize, mime: 'image/jpeg', dataUrl, fullDataUrl });
+        added += 1;
+      } catch (error) {
+        showToast(error.message || 'Не удалось прикрепить файл. Попробуйте другой файл.', 'error');
+      }
     }
-    try {
-      const { dataUrl, fullDataUrl } = await compressImage(file);
-      const base64 = dataUrl.split(',')[1] || '';
-      const compressedSize = Math.max(1, Math.round(base64.length * 3 / 4));
-      pendingAttachment = { type: 'image', name: file.name || t('Фото'), size: compressedSize, mime: 'image/jpeg', dataUrl, fullDataUrl };
-      renderAttachmentPreview();
-      renderComposerState();
-      if (pasted) showToast('Скриншот прикреплён', 'success');
-    } catch (error) {
-      showToast(error.message || 'Не удалось прикрепить файл. Попробуйте другой файл.', 'error');
-    } finally {
-      refs.fileInput.value = '';
-      refs.cameraInput.value = '';
-    }
+    renderAttachmentPreview();
+    renderComposerState();
+    if (pasted && added) showToast('Скриншот прикреплён', 'success');
+    refs.fileInput.value = '';
+    refs.cameraInput.value = '';
   }
 
   function getMessageText(message) {
@@ -6956,14 +6975,18 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function toApiMessage(message) {
-    if (ENABLE_VISION && message.role === 'user' && message.attachment && message.attachment.type === 'image') {
-      return {
-        role: 'user',
-        content: [
-          { type: 'text', text: getMessageText(message) || '' },
-          { type: 'image_url', image_url: { url: message.attachment.dataUrl } }
-        ]
-      };
+    if (ENABLE_VISION && message.role === 'user') {
+      const messageImages = (message.attachments && message.attachments.length ? message.attachments : (message.attachment ? [message.attachment] : []))
+        .filter((item) => item && item.type === 'image');
+      if (messageImages.length) {
+        return {
+          role: 'user',
+          content: [
+            { type: 'text', text: getMessageText(message) || '' },
+            ...messageImages.map((item) => ({ type: 'image_url', image_url: { url: item.dataUrl } }))
+          ]
+        };
+      }
     }
     return { role: message.role, content: getMessageText(message) || '' };
   }
@@ -8092,9 +8115,9 @@ body{display:grid;place-items:center;padding:24px}
     const initialReasoning = state.reasoning;
     const initialFinishReason = assistantMessage.finishReason;
     const controller = new AbortController();
-    const requestModel = userMessage && userMessage.attachment && userMessage.attachment.type === 'image'
-      ? QUASAR_MODEL_VISION
-      : assistantMessage.model;
+    const userMessageImages = userMessage && (userMessage.attachments && userMessage.attachments.length ? userMessage.attachments : (userMessage.attachment ? [userMessage.attachment] : []))
+      .filter((item) => item && item.type === 'image');
+    const requestModel = userMessageImages.length ? QUASAR_MODEL_VISION : assistantMessage.model;
     const baseSystemPrompt = getSystemPrompt({ model: requestSelectedModel, language: requestLanguage, mode: requestMode });
     const systemPrompt = titleInstruction ? `${baseSystemPrompt}\n\n${CHAT_TITLE_INSTRUCTION}` : baseSystemPrompt;
     const requestContextOptions = { model: requestSelectedModel, language: requestLanguage, mode: requestMode };
@@ -8460,18 +8483,19 @@ body{display:grid;place-items:center;padding:24px}
     const hasOverride = typeof textOverride === 'string';
     const text = (hasOverride ? textOverride : refs.messageInput.value).trim();
     const quote = !hasOverride ? pendingQuote : '';
-    const attachment = normalizeAttachment(options.attachment !== undefined ? options.attachment : pendingAttachment);
-    if (attachment && !ENABLE_VISION) {
+    const attachments = normalizeAttachments(options.attachments !== undefined ? options.attachments : (options.attachment !== undefined ? options.attachment : pendingAttachments));
+    const attachment = attachments[0] || null;
+    if (attachments.length && !ENABLE_VISION) {
       clearAttachment();
       showToast('Загрузка изображений временно отключена.', 'info');
       return;
     }
     const isRegeneration = Boolean(options.regeneration);
-    if (!text && !attachment) {
+    if (!text && !attachments.length) {
       if (!hasOverride) showToast('Введите сообщение.', 'warning');
       return;
     }
-    const reminderCommand = !attachment && !quote && !isRegeneration ? parseReminderCommand(text) : null;
+    const reminderCommand = !attachments.length && !quote && !isRegeneration ? parseReminderCommand(text) : null;
     if (reminderCommand) {
       handleReminderCommand(reminderCommand, text);
       if (!hasOverride) {
@@ -8486,14 +8510,14 @@ body{display:grid;place-items:center;padding:24px}
     resetUsageIfNeeded();
     if (!checkDailyLimits() || !checkRequestRateLimits()) return;
     const plan = getPlan();
-    if (attachment && !isRegeneration && !plan.unlimited && (Number(usage.uploads) || 0) >= plan.uploadLimit) {
+    if (attachments.length && !isRegeneration && !plan.unlimited && (Number(usage.uploads) || 0) + attachments.length > plan.uploadLimit) {
       releaseRequestLock();
       showUploadLimitExceeded();
       return;
     }
     recordRequestTimestamp();
-    if (attachment && !isRegeneration) {
-      usage.uploads = (Number(usage.uploads) || 0) + 1;
+    if (attachments.length && !isRegeneration) {
+      usage.uploads = (Number(usage.uploads) || 0) + attachments.length;
       saveUsage();
     }
     const previousChat = getActiveChat();
@@ -8512,7 +8536,8 @@ body{display:grid;place-items:center;padding:24px}
       role: 'user',
       content: quote ? `> ${quote}\n\n${text}` : text,
       createdAt: Date.now(),
-      attachment
+      attachment,
+      attachments
     };
     if (quote) clearQuoteBar();
     if (options.siteContext) setSiteContext(userMessage, options.siteContext);
@@ -9452,10 +9477,19 @@ body{display:grid;place-items:center;padding:24px}
     refs.attachButton.addEventListener('click', () => {
       if (!refs.fileInput.disabled) refs.fileInput.click();
     });
-    refs.fileInput.addEventListener('change', () => handleFileSelection(refs.fileInput.files[0]));
+    refs.fileInput.addEventListener('change', () => handleFileSelection(Array.from(refs.fileInput.files || [])));
     refs.cameraInput.addEventListener('change', () => handleFileSelection(refs.cameraInput.files[0]));
     refs.attachmentPreview.addEventListener('click', (event) => {
-      if (event.target.closest('[data-remove-attachment]')) clearAttachment();
+      const removeButton = event.target.closest('[data-remove-attachment]');
+      if (!removeButton) return;
+      const removeIndex = Number(removeButton.dataset.removeAttachment);
+      if (Number.isInteger(removeIndex) && removeIndex >= 0) {
+        pendingAttachments = pendingAttachments.filter((_, itemIndex) => itemIndex !== removeIndex);
+        renderAttachmentPreview();
+        renderComposerState();
+      } else {
+        clearAttachment();
+      }
     });
     refs.chatSearch.addEventListener('input', renderChatList);
     if (refs.chatSearchClear) refs.chatSearchClear.addEventListener('click', (event) => {
