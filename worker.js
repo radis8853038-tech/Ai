@@ -19,11 +19,12 @@ const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фот
 const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
 const FAST_MODEL_CHAIN = ['gemini-3-1-flash-lite', FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
 const CODER_MODEL_CHAIN = ['gemini-3-1-flash-lite', FALLBACK_MODEL, DEFAULT_MODEL];
-const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN, ...CODER_MODEL_CHAIN, VISION_MODEL]);
+const THINK_MODEL_CHAIN = ['gemini-3-1-flash-lite', DEFAULT_MODEL, FALLBACK_MODEL];
+const ALLOWED_MODEL_IDS = new Set([...MODEL_CHAIN, ...FAST_MODEL_CHAIN, ...CODER_MODEL_CHAIN, ...THINK_MODEL_CHAIN, VISION_MODEL]);
 const CLIENT_MODE_PRO = 'quasar-pro';
 const CLIENT_MODE_VISION = 'quasar-vision';
 const NORMAL_MAX_TOKENS = 2048;
-const DEEP_THINK_MAX_TOKENS = 1800;
+const DEEP_THINK_MAX_TOKENS = 3000;
 const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
 const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
@@ -867,7 +868,7 @@ function applyTierLimits(payload, limits) {
   const isCoderRequest = payload.coder === true
     || payload.selectedModel === 'coder'
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
-  const modelChain = isDeepThinkRequest ? MODEL_CHAIN : isCoderRequest ? CODER_MODEL_CHAIN : FAST_MODEL_CHAIN;
+  const modelChain = isDeepThinkRequest ? THINK_MODEL_CHAIN : isCoderRequest ? CODER_MODEL_CHAIN : FAST_MODEL_CHAIN;
   payload.model = modelChain[0];
   const tokenLimit = isDeepThinkRequest ? DEEP_THINK_MAX_TOKENS : NORMAL_MAX_TOKENS;
   payload.max_tokens = tokenLimit;
@@ -881,7 +882,7 @@ function applyTierLimits(payload, limits) {
   delete payload.repetition_penalty;
   delete payload.max_output_tokens;
   delete payload.reasoning_max_tokens;
-  payload.reasoning_effort = isDeepThinkRequest ? 'low' : 'none';
+  payload.reasoning_effort = isDeepThinkRequest ? 'high' : 'none';
   return { isDeepThinkRequest, isCoderRequest, modelChain };
 }
 
@@ -1036,7 +1037,7 @@ export default {
     const chatUrls = isComplexUpstreamRequest && apiChatUrl && apiChatUrl !== primaryChatUrl
       ? [primaryChatUrl, apiChatUrl]
       : [primaryChatUrl];
-    const modelChain = visionRequested ? VISION_MODEL_CHAIN : proRequested && !isCoderRequest ? MODEL_CHAIN : tierResult.modelChain;
+    const modelChain = visionRequested ? VISION_MODEL_CHAIN : proRequested && !isCoderRequest && !isDeepThinkRequest ? MODEL_CHAIN : tierResult.modelChain;
     const encoder = new TextEncoder();
     let activeUpstreamAttempt = null;
     let streamController = null;
