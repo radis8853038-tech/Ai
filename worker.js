@@ -4,13 +4,13 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'https://www.myquasar.ru',
   'http://localhost'
 ];
-const UPSTREAM_ATTEMPT_TIMEOUT_MS = 10000;
-const PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS = 12000;
-const COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS = 12000;
+const UPSTREAM_ATTEMPT_TIMEOUT_MS = 120000;
+const PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS = 150000;
+const COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS = 150000;
 const UPSTREAM_ERROR_BODY_TIMEOUT_MS = 1000;
 const SSE_HEARTBEAT_INTERVAL_MS = 5000;
-const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 15000;
-const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
+const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 120000;
+const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 150000;
 const PRIMARY_MODEL = 'gemini-3-1-flash-lite';
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const FALLBACK_MODEL = 'deepseek-v4-1-flash';
@@ -23,15 +23,15 @@ const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, DEFAULT_MODEL];
 const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
 const CLIENT_MODE_PRO = 'pro';
 const CLIENT_MODE_VISION = 'vision';
-const NORMAL_MAX_TOKENS = 2048;
-const DEEP_THINK_MAX_TOKENS = 3000;
+const NORMAL_MAX_TOKENS = 8000;
+const DEEP_THINK_MAX_TOKENS = 8000;
 const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
 const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
 const RATE_LIMIT_WINDOW_MS = 60000;
 const RATE_LIMIT_MAX_REQUESTS = 40;
 const MAX_RATE_LIMIT_CLIENTS = 1000;
-const MAX_REQUEST_BODY_BYTES = 3145728;
+const MAX_REQUEST_BODY_BYTES = 15728640;
 const ALLOWED_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'thinking', 'reasoning_effort', 'stream_options'];
 const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
 function buildUpstreamChatUrl(rawUrl) {
@@ -66,8 +66,8 @@ const TIER_LIMITS = {
   free: {
     contextCharacters: 51200,
     contextTokens: 16000,
-    maxTokens: 2048,
-    deepThinkMaxTokens: 4000,
+    maxTokens: 8000,
+    deepThinkMaxTokens: 8000,
     userMessageCharacters: 4000,
     sourceContextCharacters: 6000,
     dynamicContextCharacters: 4000,
@@ -77,7 +77,7 @@ const TIER_LIMITS = {
   day: {
     contextCharacters: 102400,
     contextTokens: 32000,
-    maxTokens: 4096,
+    maxTokens: 8000,
     deepThinkMaxTokens: 8000,
     userMessageCharacters: 12000,
     sourceContextCharacters: 12000,
@@ -88,7 +88,7 @@ const TIER_LIMITS = {
   pro: {
     contextCharacters: 204800,
     contextTokens: 64000,
-    maxTokens: 4096,
+    maxTokens: 8000,
     deepThinkMaxTokens: 8000,
     userMessageCharacters: 20000,
     sourceContextCharacters: 16000,
@@ -1084,7 +1084,9 @@ function applyTierLimits(payload, limits, clientMode = payload.model) {
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
   const modelChain = isDeepThinkRequest ? THINK_MODEL_CHAIN : isCoderRequest ? CODER_MODEL_CHAIN : FAST_MODEL_CHAIN;
   payload.model = modelChain[0];
-  const tokenLimit = isDeepThinkRequest ? DEEP_THINK_MAX_TOKENS : NORMAL_MAX_TOKENS;
+  const tokenLimit = isDeepThinkRequest
+    ? limits.deepThinkMaxTokens || DEEP_THINK_MAX_TOKENS
+    : limits.maxTokens || NORMAL_MAX_TOKENS;
   payload.max_tokens = tokenLimit;
   payload.thinking = { type: isDeepThinkRequest ? 'enabled' : 'disabled' };
   payload.stream_options = { include_usage: true };
