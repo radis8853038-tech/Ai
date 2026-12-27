@@ -24,7 +24,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male. Be concise and clear, reply in the user's language. Do not repeat yourself. Support: support@myquasar.ru.`;
   const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} Write working code without placeholders.`;
   const CHAT_TITLE_TAG = '[[TITLE:';
-  const CHAT_TITLE_INSTRUCTION = 'Первая строка: [[TITLE: Название чата]] — автоматическое название чата. Дальше ответ.';
+  const CHAT_TITLE_INSTRUCTION = 'Прочитай сообщение пользователя. В первом сообщении нового чата выдай первую строку [[TITLE: Название чата]] для названия чата. В следующих сообщениях тег не повторяй.';
   const STORAGE = {
     chats: 'quasar_chats_v1',
     activeChat: 'quasar_active_chat_v1',
