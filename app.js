@@ -1602,14 +1602,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         ru: 'Отвечай дружелюбно и очень коротко: 1–2 предложения, без планов и инструкций.',
         en: 'Reply friendly and very briefly: 1–2 sentences, without plans or instructions.'
       },
-      simple: {
-        ru: 'Отвечай коротко: 1–3 предложения, без лишних списков.',
-        en: 'Answer briefly: 1–3 sentences, without unnecessary lists.'
-      },
-      complex: {
-        ru: 'Сначала дай главный вывод, затем короткие ключевые пункты; без воды.',
-        en: 'Give the main conclusion first, then short key points; no filler.'
-      },
       news: {
         ru: 'Отвечай кратким пересказом главных событий: 3–5 пунктов с датами и ссылками на источники. Если актуальных данных нет, прямо скажи об этом.',
         en: 'Summarize the main events briefly: 3–5 points with dates and source links. If current data is unavailable, say so directly.'
