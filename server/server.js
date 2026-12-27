@@ -49,7 +49,7 @@ const PLANS = {
     label: 'Quasar Pro',
     durationMs: 30 * 24 * 60 * 60 * 1000,
     dailyReset: true,
-    limits: { general: 40, coder: 12, think: 7, uploads: 50 }
+    limits: { general: 30, coder: 10, think: 5, uploads: 50 }
   }
 };
 

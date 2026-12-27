@@ -86,8 +86,8 @@ const TIER_LIMITS = {
     maxMessages: 200
   },
   pro: {
-    contextCharacters: 204800,
-    contextTokens: 64000,
+    contextCharacters: 134400,
+    contextTokens: 42000,
     maxTokens: 8000,
     deepThinkMaxTokens: 6000,
     userMessageCharacters: 20000,
