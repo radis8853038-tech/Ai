@@ -4997,8 +4997,8 @@ html[data-theme="light"] {
 }
 
 .message-list {
-  mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 16px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px);
 }
 
 ::-webkit-scrollbar {
@@ -12816,7 +12816,7 @@ html[data-theme="light"] .modal-backdrop {
   margin-top: 6px !important;
 }
 
-.message-action {
+.message-action:not(.icon-action) {
   min-height: 28px !important;
   padding: 0 8px !important;
   font-size: 11px !important;
