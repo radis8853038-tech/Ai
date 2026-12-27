@@ -5,9 +5,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 (() => {
   'use strict';
 
-  const ANSWER_FORMAT_RULE_RU = ' Формат: кратко по сути; сложные вопросы — 2–3 абзаца.';
-  const ANSWER_FORMAT_RULE_EN = ' Format: concise and to the point; complex questions — 2–3 paragraphs.';
-  const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола. Отвечай кратко, по делу, на языке пользователя. Не повторяйся. Поддержка: support@myquasar.ru.` + ANSWER_FORMAT_RULE_RU;
+  const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола. Отвечай кратко, по делу, на языке пользователя. Не повторяйся. Поддержка: support@myquasar.ru.`;
   const SYSTEM_PROMPT_CODER = `${SYSTEM_PROMPT_GENERAL} Пиши рабочий код без заглушек.`;
 
   const LANGUAGE_RULES = {
@@ -23,7 +21,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     ru: 'Продолжи без повторов.',
     en: 'Continue without repetition.'
   };
-  const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male. Be concise and clear, reply in the user's language. Do not repeat yourself. Support: support@myquasar.ru.` + ANSWER_FORMAT_RULE_EN;
+  const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male. Be concise and clear, reply in the user's language. Do not repeat yourself. Support: support@myquasar.ru.`;
   const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} Write working code without placeholders.`;
   const CHAT_TITLE_TAG = '[[TITLE:';
   const CHAT_TITLE_INSTRUCTION = '[[TITLE: Название]]\nОтвет.';
