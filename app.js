@@ -54,12 +54,31 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     serverProfile: 'quasar_server_profile_v1',
     serverChatsOwner: 'quasar_server_chats_owner_v1',
     serverMemoryOwner: 'quasar_server_memory_owner_v1',
+    workspaceOwner: 'quasar_workspace_owner_v1',
+    guestConsentPending: 'quasar_guest_consent_pending_v1',
     promoCode: 'quasar_promo_code_v1',
     reminders: 'quasar_reminders',
     bonusStartedAt: 'quasar_bonus_started_at_v1',
     uploadEvents: 'quasar_upload_events_v1',
     serverUploadEventCounts: 'quasar_server_upload_event_counts_v1'
   };
+  const WORKSPACE_STORAGE_KEYS = new Set([
+    STORAGE.settings,
+    STORAGE.theme,
+    STORAGE.mode,
+    STORAGE.model,
+    STORAGE.language,
+    STORAGE.siteReader,
+    STORAGE.promptRole,
+    STORAGE.projects,
+    STORAGE.scratchpad,
+    STORAGE.drafts,
+    STORAGE.focus,
+    STORAGE.onboarding,
+    STORAGE.reminders,
+    'quasar_projects_collapsed_v1'
+  ]);
+  let workspaceSyncReady = false;
   const LEGACY_API_STORAGE_KEYS = [
     'customApiKey',
     'customApiUrl',
@@ -1194,6 +1213,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch (error) {}
+    if (workspaceSyncReady && WORKSPACE_STORAGE_KEYS.has(key) && !suppressServerWorkspaceSync) {
+      scheduleServerWorkspaceSync();
+    }
   }
 
   function normalizeEmail(value) {
@@ -1359,9 +1381,20 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     authSession = { email: profile.email, signedInAt: Date.now(), source: 'server' };
     writeStorage(STORAGE.authSession, authSession);
     applyServerProfile(data);
+    syncPendingGuestConsent();
     greetingPhrase = '';
     greetingLanguage = '';
     return profile;
+  }
+
+  async function syncPendingGuestConsent() {
+    const pending = readStorage(STORAGE.guestConsentPending, null);
+    const session = getAuthSession();
+    if (!pending || !session || session.source !== 'server' || normalizeEmail(pending.email) !== normalizeEmail(session.email)) return;
+    try {
+      await apiRequest('/consent', { method: 'POST', body: JSON.stringify(pending), auth: false });
+      localStorage.removeItem(STORAGE.guestConsentPending);
+    } catch (error) {}
   }
 
   function clearServerAuthSession() {
@@ -1679,7 +1712,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       try {
         const data = await apiRequest('/auth/register', {
           method: 'POST',
-          body: JSON.stringify({ email, password, name, consent: true, offerVersion: 'v1.0', consentType: 'registration', consentText }),
+          body: JSON.stringify({ email, password, name, consent: true, offerVersion: 'v1.0', policyVersion: 'v1.0', consentType: 'registration', consentText }),
           auth: false
         });
         const profile = setServerAuthSession(data && data.token, data);
@@ -1701,6 +1734,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         }
         const salt = bytesToBase64(globalThis.crypto.getRandomValues(new Uint8Array(16)));
         const passwordHash = await hashAuthPassword(password, salt);
+        const consentDate = new Date().toISOString();
         const account = {
           name,
           email,
@@ -1708,12 +1742,22 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
           passwordHash,
           createdAt: Date.now(),
           consentAccepted: true,
-          consentDate: new Date().toISOString(),
+          consentDate,
           consentVersion: 'v1.0',
           ...getPromoProfile()
         };
         authAccount = account;
         writeStorage(STORAGE.authAccount, account);
+        writeStorage(STORAGE.guestConsentPending, {
+          guestId: createId(),
+          email,
+          consent: true,
+          consentType: 'registration',
+          offerVersion: 'v1.0',
+          policyVersion: 'v1.0',
+          consentText,
+          consentDate
+        });
         setAuthSession(account);
         displayName = account.name;
       }
@@ -2226,6 +2270,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let serverProfile = readStorage(STORAGE.serverProfile, null);
   let serverChatsOwner = readStorage(STORAGE.serverChatsOwner, '');
   let serverMemoryOwner = readStorage(STORAGE.serverMemoryOwner, '');
+  let serverWorkspaceOwner = readStorage(STORAGE.workspaceOwner, '');
+  let serverWorkspaceSyncTimer = null;
+  let serverWorkspaceSyncInFlight = false;
+  let serverWorkspaceSyncQueued = false;
+  let suppressServerWorkspaceSync = false;
   let serverDataLoading = false;
   let serverChatSyncTimer = null;
   let serverChatSyncInFlight = false;
@@ -2241,6 +2290,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   if (!serverProfile || typeof serverProfile !== 'object' || Array.isArray(serverProfile)) serverProfile = null;
   if (typeof serverChatsOwner !== 'string') serverChatsOwner = '';
   if (typeof serverMemoryOwner !== 'string') serverMemoryOwner = '';
+  if (typeof serverWorkspaceOwner !== 'string') serverWorkspaceOwner = '';
   let greetingPhrase = '';
   let greetingLanguage = '';
   let lastGreetingPhrase = '';
@@ -2336,17 +2386,23 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     serverDataLoading = true;
     const token = serverToken;
     try {
-      const [profileData, chatsData, memoryData] = await Promise.all([
+      const [profileData, chatsData, memoryData, settingsData, workspaceData] = await Promise.all([
         apiRequest('/user/me'),
         apiRequest('/chats'),
-        apiRequest('/memory').catch((error) => error.status === 404 ? null : Promise.reject(error))
+        apiRequest('/memory').catch((error) => error.status === 404 ? null : Promise.reject(error)),
+        apiRequest('/user/settings').catch((error) => error.status === 404 ? null : Promise.reject(error)),
+        apiRequest('/workspace').catch((error) => error.status === 404 ? null : Promise.reject(error))
       ]);
       if (token !== serverToken) return;
       if (!applyServerProfile(profileData)) throw new Error('INVALID_RESPONSE');
       const currentEmail = serverProfile ? serverProfile.email : '';
+      const workspaceOwnerChanged = Boolean(currentEmail && ((serverWorkspaceOwner && serverWorkspaceOwner !== currentEmail)
+        || (serverChatsOwner && serverChatsOwner !== currentEmail)
+        || (serverMemoryOwner && serverMemoryOwner !== currentEmail)));
       const canSyncLocalEvents = Boolean(currentEmail)
         && (!serverChatsOwner || serverChatsOwner === currentEmail)
-        && (!serverMemoryOwner || serverMemoryOwner === currentEmail);
+        && (!serverMemoryOwner || serverMemoryOwner === currentEmail)
+        && (!serverWorkspaceOwner || serverWorkspaceOwner === currentEmail);
       if (chatsData && Array.isArray(chatsData.chats)) {
         const remoteChats = normalizeChats(chatsData.chats);
         suppressServerChatSync = true;
@@ -2360,9 +2416,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         writeMemoryCache();
         suppressServerMemorySync = false;
       }
+      applyServerWorkspace(settingsData, workspaceData, workspaceOwnerChanged);
       renderAll();
+      applySettings();
+      restoreInputDraft();
       scheduleServerChatSync();
       scheduleServerMemorySync();
+      scheduleServerWorkspaceSync();
       const eventsToSync = getUnsyncedUploadEvents();
       if (canSyncLocalEvents && eventsToSync.length) {
         apiRequest('/user/upload-events/sync', {
@@ -2379,6 +2439,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     } finally {
       suppressServerChatSync = false;
       suppressServerMemorySync = false;
+      suppressServerWorkspaceSync = false;
       serverDataLoading = false;
       if (token !== serverToken && serverToken && serverProfile) loadServerData();
     }
@@ -2500,6 +2561,173 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   }
 
+  function workspacePreferences() {
+    return {
+      mode: currentMode,
+      model: selectedModel,
+      language: currentLanguage,
+      siteReader: siteReaderEnabled,
+      focus: focusModeEnabled,
+      activeChat: activeChatId,
+      promptRole: activePromptRole || '',
+      onboarding: readStorage(STORAGE.onboarding, false) === true,
+      projectsCollapsed: projectsCollapsed === true
+    };
+  }
+
+  function workspacePayload() {
+    const reminders = readStorage(STORAGE.reminders, []);
+    return {
+      settings: { ...appSettings, defaultModel: selectedModel, defaultMode: currentMode },
+      projects,
+      scratchpad: scratchpadItems,
+      drafts: inputDrafts,
+      reminders: Array.isArray(reminders) ? reminders : [],
+      preferences: workspacePreferences()
+    };
+  }
+
+  function mergeWorkspaceItems(localItems, remoteItems) {
+    const merged = new Map();
+    if (Array.isArray(remoteItems)) {
+      remoteItems.forEach((item) => {
+        if (item && typeof item === 'object' && item.id !== undefined) merged.set(String(item.id), item);
+      });
+    }
+    if (Array.isArray(localItems)) {
+      localItems.forEach((item) => {
+        if (item && typeof item === 'object' && item.id !== undefined && !merged.has(String(item.id))) {
+          merged.set(String(item.id), item);
+        }
+      });
+    }
+    return Array.from(merged.values());
+  }
+
+  function applyServerWorkspace(settingsData, workspaceData, ownerChanged = false) {
+    const currentEmail = serverProfile ? serverProfile.email : '';
+    const previousSuppression = suppressServerWorkspaceSync;
+    suppressServerWorkspaceSync = true;
+    try {
+      if (settingsData && settingsData.exists && settingsData.settings && typeof settingsData.settings === 'object' && !Array.isArray(settingsData.settings)) {
+        const base = ownerChanged ? { ...DEFAULT_SETTINGS } : { ...appSettings };
+        Object.keys(DEFAULT_SETTINGS).forEach((key) => {
+          const value = settingsData.settings[key];
+          if (value !== undefined && typeof value === typeof DEFAULT_SETTINGS[key]) base[key] = value;
+        });
+        if (settingsData.settings.defaultModel === 'v1' || settingsData.settings.defaultModel === 'coder') selectedModel = settingsData.settings.defaultModel;
+        if (settingsData.settings.defaultMode === 'quick' || settingsData.settings.defaultMode === 'think') currentMode = settingsData.settings.defaultMode;
+        appSettings = base;
+      } else if (ownerChanged) {
+        appSettings = { ...DEFAULT_SETTINGS };
+      }
+      appSettings.customPrompt = String(appSettings.customPrompt || '').slice(0, getPlan().customPromptLimit);
+      if (!PERSONALITY_PRESETS[appSettings.personality]) appSettings.personality = 'standard';
+      if (!RESPONSE_STYLE_PRESETS[appSettings.responseStyle]) appSettings.responseStyle = 'balanced';
+      writeStorage(STORAGE.settings, appSettings);
+
+      if (!workspaceData) return;
+      const remotePreferences = workspaceData.preferences && typeof workspaceData.preferences === 'object' && !Array.isArray(workspaceData.preferences)
+        ? workspaceData.preferences
+        : {};
+      const localPreferences = workspacePreferences();
+      const preferences = ownerChanged ? remotePreferences : { ...localPreferences, ...remotePreferences };
+      if (preferences.mode === 'quick' || preferences.mode === 'think') currentMode = preferences.mode;
+      else if (ownerChanged) currentMode = 'quick';
+      if (preferences.model === 'v1' || preferences.model === 'coder') selectedModel = preferences.model;
+      else if (ownerChanged) selectedModel = 'v1';
+      if (preferences.language === 'ru' || preferences.language === 'en') currentLanguage = preferences.language;
+      else if (ownerChanged) currentLanguage = 'ru';
+      siteReaderEnabled = typeof preferences.siteReader === 'boolean' ? preferences.siteReader : ownerChanged ? false : siteReaderEnabled;
+      focusModeEnabled = typeof preferences.focus === 'boolean' ? preferences.focus : ownerChanged ? false : focusModeEnabled;
+      activePromptRole = typeof preferences.promptRole === 'string' && PROMPT_ROLES[preferences.promptRole] ? preferences.promptRole : ownerChanged ? null : activePromptRole;
+      projectsCollapsed = typeof preferences.projectsCollapsed === 'boolean' ? preferences.projectsCollapsed : ownerChanged ? false : projectsCollapsed;
+      if (typeof preferences.onboarding === 'boolean') writeStorage(STORAGE.onboarding, preferences.onboarding);
+      if (typeof preferences.activeChat === 'string' && chats.some((chat) => chat.id === preferences.activeChat)) activeChatId = preferences.activeChat;
+      else if (ownerChanged) activeChatId = chats.length ? chats[0].id : null;
+
+      const remoteProjects = Array.isArray(workspaceData.projects) ? workspaceData.projects : [];
+      const remoteScratchpad = Array.isArray(workspaceData.scratchpad) ? workspaceData.scratchpad : [];
+      const remoteDrafts = workspaceData.drafts && typeof workspaceData.drafts === 'object' && !Array.isArray(workspaceData.drafts) ? workspaceData.drafts : {};
+      const remoteReminders = Array.isArray(workspaceData.reminders) ? workspaceData.reminders : [];
+      projects = ownerChanged ? remoteProjects : mergeWorkspaceItems(projects, remoteProjects);
+      scratchpadItems = ownerChanged ? remoteScratchpad : mergeWorkspaceItems(scratchpadItems, remoteScratchpad);
+      inputDrafts = ownerChanged
+        ? remoteDrafts
+        : workspaceData.exists
+          ? { ...inputDrafts, ...remoteDrafts }
+          : { ...remoteDrafts, ...inputDrafts };
+      const reminders = ownerChanged ? remoteReminders : mergeWorkspaceItems(readStorage(STORAGE.reminders, []), remoteReminders);
+      writeStorage(STORAGE.projects, projects);
+      writeStorage(STORAGE.scratchpad, scratchpadItems);
+      writeStorage(STORAGE.drafts, inputDrafts);
+      writeStorage(STORAGE.reminders, Array.isArray(reminders) ? reminders : []);
+      writeStorage(STORAGE.mode, currentMode);
+      writeStorage(STORAGE.model, selectedModel);
+      writeStorage(STORAGE.language, currentLanguage);
+      writeStorage(STORAGE.siteReader, siteReaderEnabled);
+      writeStorage(STORAGE.focus, focusModeEnabled);
+      writeStorage('quasar_projects_collapsed_v1', projectsCollapsed);
+      if (activePromptRole) writeStorage(STORAGE.promptRole, activePromptRole);
+      else {
+        try {
+          localStorage.removeItem(STORAGE.promptRole);
+        } catch (error) {}
+      }
+      serverWorkspaceOwner = currentEmail;
+      writeStorage(STORAGE.workspaceOwner, serverWorkspaceOwner);
+    } finally {
+      suppressServerWorkspaceSync = previousSuppression;
+    }
+  }
+
+  function scheduleServerWorkspaceSync() {
+    if (!workspaceSyncReady || suppressServerWorkspaceSync || !isServerAuthenticated()) return;
+    if (serverWorkspaceSyncTimer) clearTimeout(serverWorkspaceSyncTimer);
+    serverWorkspaceSyncTimer = setTimeout(() => {
+      serverWorkspaceSyncTimer = null;
+      syncServerWorkspace();
+    }, 800);
+  }
+
+  async function syncServerWorkspace() {
+    if (!workspaceSyncReady || suppressServerWorkspaceSync || !isServerAuthenticated()) return;
+    if (serverWorkspaceSyncInFlight) {
+      serverWorkspaceSyncQueued = true;
+      return;
+    }
+    serverWorkspaceSyncInFlight = true;
+    const token = serverToken;
+    try {
+      const payload = workspacePayload();
+      await Promise.all([
+        apiRequest('/user/settings/sync', { method: 'POST', body: JSON.stringify({ settings: payload.settings }) }),
+        apiRequest('/workspace/sync', {
+          method: 'POST',
+          body: JSON.stringify({
+            projects: payload.projects,
+            scratchpad: payload.scratchpad,
+            drafts: payload.drafts,
+            reminders: payload.reminders,
+            preferences: payload.preferences
+          })
+        })
+      ]);
+    } catch (error) {
+      if (error.status === 401 && token === serverToken) {
+        clearAuthSession();
+        renderAuthState();
+        renderComposerState();
+      }
+    } finally {
+      serverWorkspaceSyncInFlight = false;
+      if (serverWorkspaceSyncQueued) {
+        serverWorkspaceSyncQueued = false;
+        scheduleServerWorkspaceSync();
+      }
+    }
+  }
+
   function persistUserMemory() {
     writeMemoryCache();
     scheduleServerMemorySync();
@@ -2509,6 +2737,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     writeStorage(STORAGE.chats, chats);
     writeStorage(STORAGE.activeChat, activeChatId);
     scheduleServerChatSync();
+    if (!suppressServerChatSync) scheduleServerWorkspaceSync();
   }
 
   function saveUsage() {
@@ -8466,6 +8695,7 @@ body{display:grid;place-items:center;padding:24px}
       if (activePromptRole) localStorage.setItem(STORAGE.promptRole, activePromptRole);
       else localStorage.removeItem(STORAGE.promptRole);
     } catch (error) {}
+    scheduleServerWorkspaceSync();
     renderPromptRole();
   }
 
@@ -12082,9 +12312,10 @@ body{display:grid;place-items:center;padding:24px}
     refs.messageInput.setAttribute('enterkeyhint', window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'enter' : 'send');
     syncViewportHeight();
     renderAll();
-    if (serverToken) loadServerData();
     restoreInputDraft();
     applySettings();
+    workspaceSyncReady = true;
+    if (serverToken) loadServerData();
     activityTimer = setInterval(() => {
       resetUsageIfNeeded();
       renderProfile();
