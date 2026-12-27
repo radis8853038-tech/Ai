@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_DIR="${APP_DIR:-/var/www/myquasar.ru}"
+SERVER_DIR="$APP_DIR/server"
+DATA_DIR="${QUASAR_DATA_DIR:-/var/lib/myquasar-data}"
+SERVICE_NAME="quasar-api"
+NGINX_SNIPPET="/etc/nginx/snippets/myquasar-api.conf"
+
+if [[ ${EUID} -ne 0 ]]; then
+    echo "Run this installer as root." >&2
+    exit 1
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+if [[ "${node_major}" -lt 20 ]]; then
+    apt-get install -y ca-certificates curl gnupg
+    curl -fsSL https://deb.nodesource.com/setup_20.x -o /tmp/quasar-nodesource-setup.sh
+    bash /tmp/quasar-nodesource-setup.sh
+    rm -f /tmp/quasar-nodesource-setup.sh
+fi
+apt-get install -y nodejs npm nginx
+
+if ! id quasar-api >/dev/null 2>&1; then
+    useradd --system --home-dir "${DATA_DIR}" --shell /usr/sbin/nologin quasar-api
+fi
+install -d -o quasar-api -g quasar-api -m 700 "${DATA_DIR}"
+chown -R quasar-api:quasar-api "${DATA_DIR}"
+find "${DATA_DIR}" -type d -exec chmod 700 {} +
+find "${DATA_DIR}" -type f -exec chmod 600 {} +
+
+cd "${SERVER_DIR}"
+npm install --omit=dev --no-audit --no-fund
+NODE_BIN="$(command -v node)"
+
+cat > "/etc/systemd/system/${SERVICE_NAME}.service" <<EOF
+[Unit]
+Description=Quasar API
+After=network.target
+
+[Service]
+Type=simple
+User=quasar-api
+Group=quasar-api
+WorkingDirectory=${SERVER_DIR}
+ExecStart=${NODE_BIN} ${SERVER_DIR}/server.js
+Restart=on-failure
+RestartSec=5
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+Environment=QUASAR_DATA_DIR=${DATA_DIR}
+Environment=TRUST_PROXY=true
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=${DATA_DIR}
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable "${SERVICE_NAME}"
+systemctl restart "${SERVICE_NAME}"
+
+install -d -m 755 /etc/nginx/snippets
+install -m 644 "${SERVER_DIR}/nginx-api.conf" "${NGINX_SNIPPET}"
+NGINX_SITE=""
+for candidate in /etc/nginx/sites-available/myquasar.ru /etc/nginx/sites-enabled/myquasar.ru /etc/nginx/sites-available/myquasar.ru.conf; do
+    if [[ -f "${candidate}" ]]; then
+        NGINX_SITE="${candidate}"
+        break
+    fi
+done
+
+if [[ -z "${NGINX_SITE}" ]]; then
+    NGINX_SITE="/etc/nginx/sites-available/myquasar.ru"
+    cat > "${NGINX_SITE}" <<EOF
+server {
+    listen 80;
+    listen [::]:80;
+    server_name myquasar.ru;
+    root ${APP_DIR};
+    index index.html;
+    include ${NGINX_SNIPPET};
+    location / {
+        try_files \$uri \$uri/ /index.html;
+    }
+}
+EOF
+    ln -sfn "${NGINX_SITE}" /etc/nginx/sites-enabled/myquasar.ru
+elif ! grep -q 'myquasar-api.conf' "${NGINX_SITE}" && ! grep -qE 'location[[:space:]]+/api/' "${NGINX_SITE}"; then
+    cp -a "${NGINX_SITE}" "${NGINX_SITE}.pre-quasar-api"
+    server_line="$(grep -n -m1 -E '^[[:space:]]*server[[:space:]]*\{' "${NGINX_SITE}" | cut -d: -f1 || true)"
+    if [[ -z "${server_line}" ]]; then
+        echo "Could not find a server block in ${NGINX_SITE}." >&2
+        exit 1
+    fi
+    sed -i "${server_line}a\\    include ${NGINX_SNIPPET};" "${NGINX_SITE}"
+fi
+
+nginx -t
+systemctl reload nginx
+
+HOOK_DIR="${APP_DIR}/.git/hooks"
+if [[ -d "${HOOK_DIR}" ]]; then
+    HOOK="${HOOK_DIR}/post-merge"
+    BACKUP="${HOOK}.quasar-api-backup"
+    if [[ -f "${HOOK}" && ! -f "${BACKUP}" ]]; then
+        mv "${HOOK}" "${BACKUP}"
+    fi
+    cat > "${HOOK}" <<EOF
+#!/usr/bin/env bash
+if [[ -f '${BACKUP}' ]]; then
+    bash '${BACKUP}' "\$@"
+fi
+if git diff --name-only 'HEAD@{1}'..HEAD -- server/ | grep -q .; then
+    systemctl restart ${SERVICE_NAME}
+fi
+EOF
+    chmod 755 "${HOOK}"
+fi
+
+systemctl restart "${SERVICE_NAME}"
+echo "Quasar API installed and quasar-api.service is running."
