@@ -19,14 +19,20 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
+apt-get install -y ca-certificates curl gnupg nginx cron util-linux
 node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
 if [[ "${node_major}" -lt 20 ]]; then
-    apt-get install -y ca-certificates curl gnupg
     curl -fsSL https://deb.nodesource.com/setup_20.x -o /tmp/quasar-nodesource-setup.sh
     bash /tmp/quasar-nodesource-setup.sh
     rm -f /tmp/quasar-nodesource-setup.sh
 fi
-apt-get install -y nodejs npm nginx cron util-linux
+if ! command -v node >/dev/null 2>&1; then
+    echo "Node.js 20+ is required." >&2
+    exit 1
+fi
+if ! command -v npm >/dev/null 2>&1; then
+    apt-get install -y npm
+fi
 
 if ! id quasar-api >/dev/null 2>&1; then
     useradd --system --home-dir "${DATA_DIR}" --shell /usr/sbin/nologin quasar-api
