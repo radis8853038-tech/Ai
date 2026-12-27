@@ -2209,6 +2209,12 @@ html[data-theme="light"] .composer-box:focus-within {
   margin: 0 2px 11px;
 }
 
+.attachment-preview:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .attachment-item {
   display: flex;
   align-items: center;
