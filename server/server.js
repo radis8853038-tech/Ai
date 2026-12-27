@@ -19,6 +19,7 @@ if (DB_PATH === WEB_ROOT || DB_PATH.startsWith(`${WEB_ROOT}/`)) {
   throw new Error('Database path must be outside the web root');
 }
 const OFFER_VERSION = process.env.OFFER_VERSION || 'v1.0';
+const POLICY_VERSION = process.env.POLICY_VERSION || 'v1.0';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const UPLOAD_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const UPLOAD_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
@@ -76,12 +77,14 @@ db.exec(`
   );
   CREATE TABLE IF NOT EXISTS consent_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    guest_id TEXT,
     consent_date TEXT NOT NULL,
     consent_ip TEXT NOT NULL,
     consent_user_agent TEXT NOT NULL DEFAULT '',
     consent_type TEXT NOT NULL DEFAULT 'registration',
     consent_offer_version TEXT NOT NULL,
+    policy_version TEXT NOT NULL DEFAULT '',
     consent_text TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     UNIQUE(user_id, consent_date, consent_offer_version, consent_type)
@@ -133,6 +136,69 @@ db.exec(`
   CREATE UNIQUE INDEX IF NOT EXISTS idx_upload_events_user_key ON upload_events(user_id, event_key);
 `);
 
+db.exec(`
+  CREATE TABLE IF NOT EXISTS subscriptions_and_limits (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL DEFAULT 'free',
+    plan_label TEXT NOT NULL DEFAULT 'Free',
+    subscription_expires_at INTEGER,
+    general_limit INTEGER NOT NULL,
+    coder_limit INTEGER NOT NULL,
+    think_limit INTEGER NOT NULL,
+    photo_limit INTEGER NOT NULL,
+    general_used INTEGER NOT NULL DEFAULT 0,
+    coder_used INTEGER NOT NULL DEFAULT 0,
+    think_used INTEGER NOT NULL DEFAULT 0,
+    photo_used INTEGER NOT NULL DEFAULT 0,
+    general_remaining INTEGER NOT NULL,
+    coder_remaining INTEGER NOT NULL,
+    think_remaining INTEGER NOT NULL,
+    photo_remaining INTEGER NOT NULL,
+    usage_date TEXT NOT NULL,
+    reset_at INTEGER,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS messages (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    chat_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL DEFAULT '',
+    payload TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, chat_id, id),
+    FOREIGN KEY (user_id, chat_id) REFERENCES chats(user_id, id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_messages_user_chat_position ON messages(user_id, chat_id, position);
+  CREATE TABLE IF NOT EXISTS user_memory (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    category TEXT NOT NULL,
+    value TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    PRIMARY KEY (user_id, id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_user_memory_user_updated ON user_memory(user_id, updated_at);
+  CREATE TABLE IF NOT EXISTS user_settings (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    settings_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS user_workspace (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    projects_json TEXT NOT NULL DEFAULT '[]',
+    scratchpad_json TEXT NOT NULL DEFAULT '[]',
+    drafts_json TEXT NOT NULL DEFAULT '{}',
+    reminders_json TEXT NOT NULL DEFAULT '[]',
+    preferences_json TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL
+  );
+`);
+
 const userColumns = new Set(db.prepare('PRAGMA table_info(users)').all().map((column) => column.name));
 const addUserColumn = (name, definition) => {
   if (!userColumns.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
@@ -140,6 +206,66 @@ const addUserColumn = (name, definition) => {
 addUserColumn('consent_user_agent', "TEXT NOT NULL DEFAULT ''");
 addUserColumn('consent_type', "TEXT NOT NULL DEFAULT 'registration'");
 addUserColumn('consent_text', "TEXT NOT NULL DEFAULT ''");
+addUserColumn('last_login_at', 'INTEGER');
+addUserColumn('is_banned', 'INTEGER NOT NULL DEFAULT 0');
+
+const addColumn = (table, name, definition) => {
+  const columns = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name));
+  if (!columns.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+};
+addColumn('chats', 'title', "TEXT NOT NULL DEFAULT ''");
+addColumn('chats', 'title_manual', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('chats', 'pinned', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('chats', 'favorite', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('chats', 'project_id', 'TEXT');
+addColumn('chats', 'mode', "TEXT NOT NULL DEFAULT 'quick'");
+addColumn('chats', 'selected_model', "TEXT NOT NULL DEFAULT 'v1'");
+
+const consentColumns = db.prepare('PRAGMA table_info(consent_logs)').all();
+const consentColumnNames = new Set(consentColumns.map((column) => column.name));
+const consentUserId = consentColumns.find((column) => column.name === 'user_id');
+if (!consentColumnNames.has('guest_id') || !consentColumnNames.has('policy_version') || (consentUserId && consentUserId.notnull)) {
+  const legacyColumns = new Set(consentColumnNames);
+  const value = (name, fallback) => legacyColumns.has(name) ? name : fallback;
+  const migrateConsentLogs = db.transaction(() => {
+    db.exec('ALTER TABLE consent_logs RENAME TO consent_logs_legacy');
+    db.exec(`
+      CREATE TABLE consent_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        guest_id TEXT,
+        consent_date TEXT NOT NULL,
+        consent_ip TEXT NOT NULL,
+        consent_user_agent TEXT NOT NULL DEFAULT '',
+        consent_type TEXT NOT NULL DEFAULT 'registration',
+        consent_offer_version TEXT NOT NULL,
+        policy_version TEXT NOT NULL DEFAULT '',
+        consent_text TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        UNIQUE(user_id, consent_date, consent_offer_version, consent_type)
+      )
+    `);
+    db.exec(`
+      INSERT OR IGNORE INTO consent_logs (
+        user_id, guest_id, consent_date, consent_ip, consent_user_agent, consent_type,
+        consent_offer_version, policy_version, consent_text, created_at
+      )
+      SELECT user_id, NULL, consent_date, consent_ip, ${value('consent_user_agent', "''")},
+             ${value('consent_type', "'registration'")}, consent_offer_version, ${value('policy_version', "''")},
+             ${value('consent_text', "''")}, created_at
+      FROM consent_logs_legacy
+    `);
+    db.exec('DROP TABLE consent_logs_legacy');
+  });
+  db.pragma('foreign_keys = OFF');
+  try {
+    migrateConsentLogs();
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
+}
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_consent_guest_unique ON consent_logs(guest_id, consent_date, consent_offer_version, consent_type) WHERE guest_id IS NOT NULL');
+
 db.prepare(`
   INSERT OR IGNORE INTO consent_logs (
     user_id, consent_date, consent_ip, consent_user_agent, consent_type,
@@ -210,6 +336,59 @@ function resolveUserPlan(user) {
   return { user, plan: PLANS[planId] };
 }
 
+function syncSubscriptionLimit(context) {
+  const used = Object.fromEntries(USAGE_KEYS.map((key) => [key, Math.max(0, Number(context.usage[key]) || 0)]));
+  const remaining = Object.fromEntries(USAGE_KEYS.map((key) => [key, Math.max(0, context.plan.limits[key] - used[key])]));
+  db.prepare(`
+    INSERT INTO subscriptions_and_limits (
+      user_id, plan, plan_label, subscription_expires_at,
+      general_limit, coder_limit, think_limit, photo_limit,
+      general_used, coder_used, think_used, photo_used,
+      general_remaining, coder_remaining, think_remaining, photo_remaining,
+      usage_date, reset_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      plan = excluded.plan,
+      plan_label = excluded.plan_label,
+      subscription_expires_at = excluded.subscription_expires_at,
+      general_limit = excluded.general_limit,
+      coder_limit = excluded.coder_limit,
+      think_limit = excluded.think_limit,
+      photo_limit = excluded.photo_limit,
+      general_used = excluded.general_used,
+      coder_used = excluded.coder_used,
+      think_used = excluded.think_used,
+      photo_used = excluded.photo_used,
+      general_remaining = excluded.general_remaining,
+      coder_remaining = excluded.coder_remaining,
+      think_remaining = excluded.think_remaining,
+      photo_remaining = excluded.photo_remaining,
+      usage_date = excluded.usage_date,
+      reset_at = excluded.reset_at,
+      updated_at = excluded.updated_at
+  `).run(
+    context.user.id,
+    context.plan.id,
+    context.plan.label,
+    Number(context.user.subscription_expires_at) || null,
+    context.plan.limits.general,
+    context.plan.limits.coder,
+    context.plan.limits.think,
+    context.plan.limits.uploads,
+    used.general,
+    used.coder,
+    used.think,
+    used.uploads,
+    remaining.general,
+    remaining.coder,
+    remaining.think,
+    remaining.uploads,
+    context.usage.usage_date,
+    context.usage.reset_at || null,
+    Date.now()
+  );
+}
+
 function ensureUsage(user) {
   const resolved = resolveUserPlan(user);
   const plan = resolved.plan;
@@ -243,8 +422,12 @@ function ensureUsage(user) {
     today, plan.dailyReset ? nextUtcMidnight() : null, resolved.user.id);
     usage = db.prepare('SELECT * FROM usage WHERE user_id = ?').get(resolved.user.id);
   }
-  return { user: resolved.user, plan, usage };
+  const context = { user: resolved.user, plan, usage };
+  syncSubscriptionLimit(context);
+  return context;
 }
+
+for (const user of db.prepare('SELECT * FROM users').all()) ensureUsage(user);
 
 function getProfileData(user) {
   const context = ensureUsage(user);
@@ -305,7 +488,7 @@ function requireAuth(req, res, next) {
   const tokenHash = hashToken(match[1].trim());
   const user = db.prepare(`
     SELECT u.id, u.email, u.name, u.plan, u.subscription_expires_at, u.created_at, u.updated_at,
-           s.expires_at AS session_expires_at
+           u.last_login_at, u.is_banned, s.expires_at AS session_expires_at
     FROM sessions s
     JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ?
@@ -314,20 +497,140 @@ function requireAuth(req, res, next) {
     if (user) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
     return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Сессия истекла. Войдите снова.' } });
   }
+  if (Number(user.is_banned)) {
+    return res.status(403).json({ error: { code: 'ACCOUNT_BANNED', message: 'Аккаунт заблокирован.' } });
+  }
   req.user = user;
   req.sessionTokenHash = tokenHash;
   next();
 }
 
+function parseJson(value, fallback) {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function messageId(message, chatId, index) {
+  return String(message.id || `${chatId}:message:${index}`).slice(0, 200);
+}
+
+function replaceChatMessages(userId, chatId, messages) {
+  db.prepare('DELETE FROM messages WHERE user_id = ? AND chat_id = ?').run(userId, chatId);
+  const insert = db.prepare(`
+    INSERT INTO messages (user_id, chat_id, id, position, role, content, payload, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  messages.forEach((message, index) => {
+    const id = messageId(message, chatId, index);
+    insert.run(
+      userId,
+      chatId,
+      id,
+      index,
+      message.role,
+      String(message.content || ''),
+      JSON.stringify({ ...message, id }),
+      Number(message.createdAt) || Date.now(),
+      Number(message.updatedAt) || Number(message.createdAt) || Date.now()
+    );
+  });
+}
+
+function backfillChatData() {
+  const rows = db.prepare('SELECT * FROM chats').all();
+  for (const row of rows) {
+    const chat = parseJson(row.payload, {});
+    const messages = Array.isArray(chat.messages) ? chat.messages : [];
+    const title = String(chat.title || row.title || 'Новый диалог').slice(0, 200);
+    const pinned = chat.pinned === true || Boolean(row.pinned);
+    const favorite = chat.favorite === true || Boolean(row.favorite) || messages.some((message) => message && message.favorite === true);
+    db.prepare(`
+      UPDATE chats SET title = ?, title_manual = ?, pinned = ?, favorite = ?, project_id = ?, mode = ?, selected_model = ?
+      WHERE user_id = ? AND id = ?
+    `).run(
+      title,
+      chat.titleManual === true || Boolean(row.title_manual) ? 1 : 0,
+      pinned ? 1 : 0,
+      favorite ? 1 : 0,
+      typeof chat.projectId === 'string' && chat.projectId ? chat.projectId : row.project_id,
+      chat.mode === 'think' || row.mode === 'think' ? 'think' : 'quick',
+      chat.selectedModel === 'coder' || row.selected_model === 'coder' ? 'coder' : 'v1',
+      row.user_id,
+      row.id
+    );
+    const insert = db.prepare(`
+      INSERT OR IGNORE INTO messages (user_id, chat_id, id, position, role, content, payload, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const usedMessageIds = new Set();
+    messages.forEach((message, index) => {
+      if (!message || typeof message !== 'object' || !['user', 'assistant'].includes(message.role)) return;
+      let id = messageId(message, row.id, index);
+      if (usedMessageIds.has(id)) id = `${id}:${index}`.slice(0, 200);
+      usedMessageIds.add(id);
+      const payload = JSON.stringify({ ...message, id });
+      insert.run(
+        row.user_id,
+        row.id,
+        id,
+        index,
+        message.role,
+        String(message.content || ''),
+        payload,
+        Number(message.createdAt) || Number(row.created_at) || Date.now(),
+        Number(message.updatedAt) || Number(message.createdAt) || Number(row.updated_at) || Date.now()
+      );
+    });
+  }
+}
+
 function listChats(userId) {
-  return db.prepare('SELECT payload FROM chats WHERE user_id = ? ORDER BY updated_at DESC').all(userId)
-    .map((row) => JSON.parse(row.payload));
+  return db.prepare('SELECT * FROM chats WHERE user_id = ? ORDER BY updated_at DESC').all(userId).map((row) => {
+    const chat = parseJson(row.payload, {});
+    const messages = db.prepare(`
+      SELECT payload FROM messages WHERE user_id = ? AND chat_id = ? ORDER BY position, created_at
+    `).all(row.user_id, row.id).map((message) => parseJson(message.payload, null)).filter(Boolean);
+    return {
+      ...chat,
+      id: row.id,
+      title: row.title || chat.title || 'Новый диалог',
+      titleManual: Boolean(row.title_manual),
+      pinned: Boolean(row.pinned),
+      favorite: Boolean(row.favorite),
+      projectId: row.project_id || chat.projectId || null,
+      mode: row.mode || chat.mode || 'quick',
+      selectedModel: row.selected_model || chat.selectedModel || 'v1',
+      messages: messages.length ? messages : Array.isArray(chat.messages) ? chat.messages : []
+    };
+  });
+}
+
+backfillChatData();
+
+function mirrorMemoryToLegacy(userId) {
+  db.prepare(`
+    INSERT OR REPLACE INTO memory (user_id, id, category, value, created_at, updated_at, deleted_at)
+    SELECT user_id, id, category, value, created_at, updated_at, deleted_at FROM user_memory WHERE user_id = ?
+  `).run(userId);
+  db.prepare('DELETE FROM memory WHERE user_id = ? AND id NOT IN (SELECT id FROM user_memory WHERE user_id = ?)')
+    .run(userId, userId);
+}
+
+for (const row of db.prepare('SELECT user_id FROM memory UNION SELECT user_id FROM user_memory').all()) {
+  db.prepare(`
+    INSERT OR IGNORE INTO user_memory (user_id, id, category, value, created_at, updated_at, deleted_at)
+    SELECT user_id, id, category, value, created_at, updated_at, deleted_at FROM memory WHERE user_id = ?
+  `).run(row.user_id);
+  mirrorMemoryToLegacy(row.user_id);
 }
 
 function getMemoryState(userId) {
   const rows = db.prepare(`
     SELECT id, category, value, created_at, updated_at, deleted_at
-    FROM memory WHERE user_id = ? ORDER BY updated_at DESC
+    FROM user_memory WHERE user_id = ? ORDER BY updated_at DESC
   `).all(userId);
   return {
     memory: rows.filter((row) => !row.deleted_at).map((row) => ({
@@ -368,6 +671,7 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
   const ip = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 255);
   const userAgent = String(req.get('user-agent') || '').slice(0, 500);
   const consentType = body.consentType === 'payment' ? 'payment' : 'registration';
+  const policyVersion = String(body.policyVersion || POLICY_VERSION).replace(/\s+/g, ' ').trim().slice(0, 80) || POLICY_VERSION;
   const consentText = String(body.consentText || 'Согласие на обработку персональных данных при регистрации.')
     .replace(/\s+/g, ' ').trim().slice(0, 5000);
   const user = db.transaction(() => {
@@ -385,9 +689,9 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
     db.prepare(`
       INSERT INTO consent_logs (
         user_id, consent_date, consent_ip, consent_user_agent, consent_type,
-        consent_offer_version, consent_text, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(userId, now, ip, userAgent, consentType, OFFER_VERSION, consentText, now);
+        consent_offer_version, policy_version, consent_text, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(userId, now, ip, userAgent, consentType, OFFER_VERSION, policyVersion, consentText, now);
     return db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
   })();
   sendProfile(res, user, createSession(user.id), 201);
@@ -405,6 +709,9 @@ app.post('/api/auth/login', asyncRoute(async (req, res) => {
   if (!passwordMatches) {
     throw httpError(401, 'INVALID_CREDENTIALS', 'Неверная почта или пароль.');
   }
+  if (Number(user.is_banned)) throw httpError(403, 'ACCOUNT_BANNED', 'Аккаунт заблокирован.');
+  db.prepare('UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?')
+    .run(Date.now(), new Date().toISOString(), user.id);
   sendProfile(res, user, createSession(user.id));
 }));
 
@@ -536,7 +843,15 @@ app.post('/api/chats/sync', requireAuth, (req, res) => {
         || !chat.id.trim() || chat.id.length > 200 || !Array.isArray(chat.messages)) {
         throw httpError(400, 'VALIDATION_ERROR', 'Некорректные данные чата.');
       }
+      if (chat.messages.length > 5000 || chat.messages.some((message) => !message || typeof message !== 'object'
+        || !['user', 'assistant'].includes(message.role))) {
+        throw httpError(400, 'VALIDATION_ERROR', 'Некорректные сообщения чата.');
+      }
       const id = chat.id.trim();
+      const messageIds = chat.messages.map((message, index) => messageId(message, id, index));
+      if (new Set(messageIds).size !== messageIds.length) {
+        throw httpError(400, 'VALIDATION_ERROR', 'Идентификаторы сообщений должны быть уникальными.');
+      }
       const payload = JSON.stringify({ ...chat, id });
       if (Buffer.byteLength(payload, 'utf8') > MAX_CHAT_JSON_BYTES) {
         throw httpError(413, 'CHAT_TOO_LARGE', 'Размер чата превышает допустимый лимит.');
@@ -546,13 +861,39 @@ app.post('/api/chats/sync', requireAuth, (req, res) => {
       const existing = db.prepare('SELECT created_at, updated_at FROM chats WHERE user_id = ? AND id = ?')
         .get(req.user.id, id);
       if (existing && updatedAt < Number(existing.updated_at)) continue;
+      const title = String(chat.title || 'Новый диалог').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Новый диалог';
+      const favorite = chat.favorite === true || chat.messages.some((message) => message.favorite === true);
       db.prepare(`
-        INSERT INTO chats (user_id, id, payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+        INSERT INTO chats (
+          user_id, id, payload, created_at, updated_at, title, title_manual, pinned, favorite,
+          project_id, mode, selected_model
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(user_id, id) DO UPDATE SET
           payload = excluded.payload,
           created_at = excluded.created_at,
-          updated_at = excluded.updated_at
-      `).run(req.user.id, id, payload, existing ? Number(existing.created_at) || createdAt : createdAt, updatedAt);
+          updated_at = excluded.updated_at,
+          title = excluded.title,
+          title_manual = excluded.title_manual,
+          pinned = excluded.pinned,
+          favorite = excluded.favorite,
+          project_id = excluded.project_id,
+          mode = excluded.mode,
+          selected_model = excluded.selected_model
+      `).run(
+        req.user.id,
+        id,
+        payload,
+        existing ? Number(existing.created_at) || createdAt : createdAt,
+        updatedAt,
+        title,
+        chat.titleManual === true ? 1 : 0,
+        chat.pinned === true ? 1 : 0,
+        favorite ? 1 : 0,
+        typeof chat.projectId === 'string' && chat.projectId ? chat.projectId.slice(0, 200) : null,
+        chat.mode === 'think' ? 'think' : 'quick',
+        chat.selectedModel === 'coder' ? 'coder' : 'v1'
+      );
+      replaceChatMessages(req.user.id, id, chat.messages);
     }
   })();
   res.json({ chats: listChats(req.user.id) });
@@ -587,12 +928,12 @@ app.post('/api/memory/sync', requireAuth, (req, res) => {
       const value = fact.value.replace(/\s+/g, ' ').trim();
       const createdAt = Number(fact.createdAt) || now;
       const updatedAt = Number(fact.updatedAt) || now;
-      const existing = db.prepare('SELECT created_at, updated_at, deleted_at FROM memory WHERE user_id = ? AND id = ?')
+      const existing = db.prepare('SELECT created_at, updated_at, deleted_at FROM user_memory WHERE user_id = ? AND id = ?')
         .get(req.user.id, id);
       if (existing && existing.deleted_at && updatedAt <= Number(existing.deleted_at)) continue;
       if (existing && updatedAt < Number(existing.updated_at)) continue;
       db.prepare(`
-        INSERT INTO memory (user_id, id, category, value, created_at, updated_at, deleted_at)
+        INSERT INTO user_memory (user_id, id, category, value, created_at, updated_at, deleted_at)
         VALUES (?, ?, ?, ?, ?, ?, NULL)
         ON CONFLICT(user_id, id) DO UPDATE SET
           category = excluded.category,
@@ -607,21 +948,166 @@ app.post('/api/memory/sync', requireAuth, (req, res) => {
         throw httpError(400, 'VALIDATION_ERROR', 'Некорректный идентификатор факта памяти.');
       }
       const id = rawId.trim();
-      const existing = db.prepare('SELECT updated_at, deleted_at FROM memory WHERE user_id = ? AND id = ?')
+      const existing = db.prepare('SELECT updated_at, deleted_at FROM user_memory WHERE user_id = ? AND id = ?')
         .get(req.user.id, id);
       const deletedAt = Math.max(now, Number(existing && existing.updated_at) || 0, Number(existing && existing.deleted_at) || 0);
       if (existing) {
-        db.prepare('UPDATE memory SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?')
+        db.prepare('UPDATE user_memory SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?')
           .run(deletedAt, deletedAt, req.user.id, id);
       } else {
         db.prepare(`
-          INSERT INTO memory (user_id, id, category, value, created_at, updated_at, deleted_at)
+          INSERT INTO user_memory (user_id, id, category, value, created_at, updated_at, deleted_at)
           VALUES (?, ?, '', '', ?, ?, ?)
         `).run(req.user.id, id, deletedAt, deletedAt, deletedAt);
       }
     }
   })();
+  mirrorMemoryToLegacy(req.user.id);
   res.json(getMemoryState(req.user.id));
+});
+
+const MAX_WORKSPACE_JSON_BYTES = 2 * 1024 * 1024;
+const FORBIDDEN_WORKSPACE_KEY = /(password|token|secret|apikey|apiurl|baseurl|authorization|cookie|session)/i;
+
+function sanitizeWorkspaceJson(value, depth = 0) {
+  if (depth > 6) throw httpError(413, 'WORKSPACE_TOO_DEEP', 'Слишком глубокая структура данных.');
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (Array.isArray(value)) {
+    if (value.length > 10000) throw httpError(413, 'WORKSPACE_TOO_LARGE', 'Слишком много элементов.');
+    return value.map((item) => sanitizeWorkspaceJson(item, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const result = {};
+    let count = 0;
+    for (const [key, nested] of Object.entries(value)) {
+      if (count >= 1000) break;
+      count += 1;
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype' || FORBIDDEN_WORKSPACE_KEY.test(key)) continue;
+      result[key] = sanitizeWorkspaceJson(nested, depth + 1);
+    }
+    return result;
+  }
+  return null;
+}
+
+function workspaceJson(value, fallback) {
+  const sanitized = sanitizeWorkspaceJson(value === undefined ? fallback : value);
+  const json = JSON.stringify(sanitized === undefined ? fallback : sanitized);
+  if (Buffer.byteLength(json, 'utf8') > MAX_WORKSPACE_JSON_BYTES) {
+    throw httpError(413, 'WORKSPACE_TOO_LARGE', 'Размер данных превышает допустимый лимит.');
+  }
+  return json;
+}
+
+function objectValue(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+}
+
+function workspaceState(userId) {
+  const row = db.prepare('SELECT * FROM user_workspace WHERE user_id = ?').get(userId);
+  return {
+    exists: Boolean(row),
+    projects: row ? parseJson(row.projects_json, []) : [],
+    scratchpad: row ? parseJson(row.scratchpad_json, []) : [],
+    drafts: row ? parseJson(row.drafts_json, {}) : {},
+    reminders: row ? parseJson(row.reminders_json, []) : [],
+    preferences: row ? parseJson(row.preferences_json, {}) : {},
+    updatedAt: row ? Number(row.updated_at) || 0 : 0
+  };
+}
+
+app.get('/api/user/settings', requireAuth, (req, res) => {
+  const row = db.prepare('SELECT settings_json, updated_at FROM user_settings WHERE user_id = ?').get(req.user.id);
+  res.json({
+    exists: Boolean(row),
+    settings: row ? parseJson(row.settings_json, {}) : null,
+    updatedAt: row ? Number(row.updated_at) || 0 : 0
+  });
+});
+
+app.post('/api/user/settings/sync', requireAuth, (req, res) => {
+  const body = objectValue(req.body) || {};
+  const source = Object.prototype.hasOwnProperty.call(body, 'settings') ? body.settings : body;
+  if (!objectValue(source)) throw httpError(400, 'VALIDATION_ERROR', 'Передайте настройки пользователя.');
+  const settings = sanitizeWorkspaceJson(source);
+  const updatedAt = Date.now();
+  db.prepare(`
+    INSERT INTO user_settings (user_id, settings_json, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET settings_json = excluded.settings_json, updated_at = excluded.updated_at
+  `).run(req.user.id, workspaceJson(settings, {}), updatedAt);
+  res.json({ status: 'ok', settings, updatedAt });
+});
+
+app.get('/api/workspace', requireAuth, (req, res) => {
+  res.json(workspaceState(req.user.id));
+});
+
+app.post('/api/workspace/sync', requireAuth, (req, res) => {
+  const body = objectValue(req.body) || {};
+  const fields = ['projects', 'scratchpad', 'drafts', 'reminders', 'preferences'];
+  const supplied = fields.filter((field) => Object.prototype.hasOwnProperty.call(body, field));
+  if (!supplied.length) throw httpError(400, 'VALIDATION_ERROR', 'Передайте данные workspace.');
+  const current = workspaceState(req.user.id);
+  const next = { ...current };
+  for (const field of supplied) {
+    const value = body[field];
+    const valid = ['drafts', 'preferences'].includes(field) ? objectValue(value) : Array.isArray(value);
+    if (!valid) throw httpError(400, 'VALIDATION_ERROR', 'Некорректные данные workspace.');
+    next[field] = sanitizeWorkspaceJson(value);
+  }
+  const updatedAt = Date.now();
+  db.prepare(`
+    INSERT INTO user_workspace (
+      user_id, projects_json, scratchpad_json, drafts_json, reminders_json, preferences_json, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      projects_json = excluded.projects_json,
+      scratchpad_json = excluded.scratchpad_json,
+      drafts_json = excluded.drafts_json,
+      reminders_json = excluded.reminders_json,
+      preferences_json = excluded.preferences_json,
+      updated_at = excluded.updated_at
+  `).run(
+    req.user.id,
+    workspaceJson(next.projects, []),
+    workspaceJson(next.scratchpad, []),
+    workspaceJson(next.drafts, {}),
+    workspaceJson(next.reminders, []),
+    workspaceJson(next.preferences, {}),
+    updatedAt
+  );
+  res.json({ status: 'ok', ...next, updatedAt });
+});
+
+app.post('/api/consent', (req, res) => {
+  const body = objectValue(req.body) || {};
+  if (body.consent !== true && body.consentAccepted !== true) {
+    throw httpError(400, 'CONSENT_REQUIRED', 'Подтвердите согласие на обработку персональных данных.');
+  }
+  const guestId = String(body.guestId || '').trim();
+  if (guestId.length < 8 || guestId.length > 200 || /[\x00-\x20\x7f]/.test(guestId)) {
+    throw httpError(400, 'VALIDATION_ERROR', 'Некорректный идентификатор гостя.');
+  }
+  const consentType = ['registration', 'payment', 'policy', 'other'].includes(body.consentType)
+    ? body.consentType
+    : 'registration';
+  const offerVersion = String(body.offerVersion || OFFER_VERSION).replace(/\s+/g, ' ').trim().slice(0, 80) || OFFER_VERSION;
+  const policyVersion = String(body.policyVersion || POLICY_VERSION).replace(/\s+/g, ' ').trim().slice(0, 80) || POLICY_VERSION;
+  const consentText = String(body.consentText || 'Согласие гостя на обработку персональных данных.')
+    .replace(/\s+/g, ' ').trim().slice(0, 5000);
+  const now = new Date().toISOString();
+  const requestedConsentDate = Date.parse(body.consentDate);
+  const consentDate = Number.isFinite(requestedConsentDate) ? new Date(requestedConsentDate).toISOString() : now;
+  const ip = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 255);
+  const userAgent = String(req.get('user-agent') || '').slice(0, 500);
+  db.prepare(`
+    INSERT OR IGNORE INTO consent_logs (
+      user_id, guest_id, consent_date, consent_ip, consent_user_agent, consent_type,
+      consent_offer_version, policy_version, consent_text, created_at
+    ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(guestId, consentDate, ip, userAgent, consentType, offerVersion, policyVersion, consentText, now);
+  res.status(201).json({ status: 'ok' });
 });
 
 app.use('/api', (req, res) => {
