@@ -202,14 +202,15 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const QUASAR_MODEL_VISION = 'vision';
   const ANSWER_STATS_CONTEXT_WINDOW_TOKENS = 16000;
   const ANSWER_STATS_CHARACTERS_PER_TOKEN = 3.2;
-  const NORMAL_MAX_TOKENS = 2048;
-  const DEEP_THINK_MAX_TOKENS = 1800;
-  const FIRST_BYTE_TIMEOUT_MS = 12000;
-  const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 15000;
-  const STREAM_STALL_TIMEOUT_MS = 15000;
-  const COMPLEX_STREAM_STALL_TIMEOUT_MS = 20000;
-  const INITIAL_STREAM_STALL_TIMEOUT_MS = 15000;
-  const COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS = 25000;
+  const NORMAL_MAX_TOKENS = 8000;
+  const DEEP_THINK_MAX_TOKENS = 8000;
+  const MESSAGE_INPUT_TOKEN_BUDGET = 14000;
+  const FIRST_BYTE_TIMEOUT_MS = 120000;
+  const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 150000;
+  const STREAM_STALL_TIMEOUT_MS = 120000;
+  const COMPLEX_STREAM_STALL_TIMEOUT_MS = 150000;
+  const INITIAL_STREAM_STALL_TIMEOUT_MS = 120000;
+  const COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS = 150000;
   const STREAM_MARKDOWN_RENDER_INTERVAL_MS = 32;
   const STREAM_FAST_FORWARD_BACKLOG = 32;
   const SITE_FETCH_TIMEOUT_MS = 7000;
@@ -264,8 +265,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       siteBudgetCharacters: 6000,
       contextCharacters: 51200,
       contextTokens: 16000,
-      maxTokens: 2048,
-      deepThinkMaxTokens: 4000,
+      maxTokens: 8000,
+      deepThinkMaxTokens: 8000,
       userMessageCharacters: 4000,
       dynamicContextCharacters: 4000
     },
@@ -283,7 +284,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       siteBudgetCharacters: 12000,
       contextCharacters: 102400,
       contextTokens: 32000,
-      maxTokens: 4096,
+      maxTokens: 8000,
       deepThinkMaxTokens: 8000,
       userMessageCharacters: 12000,
       dynamicContextCharacters: 8000
@@ -302,7 +303,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       siteBudgetCharacters: 16000,
       contextCharacters: 204800,
       contextTokens: 64000,
-      maxTokens: 4096,
+      maxTokens: 8000,
       deepThinkMaxTokens: 8000,
       userMessageCharacters: 20000,
       dynamicContextCharacters: 12000
@@ -715,7 +716,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Простой текст без разметки': 'Plain text without markup',
     'Лимиты Free': 'Free limits',
     'Поддерживаются JPG, PNG, WEBP, TXT, MD, PY, JS, HTML, CSS, JSON и CSV.': 'Supported formats: JPG, PNG, WEBP, TXT, MD, PY, JS, HTML, CSS, JSON, and CSV.',
-    'Текстовый файл слишком большой. Максимум 2 МБ.': 'Text file is too large. Maximum size is 2 MB.',
+    'Текстовый файл слишком большой. Максимум 5 МБ.': 'Text file is too large. Maximum size is 5 MB.',
+    'Поддерживаются фото и текстовые файлы.': 'Photos and text files are supported.',
+    'Файл прикреплён': 'File attached',
+    'Можно прикрепить не более {count} файлов за одно сообщение.': 'You can attach up to {count} files per message.',
+    'Примерный размер сообщения в токенах': 'Approximate message size in tokens',
+    'Текст сокращён до 14 000 токенов для запроса к модели. Оригинал сохранён.': 'Text was shortened to 14,000 tokens for the model request. The original is preserved.',
+    'Файл «{name}» сжат по сути до {tokens} токенов для запроса к модели. Оригинал сохранён.': 'File “{name}” was compressed to the remaining {tokens} tokens for the model request. The original is preserved.',
+    'Прикреплённые файлы, не поместившиеся в бюджет, не добавлены к запросу. Оригиналы сохранены.': 'Attached files that did not fit the token budget were not added to the request. Originals are preserved.',
     'Изображение слишком большое. Максимум 10 МБ.': 'Image is too large. Maximum size is 10 MB.',
     'Не удалось прикрепить файл. Попробуйте другой файл.': 'Could not attach the file. Try another one.',
     'Не удалось прочитать изображение.': 'Could not read the image.',
@@ -1948,7 +1956,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
-  const MAX_TEXT_FILE_SIZE = 2 * 1024 * 1024;
+  const MAX_TEXT_FILE_SIZE = 5 * 1024 * 1024;
   const IMAGE_FILE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
 
   const MAX_ATTACHMENTS = 10;
@@ -1966,7 +1974,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       const fullDataUrl = /^data:image\/(jpeg|png|webp);base64,/i.test(String(value.fullDataUrl || '')) ? String(value.fullDataUrl) : dataUrl;
       return { type, name, size, mime, dataUrl, fullDataUrl };
     }
-    return { type, name, size, mime, text: String(value.text || '').slice(0, MAX_TEXT_FILE_SIZE) };
+    return { type, name, size, mime, text: String(value.text || '') };
   }
 
   function normalizeAttachments(value) {
@@ -5151,12 +5159,11 @@ body{display:grid;place-items:center;padding:24px}
 
   function renderComposerMeta() {
     if (refs.composerCounter) {
-      const length = Array.from(refs.messageInput.value).length;
-      const maximum = refs.messageInput.maxLength > 0 ? refs.messageInput.maxLength : 16000;
+      const tokens = estimateTextTokens(refs.messageInput.value);
       const locale = currentLanguage === 'en' ? 'en-US' : 'ru-RU';
-      refs.composerCounter.textContent = `${length.toLocaleString(locale)} / ${maximum.toLocaleString(locale)}`;
-      refs.composerCounter.classList.toggle('near-limit', length >= maximum * 0.9);
-      refs.composerCounter.setAttribute('aria-label', `${t('Количество символов')}: ${length} / ${maximum}`);
+      refs.composerCounter.textContent = `${tokens.toLocaleString(locale)} / ${MESSAGE_INPUT_TOKEN_BUDGET.toLocaleString(locale)} tokens`;
+      refs.composerCounter.classList.toggle('near-limit', tokens >= MESSAGE_INPUT_TOKEN_BUDGET * 0.9);
+      refs.composerCounter.setAttribute('aria-label', `${t('Примерный размер сообщения в токенах')}: ${tokens} / ${MESSAGE_INPUT_TOKEN_BUDGET}`);
     }
   }
 
@@ -6359,7 +6366,6 @@ body{display:grid;place-items:center;padding:24px}
         const editInput = document.createElement('textarea');
         editInput.className = 'text-input user-edit-input';
         editInput.rows = 5;
-        editInput.maxLength = 16000;
         editInput.value = message.content || '';
         editInput.setAttribute('aria-label', t('Текст вопроса'));
         const editActions = document.createElement('div');
@@ -6855,6 +6861,15 @@ body{display:grid;place-items:center;padding:24px}
     });
   }
 
+  function readFileAsText(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Не удалось прочитать текстовый файл.'));
+      reader.readAsText(file);
+    });
+  }
+
   const IMAGE_API_MAX_SIDE = 1536;
   const IMAGE_API_QUALITY = 0.85;
   const IMAGE_FULL_MAX_SIDE = 1920;
@@ -6912,6 +6927,15 @@ body{display:grid;place-items:center;padding:24px}
     });
   }
 
+  const ADDITIONAL_TEXT_FILE_EXTENSIONS = new Set(['txt', 'csv', 'log', 'ini', 'conf', 'toml', 'tsx']);
+
+  function isTextFile(file, extension) {
+    return String(file.type || '').startsWith('text/')
+      || ['application/json', 'application/xml', 'application/javascript', 'application/x-sh', 'application/yaml'].includes(file.type)
+      || Boolean(CODE_FILE_EXTENSIONS[extension])
+      || ADDITIONAL_TEXT_FILE_EXTENSIONS.has(extension);
+  }
+
   async function handleFileSelection(input, pasted = false) {
     const files = Array.isArray(input) ? input : input ? [input] : [];
     if (!files.length) return;
@@ -6919,36 +6943,47 @@ body{display:grid;place-items:center;padding:24px}
     let added = 0;
     for (const file of files) {
       if (pendingAttachments.length >= MAX_ATTACHMENTS) {
-        showToast(`Можно прикрепить не более ${MAX_ATTACHMENTS} фото за одно сообщение.`, 'warning');
+        showToast(t('Можно прикрепить не более {count} файлов за одно сообщение.', { count: MAX_ATTACHMENTS }), 'warning');
         break;
       }
       const extension = file.name.includes('.') ? file.name.split('.').pop().toLocaleLowerCase('ru') : '';
       const isImage = file.type.startsWith('image/') || IMAGE_FILE_EXTENSIONS.includes(extension);
+      const isText = !isImage && isTextFile(file, extension);
       if (!ENABLE_VISION && isImage) {
         showToast('Загрузка изображений временно отключена.', 'info');
         break;
       }
-      if (!isImage) {
-        showToast('Поддерживаются только фото и скриншоты.', 'warning');
+      if (!isImage && !isText) {
+        showToast('Поддерживаются фото и текстовые файлы.', 'warning');
         continue;
       }
-      if (file.size > MAX_FILE_SIZE) {
+      if (isImage && file.size > MAX_FILE_SIZE) {
         showToast('Изображение слишком большое. Максимум 10 МБ.', 'error');
         continue;
       }
-      if (!plan.unlimited && (Number(usage.uploads) || 0) + pendingAttachments.length >= plan.uploadLimit) {
+      if (isText && file.size > MAX_TEXT_FILE_SIZE) {
+        showToast('Текстовый файл слишком большой. Максимум 5 МБ.', 'error');
+        continue;
+      }
+      const imageCount = pendingAttachments.filter((item) => item.type === 'image').length;
+      if (isImage && !plan.unlimited && (Number(usage.uploads) || 0) + imageCount >= plan.uploadLimit) {
         showUploadLimitExceeded();
         break;
       }
-      if (isFreeUploadCapsExceeded(pendingAttachments.length + 1)) {
+      if (isImage && isFreeUploadCapsExceeded(imageCount + 1)) {
         showUploadLimitExceeded();
         break;
       }
       try {
-        const { dataUrl, fullDataUrl } = await compressImage(file);
-        const base64 = dataUrl.split(',')[1] || '';
-        const compressedSize = Math.max(1, Math.round(base64.length * 3 / 4));
-        pendingAttachments.push({ type: 'image', name: file.name || t('Фото'), size: compressedSize, mime: 'image/jpeg', dataUrl, fullDataUrl });
+        if (isText) {
+          const text = await readFileAsText(file);
+          pendingAttachments.push({ type: 'file', name: file.name || 'Файл', size: file.size, mime: file.type || 'text/plain', text });
+        } else {
+          const { dataUrl, fullDataUrl } = await compressImage(file);
+          const base64 = dataUrl.split(',')[1] || '';
+          const compressedSize = Math.max(1, Math.round(base64.length * 3 / 4));
+          pendingAttachments.push({ type: 'image', name: file.name || t('Фото'), size: compressedSize, mime: 'image/jpeg', dataUrl, fullDataUrl });
+        }
         added += 1;
       } catch (error) {
         showToast(error.message || 'Не удалось прикрепить файл. Попробуйте другой файл.', 'error');
@@ -6956,17 +6991,20 @@ body{display:grid;place-items:center;padding:24px}
     }
     renderAttachmentPreview();
     renderComposerState();
-    if (pasted && added) showToast('Скриншот прикреплён', 'success');
+    if (pasted && added) showToast('Файл прикреплён', 'success');
     refs.fileInput.value = '';
     refs.cameraInput.value = '';
   }
 
   function getMessageText(message) {
-    const attachment = message.attachment;
-    if (!attachment) return message.content;
-    if (attachment.type === 'image') return message.content || 'Опиши это изображение';
-    const prompt = message.content || `Проанализируй файл ${attachment.name}`;
-    return `${prompt}\n\nФайл «${attachment.name}»:\n${attachment.text}`;
+    const attachments = getMessageAttachments(message);
+    if (!attachments.length) return message.content;
+    const textFiles = attachments.filter((item) => item && item.type === 'file');
+    const hasImages = attachments.some((item) => item && item.type === 'image');
+    if (!textFiles.length) return message.content || (hasImages ? 'Опиши это изображение' : '');
+    const prompt = message.content || `Проанализируй файл ${textFiles[0].name}`;
+    const fileContent = textFiles.map((file) => `Файл «${file.name}»:\n${file.text || ''}`).join('\n\n');
+    return `${prompt}\n\n${fileContent}`;
   }
 
   function getSiteDomain(url) {
@@ -7736,19 +7774,112 @@ body{display:grid;place-items:center;padding:24px}
       && !String(message.content || '').trim() && !String(message.reasoning || '').trim());
   }
 
-  function toApiMessage(message) {
-    if (ENABLE_VISION && message.role === 'user') {
-      const messageImages = (message.attachments && message.attachments.length ? message.attachments : (message.attachment ? [message.attachment] : []))
-        .filter((item) => item && item.type === 'image');
+  function getMessageAttachments(message) {
+    return message.attachments && message.attachments.length
+      ? message.attachments
+      : message.attachment ? [message.attachment] : [];
+  }
+
+  function getMessagePrompt(message, attachments = getMessageAttachments(message)) {
+    if (message.content) return message.content;
+    const textFile = attachments.find((item) => item && item.type === 'file');
+    if (textFile) return `Проанализируй файл ${textFile.name}`;
+    if (attachments.some((item) => item && item.type === 'image')) return 'Опиши это изображение';
+    return '';
+  }
+
+  function compressTextToCharacterBudget(text, maximumCharacters) {
+    const original = String(text || '');
+    const maximum = Math.max(0, Math.floor(maximumCharacters));
+    if (original.length <= maximum) return original;
+    if (!maximum) return '';
+    const cleaned = original.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+    if (cleaned.length <= maximum) return cleaned;
+    if (maximum < 80) return cleaned.slice(0, maximum);
+    const marker = '\n… …\n';
+    const usable = maximum - marker.length * 2;
+    if (usable < 30) return cleaned.slice(0, maximum);
+    const headLength = Math.floor(usable * 0.4);
+    const middleLength = Math.floor(usable * 0.3);
+    const tailLength = Math.max(0, usable - headLength - middleLength);
+    const middleStart = Math.max(0, Math.floor((cleaned.length - middleLength) / 2));
+    const tail = tailLength ? cleaned.slice(-tailLength).trimStart() : '';
+    const result = `${cleaned.slice(0, headLength).trimEnd()}${marker}${cleaned.slice(middleStart, middleStart + middleLength).trim()}${marker}${tail}`;
+    return result.length <= maximum ? result : result.slice(0, maximum);
+  }
+
+  function prepareUserInputForApi(message) {
+    const attachments = getMessageAttachments(message);
+    const textFiles = attachments.filter((item) => item && item.type === 'file');
+    const originalText = getMessagePrompt(message, attachments);
+    const maximumCharacters = Math.floor(MESSAGE_INPUT_TOKEN_BUDGET * ANSWER_STATS_CHARACTERS_PER_TOKEN);
+    const notices = [];
+    let text = originalText;
+    let remainingCharacters = maximumCharacters;
+    let skippedFiles = false;
+    if (text.length > maximumCharacters) {
+      text = text.slice(0, maximumCharacters);
+      remainingCharacters = 0;
+      notices.push(t('Текст сокращён до 14 000 токенов для запроса к модели. Оригинал сохранён.'));
+    } else {
+      remainingCharacters -= text.length;
+    }
+    if (remainingCharacters > 0) {
+      for (const file of textFiles) {
+        const header = `\n\nФайл «${file.name}»:\n`;
+        if (remainingCharacters <= header.length) {
+          skippedFiles = true;
+          break;
+        }
+        const allowance = remainingCharacters - header.length;
+        const originalFileText = String(file.text || '');
+        let outgoingFileText;
+        if (originalFileText.length <= allowance) {
+          outgoingFileText = originalFileText;
+        } else {
+          outgoingFileText = compressTextToCharacterBudget(originalFileText, allowance);
+          notices.push(t('Файл «{name}» сжат по сути до {tokens} токенов для запроса к модели. Оригинал сохранён.', {
+            name: file.name,
+            tokens: estimateTextTokens(outgoingFileText)
+          }));
+        }
+        text += `${header}${outgoingFileText}`;
+        remainingCharacters -= header.length + outgoingFileText.length;
+        if (outgoingFileText.length < originalFileText.length) break;
+      }
+    } else if (textFiles.length) {
+      skippedFiles = true;
+    }
+    if (skippedFiles) notices.push(t('Прикреплённые файлы, не поместившиеся в бюджет, не добавлены к запросу. Оригиналы сохранены.'));
+    return { content: text, notices };
+  }
+
+  function toApiMessage(message, { applyInputBudget = false } = {}) {
+    const attachments = getMessageAttachments(message);
+    const messageImages = ENABLE_VISION && message.role === 'user'
+      ? attachments.filter((item) => item && item.type === 'image')
+      : [];
+    if (applyInputBudget && message.role === 'user') {
+      const prepared = prepareUserInputForApi(message);
       if (messageImages.length) {
         return {
           role: 'user',
           content: [
-            { type: 'text', text: getMessageText(message) || '' },
+            { type: 'text', text: prepared.content },
             ...messageImages.map((item) => ({ type: 'image_url', image_url: { url: item.dataUrl } }))
           ]
         };
       }
+      return { role: 'user', content: prepared.content };
+    }
+    if (messageImages.length) {
+      return {
+        role: 'user',
+        content: [
+          { type: 'text', text: getMessageText(message) || '' },
+          ...messageImages.map((item) => ({ type: 'image_url', image_url: { url: item.dataUrl } }))
+        ]
+      };
     }
     return { role: message.role, content: getMessageText(message) || '' };
   }
@@ -8790,7 +8921,10 @@ body{display:grid;place-items:center;padding:24px}
 
   function buildRequestMessages(chat, assistantId, systemPrompt, contextOptions = {}) {
     const eligibleMessages = chat.messages.filter((message) => message.id !== assistantId && !isFailedAssistantMessage(message));
-    const window = createOutgoingDialogueWindow(eligibleMessages.map((message) => toApiMessage(message)));
+    const budgetMessage = [...eligibleMessages].reverse().find((message) => message.role === 'user') || null;
+    const window = createOutgoingDialogueWindow(eligibleMessages.map((message) => toApiMessage(message, {
+      applyInputBudget: message === budgetMessage
+    })));
     if (!window.current) return null;
     const systemMessage = { role: 'system', content: systemPrompt || '' };
     const sourceMessage = createSourceContextMessage(eligibleMessages[eligibleMessages.length - 1]);
@@ -8803,9 +8937,10 @@ body{display:grid;place-items:center;padding:24px}
     if (messageIndex < 0) return null;
     const language = assistantMessage.language === 'en' ? 'en' : 'ru';
     const eligibleMessages = chat.messages.slice(0, messageIndex + 1).filter((message) => !isFailedAssistantMessage(message));
+    const budgetMessage = [...eligibleMessages].reverse().find((message) => message.role === 'user') || null;
     const apiMessages = eligibleMessages.map((message) => message.id === assistantMessage.id
       ? { role: 'assistant', content: message.content || message.reasoning || '' }
-      : toApiMessage(message));
+      : toApiMessage(message, { applyInputBudget: message === budgetMessage }));
     const window = createOutgoingDialogueWindow(apiMessages);
     if (!window.current || window.current.role !== 'assistant') return null;
     const systemMessage = { role: 'system', content: systemPrompt || '' };
@@ -8922,6 +9057,11 @@ body{display:grid;place-items:center;padding:24px}
     const baseSystemPrompt = getSystemPrompt({ model: requestSelectedModel, language: requestLanguage, mode: requestMode });
     const systemPrompt = titleInstruction ? `${baseSystemPrompt}\n\n${CHAT_TITLE_INSTRUCTION}` : baseSystemPrompt;
     const requestContextOptions = { model: requestSelectedModel, language: requestLanguage, mode: requestMode };
+    const budgetMessage = [...chat.messages].reverse().find((message) => message.role === 'user') || null;
+    if (budgetMessage) {
+      const { notices } = prepareUserInputForApi(budgetMessage);
+      notices.forEach((notice) => showToast(notice, 'info'));
+    }
     const initialRequestMessages = isContinuation
       ? buildContinuationRequestMessages(chat, assistantMessage, systemPrompt, requestContextOptions)
       : buildRequestMessages(chat, assistantMessage.id, systemPrompt, requestContextOptions);
@@ -9298,7 +9438,8 @@ body{display:grid;place-items:center;padding:24px}
     const quote = !hasOverride ? pendingQuote : '';
     const attachments = normalizeAttachments(options.attachments !== undefined ? options.attachments : (options.attachment !== undefined ? options.attachment : pendingAttachments));
     const attachment = attachments[0] || null;
-    if (attachments.length && !ENABLE_VISION) {
+    const imageAttachments = attachments.filter((item) => item && item.type === 'image');
+    if (imageAttachments.length && !ENABLE_VISION) {
       clearAttachment();
       showToast('Загрузка изображений временно отключена.', 'info');
       return;
@@ -9323,18 +9464,18 @@ body{display:grid;place-items:center;padding:24px}
     resetUsageIfNeeded();
     if (!checkDailyLimits() || !checkRequestRateLimits()) return;
     const plan = getPlan();
-    if (attachments.length && !isRegeneration && !plan.unlimited
-      && ((Number(usage.uploads) || 0) + attachments.length > plan.uploadLimit || isFreeUploadCapsExceeded(attachments.length))) {
+    if (imageAttachments.length && !isRegeneration && !plan.unlimited
+      && ((Number(usage.uploads) || 0) + imageAttachments.length > plan.uploadLimit || isFreeUploadCapsExceeded(imageAttachments.length))) {
       releaseRequestLock();
       showUploadLimitExceeded();
       return;
     }
     recordRequestTimestamp();
     let uploadEventTimestamps = [];
-    if (attachments.length && !isRegeneration) {
-      if (!isServerAuthenticated()) usage.uploads = (Number(usage.uploads) || 0) + attachments.length;
-      recordUploadEvents(attachments.length);
-      uploadEventTimestamps = uploadEvents.slice(-attachments.length);
+    if (imageAttachments.length && !isRegeneration) {
+      if (!isServerAuthenticated()) usage.uploads = (Number(usage.uploads) || 0) + imageAttachments.length;
+      recordUploadEvents(imageAttachments.length);
+      uploadEventTimestamps = uploadEvents.slice(-imageAttachments.length);
       saveUsage();
     }
     const previousChat = getActiveChat();
@@ -9384,7 +9525,7 @@ body{display:grid;place-items:center;padding:24px}
       requestStartedPerf,
       requestStartedAt,
       titleInstruction,
-      uploadsToConsume: isRegeneration ? 0 : attachments.length,
+      uploadsToConsume: isRegeneration ? 0 : imageAttachments.length,
       uploadEventTimestamps
     });
   }
@@ -9488,18 +9629,21 @@ body{display:grid;place-items:center;padding:24px}
     const message = chat.messages[index];
     const input = event.currentTarget && event.currentTarget.querySelector('textarea');
     const text = input ? input.value.trim() : '';
-    if (!text && !message.attachment) {
-      showToast('Введите сообщение или прикрепите фото.', 'warning');
+    const attachments = message.attachments && message.attachments.length
+      ? message.attachments
+      : message.attachment ? [message.attachment] : [];
+    if (!text && !attachments.length) {
+      showToast('Введите сообщение или прикрепите файл.', 'warning');
       return;
     }
-    const attachment = message.attachment;
+    const attachment = attachments[0] || null;
     const siteContext = message.siteContext || null;
     chat.messages.splice(index);
     editingMessageId = null;
     messageElementCache = new WeakMap();
     saveChats();
     renderAll();
-    await sendMessage(text, { attachment, regeneration: true, siteContext });
+    await sendMessage(text, { attachment, attachments, regeneration: true, siteContext });
   }
 
   function openRename(chatId) {

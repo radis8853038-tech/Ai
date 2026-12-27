@@ -24,7 +24,7 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const UPLOAD_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const UPLOAD_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_CHATS_PER_SYNC = 500;
-const MAX_CHAT_JSON_BYTES = 2 * 1024 * 1024;
+const MAX_CHAT_JSON_BYTES = 10 * 1024 * 1024;
 const USAGE_KEYS = ['general', 'coder', 'think', 'uploads'];
 const PLANS = {
   free: {
@@ -966,7 +966,7 @@ app.post('/api/memory/sync', requireAuth, (req, res) => {
   res.json(getMemoryState(req.user.id));
 });
 
-const MAX_WORKSPACE_JSON_BYTES = 2 * 1024 * 1024;
+const MAX_WORKSPACE_JSON_BYTES = 5 * 1024 * 1024;
 const FORBIDDEN_WORKSPACE_KEY = /(password|token|secret|apikey|apiurl|baseurl|authorization|cookie|session)/i;
 
 function sanitizeWorkspaceJson(value, depth = 0) {

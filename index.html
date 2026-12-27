@@ -452,12 +452,12 @@
             </div>
             <div class="attachment-preview" id="attachment-preview" hidden></div>
             <div class="composer-input-row">
-              <textarea id="message-input" rows="1" maxlength="16000" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" aria-describedby="composer-disclaimer" enterkeyhint="send" spellcheck="true"></textarea>
+              <textarea id="message-input" rows="1" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" aria-describedby="composer-disclaimer" enterkeyhint="send" spellcheck="true"></textarea>
               <button class="send-button" id="send-button" type="submit" aria-label="Отправить сообщение" data-i18n-aria-label="Отправить сообщение">
                 <i data-lucide="arrow-up"></i>
               </button>
             </div>
-            <input id="file-input" type="file" accept="image/*" multiple hidden>
+            <input id="file-input" type="file" accept="image/*,text/*,.md,.markdown,.json,.js,.jsx,.ts,.tsx,.py,.css,.html,.htm,.xml,.yaml,.yml,.sql,.csv,.log,.txt" multiple hidden>
             <input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
             <div class="composer-toolbar">
               <div class="mode-switch composer-modes" role="group" aria-label="Режимы интеллекта" data-i18n-aria-label="Режимы интеллекта">
@@ -470,7 +470,7 @@
               </div>
               <div class="composer-actions">
                 <div class="attachment-picker" hidden>
-                  <button class="attach-button" id="attach-button" type="button" aria-label="Прикрепить фото" data-i18n-aria-label="Прикрепить фото" title="Прикрепить фото" data-i18n-title="Прикрепить фото">
+                  <button class="attach-button" id="attach-button" type="button" aria-label="Прикрепить фото или файл" data-i18n-aria-label="Прикрепить фото или файл" title="Прикрепить фото или файл" data-i18n-title="Прикрепить фото или файл">
                     <i data-lucide="paperclip"></i>
                   </button>
                   <div class="attachment-menu" id="attachment-menu" hidden></div>
@@ -480,7 +480,7 @@
           </div>
         </form>
         <div class="composer-meta">
-          <output class="composer-counter" id="composer-counter" for="message-input" aria-label="Количество символов">0 / 16 000</output>
+          <output class="composer-counter" id="composer-counter" for="message-input" aria-label="Примерный размер сообщения в токенах">0 / 14 000 tokens</output>
         </div>
         <p class="ai-disclaimer composer-disclaimer" id="composer-disclaimer" role="note">Quasar AI может допускать ошибки. Проверяйте важную информацию.</p>
       </div>
@@ -594,7 +594,7 @@
           <li>Повторная отправка блокируется только во время активного ответа.</li>
         </ul>
         <h3>Контекст диалога</h3>
-        <p>Для запроса автоматически используется не более 16 000 токенов с учётом системного промпта, истории и динамического блока. Полная история синхронизируется с сервером и доступна на других устройствах после входа.</p>
+        <p>Для запроса автоматически используется контекст тарифа: 16 000 / 32 000 / 64 000 токенов. Текста и текстовых файлов в одном сообщении передаётся не более 14 000 токенов. Оригиналы сообщений и файлов в чате и на сервере сохраняются полностью.</p>
       </div>
       <div class="modal-actions">
         <button class="primary-button" type="button" data-close-modal="limits-modal" data-i18n="Понятно">Понятно</button>
