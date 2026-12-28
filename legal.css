@@ -477,3 +477,33 @@ body.legal-page {
     transition: none !important;
   }
 }
+
+.site-legal-footer {
+  width: min(940px, calc(100% - 32px));
+  margin: 6px auto 0;
+  color: var(--muted, #6b7280);
+  font-size: 10px;
+  line-height: 1.45;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.site-legal-footer p {
+  margin: 0;
+}
+
+.site-legal-footer p + p {
+  margin-top: 2px;
+}
+
+.site-legal-footer a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .site-legal-footer {
+    width: calc(100% - 24px);
+    font-size: 9px;
+  }
+}

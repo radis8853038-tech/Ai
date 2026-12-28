@@ -1,19 +1,32 @@
 # Правовые материалы Quasar AI
 
-> Шаблоны для проверки юристом. Перед публикацией необходимо проверить фактические реквизиты платёжного агрегатора и хостинг-провайдера, локализацию и передачу данных, а также убедиться, что условия соответствуют запущенной версии Сервиса.
+Редакция документов: 28 декабря 2026 г. (28.12.2026).
 
 ## Реквизиты оператора
 
-Владелец платформы: Вахитов Радис · г. Нижнекамск · Поддержка: support@myquasar.ru
+Оператор и Исполнитель: плательщик налога на профессиональный доход (самозанятый) Вахитов Радис Ренатович.
 
+- ИНН: 165130804891
+- Регион и город: Республика Татарстан, г. Нижнекамск
 - Сайт: https://myquasar.ru/
+- Поддержка и обращения по персональным данным: support@myquasar.ru
 
-## 1. Блок реквизитов в Центре настроек
+Базы данных размещены в г. Москве у хостинг-провайдера Bitweb (bitweb.ru). Трансграничная передача персональных данных не осуществляется. Уведомление направлено в Роскомнадзор.
+
+## Правовые документы
+
+- Публичная оферта: offer.html
+- Политика конфиденциальности: privacy.html
+- Согласие на обработку персональных данных: consent.html
+
+## Блок реквизитов в Центре настроек
 
 ```html
 <section class="settings-legal">
   <h3>Юридическая информация и реквизиты</h3>
-  <p class="settings-legal-owner">Владелец платформы: Вахитов Радис · г. Нижнекамск · Поддержка: support@myquasar.ru</p>
+  <p class="settings-legal-owner">Оператор: плательщик налога на профессиональный доход (самозанятый) Вахитов Радис Ренатович</p>
+  <p class="settings-legal-owner">ИНН: 165130804891 · Республика Татарстан, г. Нижнекамск · Сайт: https://myquasar.ru · Поддержка: support@myquasar.ru · Редакция документов: 28 декабря 2026 г. (28.12.2026)</p>
+  <p class="settings-legal-owner">Базы данных размещены в г. Москве у хостинг-провайдера Bitweb (bitweb.ru). Трансграничная передача ПДн не осуществляется. Уведомление направлено в Роскомнадзор.</p>
   <p class="settings-legal-disclaimer">Ответы ИИ носят справочный характер и не являются медицинской, юридической или финансовой консультацией.</p>
   <nav class="settings-legal-links" aria-label="Правовые документы">
     <a href="offer.html" target="_blank" rel="noopener">Публичная оферта</a>
@@ -23,91 +36,31 @@
 </section>
 ```
 
-## 2. Короткий дисклеймер под полем ввода
+## Компактный блок под полем ввода
 
 ```html
-<p class="ai-disclaimer composer-disclaimer" role="note">Quasar AI может допускать ошибки. Проверяйте важную информацию.</p>
+<footer class="site-legal-footer" aria-label="Правовая информация">
+  <p>Quasar AI · Оператор/Исполнитель: плательщик налога на профессиональный доход (самозанятый) Вахитов Радис Ренатович · ИНН 165130804891 · Республика Татарстан, г. Нижнекамск</p>
+  <p>Сайт: <a href="https://myquasar.ru/">https://myquasar.ru</a> · Поддержка: <a href="mailto:support@myquasar.ru">support@myquasar.ru</a> · Редакция: 28.12.2026</p>
+  <p><a href="privacy.html" target="_blank" rel="noopener noreferrer">Конфиденциальность</a> · <a href="offer.html" target="_blank" rel="noopener noreferrer">Оферта</a> · <a href="consent.html" target="_blank" rel="noopener noreferrer">Согласие на ПДн</a></p>
+</footer>
 ```
 
-Реквизиты и ссылки на документы размещены в Центре настроек, а под полем ввода остаётся только эта компактная строка.
+Под полем ввода также отображается дисклеймер: ответы ИИ могут содержать ошибки, важную информацию следует проверять.
 
-## 3. Текст чекбокса при регистрации
+## Согласие при регистрации
 
-Галочка не проставляется автоматически и не отмечается по умолчанию. Поле обязательно для завершения регистрации, если регистрация требует согласия на обработку ПДн.
+Галочка согласия не проставляется автоматически и не отмечается по умолчанию. Поле обязательно для завершения регистрации.
 
 ```html
-<label class="consent-checkbox">
-  <input type="checkbox" name="consent_registration" value="accepted" required>
-  <span>Я соглашаюсь с <a href="privacy.html" target="_blank" rel="noopener">Политикой конфиденциальности</a> и даю согласие на обработку моих персональных данных в соответствии с <a href="consent.html" target="_blank" rel="noopener">Согласием на обработку ПДн</a>.</span>
+<label class="auth-consent" id="register-consent-label" for="register-consent">
+  <input class="auth-consent-checkbox" id="register-consent" name="consent" type="checkbox" required>
+  <span class="auth-consent-text">Я принимаю условия <a href="offer.html" target="_blank" rel="noopener noreferrer">Публичной оферты</a>, <a href="privacy.html" target="_blank" rel="noopener noreferrer">Политики конфиденциальности</a> и даю <a href="consent.html" target="_blank" rel="noopener noreferrer">Согласие на обработку персональных данных</a></span>
 </label>
 ```
 
-## 4. Текст чекбокса при оплате тарифа
+Сервер независимо определяет IP-адрес и User-Agent из запроса и сохраняет факт согласия в журнале согласий. Исходный email пользователя сохраняется для входа; `normalized_email` используется только для проверки уникальности аккаунта.
 
-Рекомендуется использовать два независимых обязательных чекбокса: один для акцепта оферты, другой для согласия на обработку ПДн. Ни один из них не должен быть предустановлен.
+## Хранение данных
 
-```html
-<div class="consent-checkboxes">
-  <label class="consent-checkbox">
-    <input type="checkbox" name="accept_offer" value="accepted" required>
-    <span>Я принимаю <a href="offer.html" target="_blank" rel="noopener">Пользовательское соглашение и публичную оферту</a>, в том числе условия выбранного тарифа, лимитов и возврата средств.</span>
-  </label>
-  <label class="consent-checkbox">
-    <input type="checkbox" name="consent_payment" value="accepted" required>
-    <span>Я соглашаюсь с <a href="privacy.html" target="_blank" rel="noopener">Политикой конфиденциальности</a> и даю согласие на обработку моих персональных данных в соответствии с <a href="consent.html" target="_blank" rel="noopener">Согласием на обработку ПДн</a>.</span>
-  </label>
-</div>
-```
-
-## 5. SQL-схема таблицы `consent_logs`
-
-Пример для PostgreSQL. `accepted_at` хранит момент времени с часовым поясом; при записи и отображении используется МСК (UTC+3).
-
-```sql
-CREATE TABLE consent_logs (
-    id BIGSERIAL PRIMARY KEY,
-    user_id VARCHAR(128),
-    email VARCHAR(254),
-    ip_address INET,
-    user_agent TEXT,
-    consent_type VARCHAR(32) NOT NULL CHECK (consent_type IN ('registration', 'payment', 'other')),
-    document_version VARCHAR(64) NOT NULL,
-    consent_text TEXT NOT NULL,
-    accepted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE INDEX consent_logs_user_id_idx ON consent_logs (user_id);
-CREATE INDEX consent_logs_accepted_at_idx ON consent_logs (accepted_at);
-```
-
-Серверная часть должна самостоятельно определять IP-адрес и User-Agent из запроса, не доверяя произвольным значениям, переданным браузером.
-
-## 6. Пример JSON-объекта лога согласия
-
-Данные ниже вымышленные и приведены только в качестве примера.
-
-```json
-{
-  "id": 1,
-  "user_id": "user_123",
-  "email": "user@example.com",
-  "ip_address": "192.0.2.10",
-  "user_agent": "ExampleBrowser/1.0",
-  "consent_type": "registration",
-  "document_version": "privacy-2.0-consent-2.0",
-  "consent_text": "Я соглашаюсь с Политикой конфиденциальности и даю согласие на обработку моих персональных данных в соответствии с Согласием на обработку ПДн.",
-  "accepted_at": "2026-12-23T10:35:57+03:00"
-}
-```
-
-Для оплаты значением `consent_type` должно быть `payment`, а `document_version` должен содержать версии оферты, политики и согласия.
-
-## Перед публикацией
-
-- Проверить указанные реквизиты оператора перед публикацией.
-- Указать фактического платёжного агрегатора и хостинг-провайдера.
-- Проверить фактическую локализацию баз данных и отсутствие или законность трансграничной передачи.
-- Реализовать серверную запись согласий и проверить её.
-- Подключить обязательные чекбоксы к формам регистрации и оплаты без предустановленных галочек.
-- Согласовать юридические тексты с квалифицированным юристом.
-- Убедиться, что тарифы, списание лимитов, блокировка и возвраты соответствуют фактически запущенной версии Сервиса и императивным нормам закона.
+Серверное приложение использует SQLite-базу `/var/lib/myquasar-data/quasar.db`. Оригинальные сообщения, файлы и данные пользователей не сокращаются в базе данных. Изменения юридических документов не затрагивают существующих пользователей и их тарифные лимиты.

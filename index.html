@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
   <link rel="stylesheet" href="style.css?v=70">
   <link rel="stylesheet" href="interface.css?v=5">
-  <link rel="stylesheet" href="legal.css">
+  <link rel="stylesheet" href="legal.css?v=2">
 </head>
 <body>
   <a class="skip-link" href="#conversation" data-i18n="Перейти к диалогу">Перейти к диалогу</a>
@@ -487,6 +487,11 @@
           <output class="composer-counter" id="composer-counter" for="message-input" aria-label="Примерный размер сообщения в токенах">0 / 14 000 tokens</output>
         </div>
         <p class="ai-disclaimer composer-disclaimer" id="composer-disclaimer" role="note">Quasar AI может допускать ошибки. Проверяйте важную информацию.</p>
+        <footer class="site-legal-footer" aria-label="Правовая информация">
+          <p>Quasar AI · Оператор/Исполнитель: плательщик налога на профессиональный доход (самозанятый) Вахитов Радис Ренатович · ИНН 165130804891 · Республика Татарстан, г. Нижнекамск</p>
+          <p>Сайт: <a href="https://myquasar.ru/">https://myquasar.ru</a> · Поддержка: <a href="mailto:support@myquasar.ru">support@myquasar.ru</a> · Редакция: 28.12.2026</p>
+          <p><a href="privacy.html" target="_blank" rel="noopener noreferrer">Конфиденциальность</a> · <a href="offer.html" target="_blank" rel="noopener noreferrer">Оферта</a> · <a href="consent.html" target="_blank" rel="noopener noreferrer">Согласие на ПДн</a></p>
+        </footer>
       </div>
     </main>
   </div>
@@ -599,6 +604,10 @@
         </ul>
         <h3>Контекст диалога</h3>
         <p>Для запроса автоматически используется контекст тарифа: 16 000 / 32 000 / 42 000 токенов. Текста и текстовых файлов в одном сообщении передаётся не более 14 000 токенов. Оригиналы сообщений и файлов в чате и на сервере сохраняются полностью.</p>
+        <h3>Правовая информация</h3>
+        <p>Редакция документов: 28 декабря 2026 г. (28.12.2026). Оператор: плательщик налога на профессиональный доход (самозанятый) Вахитов Радис Ренатович, ИНН 165130804891, Республика Татарстан, г. Нижнекамск. Сайт: <a href="https://myquasar.ru/">https://myquasar.ru</a>. Поддержка: <a href="mailto:support@myquasar.ru">support@myquasar.ru</a>.</p>
+        <p>Базы данных размещены в г. Москве у хостинг-провайдера Bitweb (bitweb.ru). Трансграничная передача персональных данных не осуществляется. Уведомление направлено в Роскомнадзор.</p>
+        <p><a href="privacy.html" target="_blank" rel="noopener noreferrer">Политика конфиденциальности</a> · <a href="offer.html" target="_blank" rel="noopener noreferrer">Публичная оферта</a> · <a href="consent.html" target="_blank" rel="noopener noreferrer">Согласие на обработку ПДн</a></p>
       </div>
       <div class="modal-actions">
         <button class="primary-button" type="button" data-close-modal="limits-modal" data-i18n="Понятно">Понятно</button>
@@ -745,7 +754,7 @@
       <div class="auth-panel" id="auth-login-panel" role="tabpanel" aria-labelledby="auth-login-tab">
         <form class="auth-form" id="login-form" novalidate>
           <label class="field-label" for="login-email" data-i18n="Email">Email</label>
-          <input class="text-input" id="login-email" name="email" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com" required>
+          <input class="text-input" id="login-email" name="email" type="email" maxlength="120" autocomplete="email" required>
           <label class="field-label" for="login-password" data-i18n="Пароль">Пароль</label>
           <div class="auth-password-wrap">
             <input class="text-input auth-password-input" id="login-password" name="password" type="password" maxlength="256" autocomplete="current-password" required>
@@ -763,7 +772,7 @@
           <label class="field-label" for="register-name" data-i18n="Имя">Имя</label>
           <input class="text-input" id="register-name" name="name" type="text" maxlength="40" autocomplete="name" placeholder="Как к вам обращаться?" data-i18n-placeholder="Как к вам обращаться?" required>
           <label class="field-label" for="register-email" data-i18n="Email">Email</label>
-          <input class="text-input" id="register-email" name="email" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com" required>
+          <input class="text-input" id="register-email" name="email" type="email" maxlength="120" autocomplete="email" required>
           <label class="field-label" for="register-password" data-i18n="Пароль">Пароль</label>
           <div class="auth-password-wrap">
             <input class="text-input auth-password-input" id="register-password" name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" aria-describedby="register-password-hint" required>
@@ -888,6 +897,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=103"></script>
+  <script defer src="app.js?v=104"></script>
 </body>
 </html>
