@@ -1175,21 +1175,25 @@
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
 
 .message-attachment-gallery .message-attachment-image {
-  width: 180px;
-  height: 170px;
-  max-width: 180px;
-  max-height: 170px;
-  flex: 0 0 180px;
-  border-radius: 10px;
+  width: 128px;
+  height: 120px;
+  max-width: 128px;
+  max-height: 120px;
+  flex: 0 0 128px;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 14px !important;
+  background: var(--panel) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16) !important;
   object-fit: cover;
+  transition: transform 0.2s ease, box-shadow 0.2s ease !important;
 }
 
 .attachment-preview:not([hidden]) {
@@ -1207,8 +1211,8 @@
 
 .attachment-preview .attachment-item.image {
   position: relative;
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1216,26 +1220,94 @@
 }
 
 .attachment-preview .attachment-item.image .attachment-thumbnail {
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
 }
 
 .attachment-preview .attachment-item.image .attachment-remove {
   position: absolute;
   top: -6px;
   right: -6px;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: var(--panel);
 }
 
 @media (max-width: 640px) {
   .message-attachment-gallery .message-attachment-image {
-    width: 120px;
-    height: 114px;
-    max-width: 120px;
-    max-height: 114px;
-    flex-basis: 120px;
+    width: 96px;
+    height: 92px;
+    max-width: 96px;
+    max-height: 92px;
+    flex-basis: 96px;
   }
+}
+
+:root[data-theme="light"] .message-attachment-gallery .message-attachment-image {
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1) !important;
+}
+
+.message-attachment-gallery .message-attachment-image:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22) !important;
+}
+
+.message-attachment-gallery::-webkit-scrollbar {
+  height: 4px;
+}
+
+.message-attachment-gallery::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+:root[data-theme] .message {
+  margin-bottom: 24px !important;
+}
+
+:root[data-theme] .message-actions {
+  gap: 6px !important;
+  margin-top: 8px !important;
+}
+
+:root[data-theme] .message-action {
+  min-height: 30px !important;
+  border-radius: 8px !important;
+}
+
+:root[data-theme] .message-action:hover:not(:disabled) {
+  border-color: transparent !important;
+  background: var(--surface-soft) !important;
+  color: var(--text) !important;
+  transform: translateY(-1px) !important;
+}
+
+:root[data-theme] .message-attachment-file {
+  border-color: var(--border) !important;
+  border-radius: 12px !important;
+  background: var(--surface-soft) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06) !important;
+}
+
+:root[data-theme] .attachment-preview .attachment-item.image .attachment-thumbnail {
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14) !important;
+}
+
+:root[data-theme] .attachment-preview .attachment-item.image .attachment-remove {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18) !important;
+}
+
+:root[data-theme] .chat-item:hover:not(:disabled),
+:root[data-theme] .sidebar-nav-button:hover:not(:disabled) {
+  border-color: var(--border-strong) !important;
+  background: var(--surface-hover) !important;
+  color: var(--text) !important;
+  transform: none !important;
+}
+
+:root[data-theme] .new-chat-button {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
 }
