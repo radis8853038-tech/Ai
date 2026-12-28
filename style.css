@@ -16291,3 +16291,30 @@ html[data-theme="light"] .toast.reminder {
     width: min(270px, calc(100vw - 24px));
   }
 }
+
+.message-time {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  flex: 0 0 auto;
+  margin-left: 4px;
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+html.hide-message-time .message-time {
+  display: none;
+}
+
+.user-message-actions {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .message-time {
+    margin-left: 2px;
+  }
+}
