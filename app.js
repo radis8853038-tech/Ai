@@ -475,6 +475,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   };
 
   const I18N_EN = {
+    'Установить приложение': 'Install app',
+    'Установка Quasar AI': 'Install Quasar AI',
+    'Нажмите кнопку “Поделиться” внизу экрана Safari → выберите “На экран Домой”.': 'Tap Share in Safari at the bottom of the screen → choose “Add to Home Screen”.',
+    'Откройте меню браузера → Установить приложение.': 'Open the browser menu → Install app.',
+    'Закрыть подсказку': 'Close hint',
     'Скачать весь проект (.zip)': 'Download project (.zip)',
     'Найти баги': 'Find bugs',
     'Оптимизировать': 'Optimize',
@@ -14270,4 +14275,118 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   init();
+})();
+
+(() => {
+  const installButton = document.getElementById('pwa-install-button');
+  const installHint = document.getElementById('pwa-install-hint');
+  const installHintText = document.getElementById('pwa-install-hint-text');
+  const closeHintButton = document.getElementById('pwa-install-hint-close');
+  const iosHint = 'Нажмите кнопку “Поделиться” внизу экрана Safari → выберите “На экран Домой”.';
+  const genericHint = 'Откройте меню браузера → Установить приложение.';
+  const iosHintEn = 'Tap Share in Safari at the bottom of the screen → choose “Add to Home Screen”.';
+  const genericHintEn = 'Open the browser menu → Install app.';
+  let deferredInstallPrompt = null;
+
+  function isIOS() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  function isStandalone() {
+    return navigator.standalone === true
+      || Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  }
+
+  function closeHint() {
+    if (installHint) installHint.hidden = true;
+    if (installButton) installButton.setAttribute('aria-expanded', 'false');
+  }
+
+  function updateHintCopy() {
+    if (!installHintText) return;
+    const ios = isIOS();
+    const key = ios ? iosHint : genericHint;
+    installHintText.dataset.i18n = key;
+    installHintText.textContent = document.documentElement.lang === 'en'
+      ? (ios ? iosHintEn : genericHintEn)
+      : key;
+  }
+
+  function openHint() {
+    if (!installHint || isStandalone()) return;
+    updateHintCopy();
+    installHint.hidden = false;
+    if (installButton) installButton.setAttribute('aria-expanded', 'true');
+  }
+
+  function updateInstallVisibility() {
+    if (installButton) installButton.hidden = isStandalone();
+    if (isStandalone()) closeHint();
+  }
+
+  if (installButton) {
+    installButton.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      if (isStandalone()) {
+        updateInstallVisibility();
+        return;
+      }
+      if (deferredInstallPrompt) {
+        const prompt = deferredInstallPrompt;
+        deferredInstallPrompt = null;
+        try {
+          await prompt.prompt();
+          await prompt.userChoice;
+        } catch (error) {
+          openHint();
+        }
+        updateInstallVisibility();
+        return;
+      }
+      if (installHint && !installHint.hidden) closeHint();
+      else openHint();
+    });
+    updateInstallVisibility();
+  }
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (installButton && !isStandalone()) installButton.hidden = false;
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    closeHint();
+    updateInstallVisibility();
+  });
+
+  if (closeHintButton) closeHintButton.addEventListener('click', closeHint);
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (installHint && !installHint.hidden && target && target.closest
+      && !target.closest('#pwa-install-button, #pwa-install-hint')) closeHint();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeHint();
+  });
+
+  if (window.matchMedia) {
+    const displayMode = window.matchMedia('(display-mode: standalone)');
+    if (displayMode.addEventListener) displayMode.addEventListener('change', updateInstallVisibility);
+    else if (displayMode.addListener) displayMode.addListener(updateInstallVisibility);
+  }
+  updateInstallVisibility();
+
+  function registerServiceWorker() {
+    const secureContext = window.isSecureContext === true
+      || window.location.protocol === 'https:'
+      || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+    if (!secureContext || !('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+  }
+
+  if (document.readyState === 'complete') registerServiceWorker();
+  else window.addEventListener('load', registerServiceWorker, { once: true });
 })();

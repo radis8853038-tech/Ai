@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="quasar-icon-title">
+  <title id="quasar-icon-title">Quasar AI</title>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="#18181B"/>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="none" stroke="#27272A" stroke-width="4"/>
+  <circle cx="224" cy="240" r="128" fill="none" stroke="#F3F4F6" stroke-width="44"/>
+  <path d="M128 384L448 64" fill="none" stroke="#F3F4F6" stroke-width="32" stroke-linecap="round"/>
+  <path d="M320 336L400 416" fill="none" stroke="#F3F4F6" stroke-width="64" stroke-linecap="round"/>
+</svg>

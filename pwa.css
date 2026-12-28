@@ -1,0 +1,80 @@
+.pwa-install-button {
+  color: var(--text-soft);
+}
+
+.pwa-install-button .pwa-install-icon {
+  width: 18px;
+  flex: 0 0 18px;
+  text-align: center;
+}
+
+.pwa-install-hint {
+  position: relative;
+  margin-top: 8px;
+  padding: 12px 36px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-soft);
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+}
+
+.pwa-install-hint[hidden] {
+  display: none !important;
+}
+
+.pwa-install-hint strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.pwa-install-hint p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pwa-install-hint-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.pwa-install-hint-close:hover,
+.pwa-install-hint-close:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .composer-area {
+    padding-bottom: 12px !important;
+    padding-bottom: max(12px, env(safe-area-inset-bottom)) !important;
+  }
+
+  .composer {
+    padding-right: 10px;
+    padding-left: 10px;
+    padding-right: max(10px, env(safe-area-inset-right));
+    padding-left: max(10px, env(safe-area-inset-left));
+  }
+}
+
+@media (max-width: 640px) {
+  .pwa-install-hint {
+    max-width: calc(100vw - 28px);
+  }
+}
