@@ -7669,8 +7669,12 @@ body{display:grid;place-items:center;padding:24px}
         bubble.append(toggleButton);
       }
       const bubbleAttachments = message.attachments && message.attachments.length ? message.attachments : (message.attachment ? [message.attachment] : []);
-      bubbleAttachments.forEach((attachment) => {
-        if (attachment.type === 'image') {
+      const imageAttachments = bubbleAttachments.filter((attachment) => attachment.type === 'image');
+      const fileAttachments = bubbleAttachments.filter((attachment) => attachment.type !== 'image');
+      if (imageAttachments.length) {
+        const gallery = document.createElement('div');
+        gallery.className = 'message-attachment-gallery';
+        imageAttachments.forEach((attachment) => {
           const image = document.createElement('img');
           image.className = 'message-attachment-image';
           image.src = attachment.fullDataUrl || attachment.dataUrl;
@@ -7681,20 +7685,22 @@ body{display:grid;place-items:center;padding:24px}
           image.tabIndex = 0;
           image.setAttribute('role', 'button');
           image.setAttribute('aria-label', t('Просмотр изображения'));
-          bubble.append(image);
-        } else {
-          const file = document.createElement('span');
-          file.className = 'message-attachment-file';
-          file.innerHTML = '<i data-lucide="file-text"></i>';
-          const fileCopy = document.createElement('span');
-          const fileName = document.createElement('strong');
-          fileName.textContent = attachment.name;
-          const fileSize = document.createElement('small');
-          fileSize.textContent = formatFileSize(attachment.size);
-          fileCopy.append(fileName, fileSize);
-          file.append(fileCopy);
-          bubble.append(file);
-        }
+          gallery.append(image);
+        });
+        bubble.append(gallery);
+      }
+      fileAttachments.forEach((attachment) => {
+        const file = document.createElement('span');
+        file.className = 'message-attachment-file';
+        file.innerHTML = '<i data-lucide="file-text"></i>';
+        const fileCopy = document.createElement('span');
+        const fileName = document.createElement('strong');
+        fileName.textContent = attachment.name;
+        const fileSize = document.createElement('small');
+        fileSize.textContent = formatFileSize(attachment.size);
+        fileCopy.append(fileName, fileSize);
+        file.append(fileCopy);
+        bubble.append(file);
       });
       if (editingMessageId === message.id) {
         const editForm = document.createElement('form');
