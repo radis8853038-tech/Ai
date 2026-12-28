@@ -15455,3 +15455,80 @@ html[data-theme="light"] .toast.reminder {
 .chat-search-counter { font-size: 11px; opacity: 0.75; white-space: nowrap; }
 .message.search-match { outline: 2px solid rgba(103, 232, 249, 0.65); outline-offset: 2px; border-radius: 14px; }
 @media (max-width: 720px) { .chat-search-box { display: none; } }
+
+.profile-menu {
+  max-height: min(68dvh, 560px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.profile-menu .profile-buy-button {
+  margin-bottom: 4px;
+  border: 1px solid var(--glass-cyan);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.payment-consent-card {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.payment-consent-card .modal-subtitle,
+.payment-account-note {
+  overflow-wrap: anywhere;
+}
+
+.payment-account-note {
+  margin: -8px 0 16px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.payment-consent-card .auth-consent {
+  margin-top: 16px;
+}
+
+.payment-consent-card .modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.payment-consent-card .modal-actions .primary-button,
+.payment-consent-card .modal-actions .secondary-button {
+  flex: 1 1 160px;
+  white-space: normal;
+}
+
+.plan-card,
+.paywall-plan-card {
+  min-width: 0;
+}
+
+.plan-card-head,
+.paywall-plan-card h3,
+.paywall-plan-card p {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .payment-consent-card {
+    padding: 18px;
+  }
+
+  .payment-consent-card .modal-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .payment-consent-card .modal-actions .primary-button,
+  .payment-consent-card .modal-actions .secondary-button {
+    width: 100%;
+  }
+}
