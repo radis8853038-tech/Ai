@@ -318,7 +318,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     unlimited: true
   };
   const ACTIVE_PLAN = 'free';
-  const FREE_TOKEN_POOL_LOW_MESSAGE = 'Бесплатный стартовый пакет подходит к концу';
   const FREE_BONUS_PERIOD_MS = 45 * 24 * 60 * 60 * 1000;
   const UPLOAD_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
   const UPLOAD_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
@@ -715,7 +714,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Проверяю полноту ответа...': 'Checking answer completeness...',
     'Завершаю рассуждение...': 'Completing reasoning...',
     'Формирую итог...': 'Forming the conclusion...',
-    'Бесплатный стартовый пакет подходит к концу': 'The free starter package is running low',
     'Бесплатный стартовый пакет исчерпан': 'The free starter package has been exhausted',
     'Лимит исчерпан': 'Limit exhausted',
     'Тарифы': 'Plans',
@@ -1089,8 +1087,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     welcomeGreeting: $('welcome-greeting'),
     welcomeAuthGate: $('welcome-auth-gate'),
     freeLimitNotice: $('free-limit-notice'),
-    freeTokenPoolNotice: $('free-token-pool-notice'),
-    freeTokenPoolPlansButton: $('free-token-pool-plans'),
     onboardingPanel: $('onboarding-panel'),
     onboardingClose: $('onboarding-close'),
     onboardingDone: $('onboarding-done'),
@@ -3174,15 +3170,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
     if (refs.welcomeGreeting) refs.welcomeGreeting.hidden = blocked;
     return blocked;
-  }
-
-  function renderFreeTokenPoolNotice() {
-    if (!refs.freeTokenPoolNotice) return;
-    const visible = Boolean(isServerAuthenticated() && getPlan().id === 'free'
-      && serverProfile && serverProfile.freeTokenPoolLow === true && serverProfile.freeTokenPoolExhausted !== true);
-    refs.freeTokenPoolNotice.hidden = !visible;
-    const label = refs.freeTokenPoolNotice.querySelector('span');
-    if (label) label.textContent = t(FREE_TOKEN_POOL_LOW_MESSAGE);
   }
 
   function renderWelcomeGreeting() {
@@ -5319,7 +5306,6 @@ body{display:grid;place-items:center;padding:24px}
     const plan = getPlan();
     const freePlan = plan.id === 'free';
     if (refs.usageBlock) refs.usageBlock.classList.toggle('free-token-pool', freePlan);
-    renderFreeTokenPoolNotice();
     refs.planBadge.textContent = plan.unlimited ? 'Quasar Pro · Promo' : plan.name;
     refs.planBadge.title = plan.label;
     refs.planExpiry.textContent = `Тариф: ${plan.label}`;
@@ -11353,7 +11339,6 @@ body{display:grid;place-items:center;padding:24px}
       addManualMemoryFact();
     });
     refs.limitsButton.addEventListener('click', openFreeLimits);
-    if (refs.freeTokenPoolPlansButton) refs.freeTokenPoolPlansButton.addEventListener('click', openFreeLimits);
     if (refs.limitsModal) refs.limitsModal.addEventListener('click', (event) => {
       const button = event.target.closest('[data-plan-info]');
       if (button) requestPayment(button.dataset.planInfo);
