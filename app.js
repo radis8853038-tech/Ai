@@ -483,6 +483,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Тёмная тема': 'Dark theme',
     'Светлая тема': 'Light theme',
     'Лимиты тарифа Free': 'Free plan limits',
+    'Купить тариф': 'Buy a plan',
+    'Тариф будет активирован на аккаунте {email}': 'The plan will be activated on account {email}',
+    'Тариф будет активирован на текущем аккаунте': 'The plan will be activated on the current account',
     'Закрыть меню': 'Close menu',
     'Открыть боковую панель': 'Open sidebar',
     'Флагман': 'Flagship',
@@ -1151,6 +1154,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     limitExhaustedModal: $('limit-exhausted-modal'),
     paymentConsentModal: $('payment-consent-modal'),
     paymentConsentPlan: $('payment-consent-plan'),
+    paymentAccountNote: $('payment-account-note'),
     paymentConsentCheckbox: $('payment-consent-checkbox'),
     paymentConsentError: $('payment-consent-error'),
     paymentConsentSubmit: $('payment-consent-submit'),
@@ -1845,6 +1849,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       animateWelcomeGreeting();
       if (serverAuthenticated) loadServerData();
       showToast('Вход выполнен. С возвращением, {name}!', 'success', null, { name: displayName });
+      continuePendingPayment();
     } catch (error) {
       setAuthError('login', 'Не удалось выполнить вход. Попробуйте ещё раз.');
     } finally {
@@ -1960,6 +1965,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       animateWelcomeGreeting();
       if (serverAuthenticated) loadServerData();
       showToast('Аккаунт создан. Добро пожаловать, {name}!', 'success', null, { name: displayName });
+      continuePendingPayment();
     } catch (error) {
       setAuthError('register', 'Не удалось создать аккаунт. Попробуйте ещё раз.');
     } finally {
@@ -5149,6 +5155,12 @@ body{display:grid;place-items:center;padding:24px}
       updatePreviewFullscreenButton();
     }
     if (id === 'playground-modal') stopPlayground();
+    if (id === 'payment-consent-modal') {
+      pendingPaymentPlan = null;
+      paymentBusy = false;
+      if (refs.paymentConsentSubmit) refs.paymentConsentSubmit.disabled = false;
+      setPaymentConsentError();
+    }
     if (id === 'memory-modal') resetClearMemoryConfirmation();
     if (id === 'history-modal' || id === 'projects-workspace-modal') {
       closeWorkspaceContextMenu();
@@ -10099,21 +10111,34 @@ body{display:grid;place-items:center;padding:24px}
     }
   }
 
+  function continuePendingPayment() {
+    const planId = pendingPaymentPlan;
+    if (!planId || !isServerAuthenticated()) return;
+    requestPayment(planId);
+  }
+
   function requestPayment(planId) {
     const plan = QUASAR_PLANS[planId];
     if (!plan || planId === 'free' || plan.unlimited) return;
+    paymentBusy = false;
     if (!isServerAuthenticated()) {
+      pendingPaymentPlan = planId;
       closeVisibleModals();
       openAuth('login');
       showToast('Войдите в аккаунт, чтобы оплатить тариф.', 'info');
       return;
     }
+    closeVisibleModals();
     pendingPaymentPlan = planId;
-    paymentBusy = false;
     if (refs.paymentConsentCheckbox) refs.paymentConsentCheckbox.checked = false;
     setPaymentConsentError();
     if (refs.paymentConsentPlan) refs.paymentConsentPlan.textContent = `${plan.label} · ${plan.price}`;
-    closeVisibleModals();
+    if (refs.paymentAccountNote) {
+      const session = getAuthSession();
+      refs.paymentAccountNote.textContent = session && session.email
+        ? t('Тариф будет активирован на аккаунте {email}', { email: session.email })
+        : t('Тариф будет активирован на текущем аккаунте');
+    }
     openModal('payment-consent-modal');
   }
 
@@ -12218,7 +12243,7 @@ body{display:grid;place-items:center;padding:24px}
     if (action === 'playground') openPlayground();
     if (action === 'local-tools') openModal('local-tools-modal');
     if (action === 'code-lab') openCodeLab();
-    if (action === 'limits') openFreeLimits();
+    if (action === 'limits' || action === 'buy-plan') openFreeLimits();
     if (action === 'memory') {
       renderMemory();
       openModal('memory-modal');

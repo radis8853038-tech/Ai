@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://myquasar.ru" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=73">
+  <link rel="stylesheet" href="style.css?v=74">
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css?v=2">
 </head>
@@ -197,6 +197,7 @@
               <button type="button" role="menuitem" data-profile-action="local-tools"><span aria-hidden="true">🧰</span><span data-i18n="Локальные инструменты">Локальные инструменты</span></button>
               <button type="button" role="menuitem" data-profile-action="code-lab"><span aria-hidden="true">🧪</span><span data-i18n="Code Lab">Code Lab</span></button>
               <button type="button" role="menuitem" data-profile-action="limits"><span aria-hidden="true">📊</span><span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span></button>
+              <button type="button" role="menuitem" data-profile-action="buy-plan" class="profile-buy-button"><span aria-hidden="true">💎</span><span data-i18n="Купить тариф">Купить тариф</span></button>
               <button type="button" role="menuitem" data-profile-action="memory"><span aria-hidden="true">🧠</span><span id="profile-menu-memory-label">🧠 Память о пользователе (0)</span></button>
               <button type="button" role="menuitem" data-profile-action="custom-prompt"><span aria-hidden="true">📝</span><span id="profile-menu-prompt-label">Свой промпт для ИИ (до 1 000 симв.)</span></button>
               <button type="button" role="menuitem" data-profile-action="appearance"><span aria-hidden="true">🎨</span><span data-i18n="Внешний вид">Внешний вид</span></button>
@@ -647,12 +648,13 @@
 
   <div class="modal" id="payment-consent-modal" hidden>
     <div class="modal-backdrop" data-close-modal="payment-consent-modal"></div>
-    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="payment-consent-title">
+    <section class="modal-card small-modal-card payment-consent-card" role="dialog" aria-modal="true" aria-labelledby="payment-consent-title">
       <div class="modal-head">
         <div><span class="modal-eyebrow">Robokassa</span><h2 id="payment-consent-title">Подтверждение оплаты</h2></div>
         <button class="icon-button" type="button" data-close-modal="payment-consent-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
       </div>
       <p class="modal-subtitle" id="payment-consent-plan"></p>
+      <p class="payment-account-note" id="payment-account-note"></p>
       <label class="auth-consent" id="payment-consent-label" for="payment-consent-checkbox">
         <input class="auth-consent-checkbox" id="payment-consent-checkbox" type="checkbox" required>
         <span class="auth-consent-text">Я принимаю <a href="offer.html" target="_blank" rel="noopener noreferrer">Публичную оферту</a> и <a href="privacy.html" target="_blank" rel="noopener noreferrer">Политику конфиденциальности</a>, а также даю <a href="consent.html" target="_blank" rel="noopener noreferrer">согласие на обработку персональных данных</a> при оплате.</span>
@@ -983,7 +985,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=110"></script>
+  <script defer src="app.js?v=111"></script>
   <script defer src="code-lab.js?v=1"></script>
 </body>
 </html>
