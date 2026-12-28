@@ -163,14 +163,14 @@
     ])
   ];
 
-  const state = { language: 'javascript', indent: 4, wrap: false, fontSize: 14, theme: 'dark', autoSave: true };
+  const state = { language: 'javascript', indent: 4, wrap: false, fontSize: 14, theme: 'dark', autoSave: true, showLineNumbers: true };
   let elements = {};
   let initialized = false;
   let autoSaveTimer = null;
 
-  function protectQuoted(value) {
+  function protectQuoted(value, pattern = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g) {
     const tokens = [];
-    const source = asText(value).replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, (match) => {
+    const source = asText(value).replace(pattern, (match) => {
       tokens.push(match);
       return `\u0001${tokens.length - 1}\u0002`;
     });
@@ -192,17 +192,24 @@
     }).join('\n');
   }
 
+  function formatBraceSource(source) {
+    return source.replace(/}\s*;|[{};]/g, (match) => {
+      if (match[0] === '}' && match.includes(';')) return '\n};\n';
+      if (match === '}') return '\n}\n';
+      if (match === '{') return '{\n';
+      return ';\n';
+    }).split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
+  }
+
   function formatCss(source, indentSize) {
-    const protectedValue = protectQuoted(source);
-    const cleaned = protectedValue.source.replace(/\/\*[\s\S]*?\*\//g, '');
-    const result = cleaned.replace(/\s+/g, ' ').replace(/\s*([{};])\s*/g, '$1\n').replace(/\n\s*/g, '\n').trim();
+    const protectedValue = protectQuoted(source, /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\//g);
+    const result = formatBraceSource(protectedValue.source.replace(/[ \t]+/g, ' '));
     return restoreProtected(indentLines(result, indentSize), protectedValue.tokens);
   }
 
   function formatJs(source, indentSize) {
-    const protectedValue = protectQuoted(source);
-    const cleaned = protectedValue.source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-    const result = cleaned.replace(/\s*([{};])\s*/g, '$1\n').replace(/\n\s*/g, '\n').trim();
+    const protectedValue = protectQuoted(source, /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/.*$|for\s*\([^)]*\)/gm);
+    const result = formatBraceSource(protectedValue.source.replace(/[ \t]+/g, ' '));
     return restoreProtected(indentLines(result, indentSize), protectedValue.tokens);
   }
 
@@ -476,6 +483,7 @@
         wrap: state.wrap,
         fontSize: state.fontSize,
         theme: state.theme,
+        showLineNumbers: state.showLineNumbers,
         updatedAt: new Date().toISOString()
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
@@ -504,6 +512,10 @@
     elements.editorShell.dataset.theme = state.theme;
     elements.wrap.setAttribute('aria-pressed', String(state.wrap));
     elements.autoSave.checked = state.autoSave;
+    const showLineNumbers = state.showLineNumbers !== false;
+    if (elements.lineNumbers) elements.lineNumbers.hidden = !showLineNumbers;
+    elements.editorShell.classList.toggle('code-studio-no-line-numbers', !showLineNumbers);
+    if (elements.lineNumbersToggle) elements.lineNumbersToggle.setAttribute('aria-pressed', String(showLineNumbers));
     updateMetrics();
   }
 
@@ -522,6 +534,7 @@
       state.wrap = Boolean(draft.wrap);
       state.fontSize = Math.min(22, Math.max(11, Number(draft.fontSize) || 14));
       state.theme = draft.theme === 'light' ? 'light' : 'dark';
+      state.showLineNumbers = draft.showLineNumbers !== false;
       applySettings();
       renderSnippets();
       setStatus('Черновик загружен');
@@ -531,7 +544,10 @@
   }
 
   function newDocument() {
-    if (elements.editor.value.trim() && !window.confirm('Очистить редактор? Сохранённый черновик останется в браузере.')) return;
+    const hasContent = Boolean(elements.editor.value.trim());
+    if (hasContent && !window.confirm('Очистить редактор? Сохранённый черновик останется в браузере.')) return;
+    clearTimeout(autoSaveTimer);
+    if (hasContent) saveDraft(false);
     elements.editor.value = '';
     elements.diagnostics.hidden = true;
     closePreview();
@@ -619,6 +635,84 @@
     setStatus('Предпросмотр открыт в изолированной области');
   }
 
+  function selectedLineRange() {
+    const editor = elements.editor;
+    const value = editor.value;
+    const startLine = value.slice(0, editor.selectionStart).split('\n').length - 1;
+    let endLine = value.slice(0, editor.selectionEnd).split('\n').length - 1;
+    if (editor.selectionEnd > editor.selectionStart && value[editor.selectionEnd - 1] === '\n') endLine -= 1;
+    return { startLine, endLine: Math.max(startLine, endLine) };
+  }
+
+  function commitLineEdit(lines, startLine, endLine) {
+    const editor = elements.editor;
+    editor.value = lines.join('\n');
+    const start = lines.slice(0, startLine).reduce((sum, line) => sum + line.length + 1, 0);
+    const end = start + lines.slice(startLine, endLine + 1).join('\n').length;
+    editor.setSelectionRange(start, end);
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    editor.focus();
+  }
+
+  function duplicateSelection() {
+    const editor = elements.editor;
+    const lines = editor.value.split('\n');
+    const { startLine, endLine } = selectedLineRange();
+    const block = lines.slice(startLine, endLine + 1);
+    lines.splice(endLine + 1, 0, ...block);
+    commitLineEdit(lines, endLine + 1, endLine + block.length);
+  }
+
+  function moveSelection(direction) {
+    const editor = elements.editor;
+    const lines = editor.value.split('\n');
+    const { startLine, endLine } = selectedLineRange();
+    const block = lines.slice(startLine, endLine + 1);
+    if (direction < 0 && startLine === 0) return;
+    if (direction > 0 && endLine >= lines.length - 1) return;
+    if (direction < 0) {
+      const previous = lines[startLine - 1];
+      lines.splice(startLine - 1, block.length + 1, ...block, previous);
+      commitLineEdit(lines, startLine - 1, startLine + block.length - 2);
+    } else {
+      const next = lines[endLine + 1];
+      lines.splice(startLine, block.length + 1, next, ...block);
+      commitLineEdit(lines, startLine + 1, startLine + block.length);
+    }
+  }
+
+  function toggleLineNumbers() {
+    state.showLineNumbers = state.showLineNumbers === false;
+    applySettings();
+    scheduleAutoSave();
+  }
+
+  async function importCodeFile(event) {
+    const input = event.target;
+    const file = input.files && input.files[0];
+    if (!file) return;
+    try {
+      if (file.size > 1024 * 1024) {
+        setStatus('Файл слишком большой: максимум 1 МБ', true);
+        return;
+      }
+      const code = await file.text();
+      elements.editor.value = code;
+      const extension = file.name.split('.').pop().toLowerCase();
+      const language = Object.keys(LANGUAGE_EXTENSIONS).find((key) => LANGUAGE_EXTENSIONS[key] === extension);
+      if (language) {
+        state.language = language;
+        elements.language.value = language;
+      }
+      elements.editor.dispatchEvent(new Event('input', { bubbles: true }));
+      setStatus(`Импортирован ${file.name}`);
+    } catch (error) {
+      setStatus(`Не удалось импортировать файл: ${error.message}`, true);
+    } finally {
+      input.value = '';
+    }
+  }
+
   function handleEditorKeydown(event) {
     const modifier = event.ctrlKey || event.metaKey;
     const key = event.key;
@@ -633,6 +727,15 @@
     }
     if (modifier && key === 'Enter') {
       event.preventDefault(); event.stopPropagation(); runCode(); return;
+    }
+    if (event.altKey && event.shiftKey && key.toLowerCase() === 'd') {
+      event.preventDefault(); event.stopPropagation(); duplicateSelection(); return;
+    }
+    if (event.altKey && key === 'ArrowUp') {
+      event.preventDefault(); event.stopPropagation(); moveSelection(-1); return;
+    }
+    if (event.altKey && key === 'ArrowDown') {
+      event.preventDefault(); event.stopPropagation(); moveSelection(1); return;
     }
     if (key === 'Tab') {
       event.preventDefault(); event.stopPropagation(); indentSelection(event.shiftKey); return;
@@ -675,6 +778,12 @@
     elements.save.addEventListener('click', () => saveDraft());
     elements.load.addEventListener('click', loadDraft);
     elements.lineEndings.addEventListener('click', convertLineEndings);
+    elements.duplicate?.addEventListener('click', duplicateSelection);
+    elements.moveUp?.addEventListener('click', () => moveSelection(-1));
+    elements.moveDown?.addEventListener('click', () => moveSelection(1));
+    elements.lineNumbersToggle?.addEventListener('click', toggleLineNumbers);
+    elements.import?.addEventListener('click', () => elements.importFile?.click());
+    elements.importFile?.addEventListener('change', importCodeFile);
     elements.shortcuts.addEventListener('click', () => { elements.shortcutsPanel.hidden = !elements.shortcutsPanel.hidden; });
     elements.autoSave.addEventListener('change', () => { state.autoSave = elements.autoSave.checked; if (state.autoSave) scheduleAutoSave(); });
     elements.snippetSearch.addEventListener('input', renderSnippets);
@@ -704,7 +813,9 @@
       findPanel: $('code-studio-find'), findInput: $('code-studio-find-input'), replaceInput: $('code-studio-replace-input'), findNext: $('code-studio-find-next'),
       replace: $('code-studio-replace'), replaceAll: $('code-studio-replace-all'), findClose: $('code-studio-find-close'),
       new: $('code-studio-new'), save: $('code-studio-save'), load: $('code-studio-load'), lineEndings: $('code-studio-line-endings'), shortcuts: $('code-studio-shortcuts'),
-      shortcutsPanel: $('code-studio-shortcuts-panel'), autoSave: $('code-studio-autosave')
+      shortcutsPanel: $('code-studio-shortcuts-panel'), autoSave: $('code-studio-autosave'),
+      duplicate: $('code-studio-duplicate'), moveUp: $('code-studio-move-up'), moveDown: $('code-studio-move-down'),
+      lineNumbersToggle: $('code-studio-line-numbers-toggle'), import: $('code-studio-import'), importFile: $('code-studio-import-file')
     };
     if (!elements.modal || !elements.editor) return;
     initialized = true;
@@ -725,7 +836,7 @@
     closePreview();
   }
 
-  window.QuasarCodeStudio = { open: openStudio, close, formatSource, minifySource, lintSource, commentSource, snippets: SNIPPETS };
+  window.QuasarCodeStudio = { open: openStudio, close, formatSource, minifySource, lintSource, commentSource, duplicateSelection, moveSelection, toggleLineNumbers, snippets: SNIPPETS };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

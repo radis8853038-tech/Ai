@@ -12747,8 +12747,7 @@ html[data-theme="light"] .modal-backdrop {
 #hotkeys-button,
 #focus-mode-toggle,
 #top-model-pill,
-#language-toggle,
-.gateway-status {
+#language-toggle {
   display: none !important;
 }
 
@@ -13131,14 +13130,10 @@ html[data-theme="light"] .message-more-menu {
   text-align: left !important;
 }
 
-.topbar #theme-toggle {
+.app-shell.focus-mode .topbar #theme-toggle {
   display: none !important;
 }
 
-.sidebar .search-field,
-.sidebar .projects-section,
-.sidebar .chat-list-head,
-.sidebar .chat-list,
 .sidebar-bottom > .settings-button,
 .sidebar-bottom .usage-reset,
 .sidebar-bottom .share-button {
@@ -15886,4 +15881,30 @@ html[data-theme="light"] .toast.reminder {
   .code-studio-find .text-input {
     width: 100%;
   }
+}
+
+.sidebar:has(.profile-menu:not([hidden])) {
+  overflow: visible;
+}
+
+.profile-menu,
+.message-more-menu,
+.chat-context-menu {
+  max-height: min(68vh, 560px);
+  max-height: min(68dvh, 560px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+.code-studio-editor-shell.code-studio-no-line-numbers {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.code-lab-output-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
