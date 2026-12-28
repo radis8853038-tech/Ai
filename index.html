@@ -45,7 +45,7 @@
   <link rel="stylesheet" href="premium-dark.css?v=1">
   <link rel="stylesheet" href="ui-polish.css?v=1">
   <link rel="stylesheet" href="redesign.css?v=1">
-  <link rel="stylesheet" href="pwa.css?v=1">
+  <link rel="stylesheet" href="pwa.css?v=2">
 </head>
 <body>
   <a class="skip-link" href="#conversation" data-i18n="Перейти к диалогу">Перейти к диалогу</a>
@@ -110,6 +110,15 @@
               <span data-i18n="Проекты">Проекты</span>
               <span class="sidebar-nav-count" id="sidebar-projects-count">0</span>
             </button>
+            <button class="sidebar-nav-button pwa-install-button" id="pwa-install-button" type="button" aria-controls="pwa-install-hint" aria-expanded="false">
+              <span class="sidebar-nav-emoji pwa-install-icon" aria-hidden="true">📲</span>
+              <span data-i18n="Скачать как приложение">Скачать как приложение</span>
+            </button>
+            <div class="pwa-install-hint" id="pwa-install-hint" hidden>
+              <strong data-i18n="Установка Quasar AI">Установка Quasar AI</strong>
+              <p id="pwa-install-hint-text" aria-live="polite" data-i18n="Нажмите кнопку “Поделиться” внизу экрана Safari → выберите “На экран Домой”.">Нажмите кнопку “Поделиться” внизу экрана Safari → выберите “На экран Домой”.</p>
+              <button class="pwa-install-hint-close" id="pwa-install-hint-close" type="button" aria-label="Закрыть подсказку" data-i18n-aria-label="Закрыть подсказку">×</button>
+            </div>
             <button class="sidebar-nav-button" id="sidebar-favorites-nav" type="button" hidden>
               <span class="sidebar-nav-emoji" aria-hidden="true">⭐</span>
               <span data-i18n="Избранное">Избранное</span>
@@ -215,15 +224,6 @@
             <i data-lucide="log-in"></i>
             <span id="auth-button-label">Профиль</span>
           </button>
-          <button class="settings-button pwa-install-button" id="pwa-install-button" type="button" aria-controls="pwa-install-hint" aria-expanded="false">
-            <span class="pwa-install-icon" aria-hidden="true">📲</span>
-            <span data-i18n="Установить приложение">Установить приложение</span>
-          </button>
-          <div class="pwa-install-hint" id="pwa-install-hint" hidden>
-            <strong data-i18n="Установка Quasar AI">Установка Quasar AI</strong>
-            <p id="pwa-install-hint-text" aria-live="polite" data-i18n="Нажмите кнопку “Поделиться” внизу экрана Safari → выберите “На экран Домой”.">Нажмите кнопку “Поделиться” внизу экрана Safari → выберите “На экран Домой”.</p>
-            <button class="pwa-install-hint-close" id="pwa-install-hint-close" type="button" aria-label="Закрыть подсказку" data-i18n-aria-label="Закрыть подсказку">×</button>
-          </div>
           <button class="settings-button sidebar-theme-button" id="sidebar-theme-toggle" type="button">
             <i data-lucide="sun"></i>
             <span data-i18n="Сменить тему">Сменить тему</span>
@@ -1140,7 +1140,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
   <script defer src="code-tools.js?v=1"></script>
-  <script defer src="app.js?v=129"></script>
+  <script defer src="app.js?v=130"></script>
   <script defer src="code-lab.js?v=2"></script>
   <script defer src="code-studio.js?v=3"></script>
 </body>

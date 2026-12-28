@@ -1,5 +1,5 @@
 .pwa-install-button {
-  color: var(--text-soft);
+  color: var(--text);
 }
 
 .pwa-install-button .pwa-install-icon {
@@ -21,6 +21,10 @@
 
 .pwa-install-hint[hidden] {
   display: none !important;
+}
+
+.sidebar-navigation .pwa-install-hint {
+  margin-top: 0;
 }
 
 .pwa-install-hint strong {

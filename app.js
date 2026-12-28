@@ -475,7 +475,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   };
 
   const I18N_EN = {
-    'Установить приложение': 'Install app',
+    'Скачать как приложение': 'Install app',
     'Установка Quasar AI': 'Install Quasar AI',
     'Нажмите кнопку “Поделиться” внизу экрана Safari → выберите “На экран Домой”.': 'Tap Share in Safari at the bottom of the screen → choose “Add to Home Screen”.',
     'Откройте меню браузера → Установить приложение.': 'Open the browser menu → Install app.',
