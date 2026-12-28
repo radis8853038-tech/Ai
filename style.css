@@ -16141,3 +16141,53 @@ html[data-theme="light"] .toast.reminder {
     padding: 8px;
   }
 }
+
+.github-status {
+  margin: 12px 0;
+}
+
+.github-status p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.github-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+.github-browser {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.github-browser[hidden],
+.github-push-result[hidden] {
+  display: none;
+}
+
+.github-browser .secondary-button,
+.github-browser .primary-button {
+  justify-self: start;
+}
+
+.github-safe-branch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.github-push-result {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.github-push-result a {
+  color: var(--glass-cyan);
+}
