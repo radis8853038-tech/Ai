@@ -15831,3 +15831,9 @@ html[data-theme="light"] .toast.reminder {
 .sidebar-bottom {
   flex-shrink: 0;
 }
+
+.projects-section,
+.chat-list-head,
+.chat-list {
+  display: none !important;
+}
