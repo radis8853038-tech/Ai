@@ -568,7 +568,7 @@
         <div><span class="modal-eyebrow">Quasar</span><h2 id="limits-title">Тарифы Quasar</h2></div>
         <button class="icon-button" type="button" data-close-modal="limits-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
       </div>
-      <p class="modal-subtitle">Free активен по умолчанию. Оплата скоро откроется.</p>
+      <p class="modal-subtitle">Free активен по умолчанию. Выберите платный тариф для продолжения.</p>
       <div class="plan-comparison">
         <article class="plan-card active">
           <div class="plan-card-head"><strong>Free</strong><span>0 ₽</span></div>
@@ -580,13 +580,13 @@
           <div class="plan-card-head"><strong>Доступ на 48 часов</strong><span>99 ₽ / 48 часов</span></div>
           <p>60 обычных · 15 Coder · 10 DeepThink на 48 часов · Увеличенный контекст до 32 000 токенов</p>
           <small>Свой промпт: 3 000 символов · Reader/поиск: 12 000 символов · Фото: 40 в день</small>
-          <button class="plan-soon-badge" type="button" data-plan-info="day">Скоро открытие оплаты</button>
+          <button class="plan-soon-badge" type="button" data-plan-info="day" data-i18n="Подключить за 99 ₽">Подключить за 99 ₽</button>
         </article>
         <article class="plan-card">
           <div class="plan-card-head"><strong>Quasar Pro</strong><span>349 ₽ / 30 дней</span></div>
-          <p>30 обычных · 10 Coder · 5 DeepThink каждый день · Максимальный контекст до 42 000 токенов и приоритет</p>
+          <p>40 обычных · 12 Coder · 7 DeepThink каждый день · Максимальный контекст до 42 000 токенов и приоритет</p>
           <small>Свой промпт: 5 000 символов · Reader/поиск: 16 000 символов · Фото: 50 в день</small>
-          <button class="plan-soon-badge" type="button" data-plan-info="pro">Скоро открытие оплаты</button>
+          <button class="plan-soon-badge" type="button" data-plan-info="pro" data-i18n="Оформить Pro за 349 ₽">Оформить Pro за 349 ₽</button>
         </article>
       </div>
       <div class="legal-content">
@@ -634,11 +634,31 @@
           <span class="paywall-badge" data-i18n="Выгодно">Выгодно</span>
           <h3 data-i18n="💎 Quasar Pro на 30 дней — 349 ₽">💎 Quasar Pro на 30 дней — 349 ₽</h3>
           <p data-i18n="Максимум возможностей, DeepThink и Quasar Coder">Максимум возможностей, DeepThink и Quasar Coder</p>
-          <p data-i18n="30 обычных · 10 Coder · 5 DeepThink в сутки">30 обычных · 10 Coder · 5 DeepThink в сутки</p>
-          <button class="primary-button paywall-plan-button" type="button" data-paywall-plan="pro" data-i18n="Выбрать Pro — 349 ₽">Выбрать Pro — 349 ₽</button>
+          <p data-i18n="40 обычных · 12 Coder · 7 DeepThink в сутки">40 обычных · 12 Coder · 7 DeepThink в сутки</p>
+          <button class="primary-button paywall-plan-button" type="button" data-paywall-plan="pro" data-i18n="Оформить Pro за 349 ₽">Оформить Pro за 349 ₽</button>
         </article>
       </div>
-      <p class="paywall-payment-note" data-i18n="Оплата пока не подключена. Кнопки откроют условия выбранного тарифа.">Оплата пока не подключена. Кнопки откроют условия выбранного тарифа.</p>
+      <p class="paywall-payment-note" data-i18n="Оплата через Robokassa. Подтвердите согласие с Офертой и Политикой.">Оплата через Robokassa. Подтвердите согласие с Офертой и Политикой.</p>
+    </section>
+  </div>
+
+  <div class="modal" id="payment-consent-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="payment-consent-modal"></div>
+    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="payment-consent-title">
+      <div class="modal-head">
+        <div><span class="modal-eyebrow">Robokassa</span><h2 id="payment-consent-title">Подтверждение оплаты</h2></div>
+        <button class="icon-button" type="button" data-close-modal="payment-consent-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <p class="modal-subtitle" id="payment-consent-plan"></p>
+      <label class="auth-consent" id="payment-consent-label" for="payment-consent-checkbox">
+        <input class="auth-consent-checkbox" id="payment-consent-checkbox" type="checkbox" required>
+        <span class="auth-consent-text">Я принимаю <a href="offer.html" target="_blank" rel="noopener noreferrer">Публичную оферту</a> и <a href="privacy.html" target="_blank" rel="noopener noreferrer">Политику конфиденциальности</a>, а также даю <a href="consent.html" target="_blank" rel="noopener noreferrer">согласие на обработку персональных данных</a> при оплате.</span>
+      </label>
+      <p class="auth-error" id="payment-consent-error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button class="secondary-button" type="button" data-close-modal="payment-consent-modal">Отмена</button>
+        <button class="primary-button" id="payment-consent-submit" type="button">Перейти к оплате</button>
+      </div>
     </section>
   </div>
 
@@ -897,6 +917,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=106"></script>
+  <script defer src="app.js?v=107"></script>
 </body>
 </html>

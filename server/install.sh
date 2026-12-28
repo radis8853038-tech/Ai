@@ -65,6 +65,7 @@ Environment=PORT=3000
 Environment=QUASAR_DATA_DIR=${DATA_DIR}
 Environment=WEB_ROOT=${APP_DIR}
 Environment=TRUST_PROXY=true
+EnvironmentFile=-/etc/quasar-api.env
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

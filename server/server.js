@@ -60,7 +60,7 @@ const PLANS = {
     label: 'Quasar Pro',
     durationMs: 30 * 24 * 60 * 60 * 1000,
     dailyReset: true,
-    limits: { general: 30, coder: 10, think: 5, uploads: 50 }
+    limits: { general: 40, coder: 12, think: 7, uploads: 50 }
   }
 };
 
@@ -91,6 +91,16 @@ db.exec(`
     registration_ip_subnet TEXT,
     free_limit_blocked INTEGER NOT NULL DEFAULT 0
   );
+  CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    plan TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    paid_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_payments_user_created ON payments(user_id, created_at);
   CREATE TABLE IF NOT EXISTS registration_attempts (
     ip TEXT PRIMARY KEY,
     window_started_at INTEGER NOT NULL,
@@ -348,6 +358,7 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
 app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: false, limit: '15mb' }));
 
 function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -656,6 +667,71 @@ function requireAuth(req, res, next) {
   next();
 }
 
+const ROBOKASSA_PAYMENT_URL = 'https://auth.robokassa.ru/Merchant/Index.aspx';
+const ROBOKASSA_PLANS = {
+  day: { amount: '99.00', description: 'Quasar AI — доступ на 48 часов' },
+  pro: { amount: '349.00', description: 'Quasar AI — Quasar Pro на 30 дней' }
+};
+
+function robokassaConfig() {
+  const merchantLogin = String(process.env.ROBOKASSA_MERCHANT_LOGIN || '').trim();
+  const pass1 = String(process.env.ROBOKASSA_PASS1 || '');
+  const pass2 = String(process.env.ROBOKASSA_PASS2 || '');
+  const algo = String(process.env.ROBOKASSA_HASH_ALGO || '').trim().toLowerCase();
+  if (!merchantLogin || !pass1 || !pass2 || !algo) return null;
+  try {
+    crypto.createHash(algo);
+  } catch {
+    return null;
+  }
+  return { merchantLogin, pass1, pass2, algo, isTest: process.env.ROBOKASSA_IS_TEST === '1' };
+}
+
+function robokassaSignature(value, algo) {
+  return crypto.createHash(algo).update(value).digest('hex');
+}
+
+function robokassaParams(req) {
+  const query = req.query && typeof req.query === 'object' ? req.query : {};
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  return { ...query, ...body };
+}
+
+function robokassaText(res, status, text) {
+  return res.status(status).type('text/plain').send(text);
+}
+
+function robokassaAmountEquals(left, right) {
+  const a = Number(left);
+  const b = Number(right);
+  return Number.isFinite(a) && Number.isFinite(b) && a.toFixed(2) === b.toFixed(2);
+}
+
+function activateRobokassaPayment(payment) {
+  const plan = PLANS[payment.plan];
+  if (!plan || !plan.durationMs) throw new Error('INVALID_PAYMENT_PLAN');
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payment.user_id);
+  if (!user) throw new Error('PAYMENT_USER_NOT_FOUND');
+  const now = new Date();
+  const expiresAt = now.getTime() + plan.durationMs;
+  db.prepare('UPDATE users SET plan = ?, subscription_expires_at = ?, updated_at = ? WHERE id = ?')
+    .run(plan.id, expiresAt, now.toISOString(), user.id);
+  const resetAt = plan.dailyReset ? nextUtcMidnight() : null;
+  db.prepare(`
+    INSERT INTO usage (user_id, plan, general, coder, think, uploads, usage_date, reset_at)
+    VALUES (?, ?, 0, 0, 0, 0, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      plan = excluded.plan,
+      general = 0,
+      coder = 0,
+      think = 0,
+      uploads = 0,
+      usage_date = excluded.usage_date,
+      reset_at = excluded.reset_at
+  `).run(user.id, plan.id, todayKey(), resetAt);
+  ensureUsage(db.prepare('SELECT * FROM users WHERE id = ?').get(user.id));
+}
+
 function parseJson(value, fallback) {
   try {
     return JSON.parse(value);
@@ -794,6 +870,106 @@ function getMemoryState(userId) {
     deletedIds: rows.filter((row) => row.deleted_at).map((row) => row.id)
   };
 }
+
+app.post('/api/pay/robokassa/create', requireAuth, (req, res) => {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const plan = String(body.plan || '');
+  if (!Object.hasOwn(ROBOKASSA_PLANS, plan)) {
+    throw httpError(400, 'VALIDATION_ERROR', 'Неизвестный тариф.');
+  }
+  if (body.consent_accepted !== true) {
+    throw httpError(400, 'CONSENT_REQUIRED', 'Подтвердите согласие с Офертой и Политикой конфиденциальности.');
+  }
+  const config = robokassaConfig();
+  if (!config) throw httpError(503, 'PAYMENT_NOT_CONFIGURED', 'Платёжный сервис не настроен.');
+  const planConfig = ROBOKASSA_PLANS[plan];
+  const now = new Date().toISOString();
+  const ip = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 255);
+  const userAgent = String(req.get('user-agent') || '').slice(0, 500);
+  const consentText = 'Принятие Публичной оферты и Политики конфиденциальности при оплате тарифа.';
+  const paymentId = db.transaction(() => {
+    db.prepare(`
+      INSERT OR IGNORE INTO consent_logs (
+        user_id, consent_date, consent_ip, consent_user_agent, consent_type,
+        consent_offer_version, policy_version, consent_text, created_at
+      ) VALUES (?, ?, ?, ?, 'payment', ?, ?, ?, ?)
+    `).run(req.user.id, now, ip, userAgent, OFFER_VERSION, POLICY_VERSION, consentText, now);
+    const result = db.prepare(`
+      INSERT INTO payments (user_id, plan, amount, status, created_at)
+      VALUES (?, ?, ?, 'pending', ?)
+    `).run(req.user.id, plan, planConfig.amount, now);
+    return Number(result.lastInsertRowid);
+  })();
+  const invId = String(paymentId);
+  const signatureSource = `${config.merchantLogin}:${planConfig.amount}:${invId}:${config.pass1}:Shp_plan=${plan}:Shp_user=${req.user.id}`;
+  const params = new URLSearchParams({
+    MerchantLogin: config.merchantLogin,
+    OutSum: planConfig.amount,
+    InvId: invId,
+    Description: planConfig.description,
+    SignatureValue: robokassaSignature(signatureSource, config.algo),
+    Shp_plan: plan,
+    Shp_user: String(req.user.id),
+    Culture: 'ru'
+  });
+  if (config.isTest) params.set('IsTest', '1');
+  res.json({
+    paymentUrl: `${ROBOKASSA_PAYMENT_URL}?${params.toString()}`,
+    paymentId,
+    plan,
+    amount: planConfig.amount,
+    status: 'pending'
+  });
+});
+
+function handleRobokassaResult(req, res) {
+  const config = robokassaConfig();
+  if (!config) return robokassaText(res, 503, 'error');
+  const params = robokassaParams(req);
+  const outSum = String(params.OutSum || '');
+  const invId = String(params.InvId || '');
+  const signature = String(params.SignatureValue || '');
+  const plan = String(params.Shp_plan || '');
+  const userId = String(params.Shp_user || '');
+  if (!outSum || !/^\d+$/.test(invId) || !signature || !Object.hasOwn(ROBOKASSA_PLANS, plan) || !/^\d+$/.test(userId)) {
+    return robokassaText(res, 400, 'bad request');
+  }
+  const numericInvId = Number(invId);
+  const numericUserId = Number(userId);
+  if (!Number.isSafeInteger(numericInvId) || !Number.isSafeInteger(numericUserId)) {
+    return robokassaText(res, 400, 'bad request');
+  }
+  const expected = robokassaSignature(`${outSum}:${invId}:${config.pass2}:Shp_plan=${plan}:Shp_user=${userId}`, config.algo);
+  const expectedBuffer = Buffer.from(expected.toLowerCase());
+  const providedBuffer = Buffer.from(signature.toLowerCase());
+  if (expectedBuffer.length !== providedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, providedBuffer)) {
+    return robokassaText(res, 400, 'bad sign');
+  }
+  try {
+    const result = db.transaction(() => {
+      const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(numericInvId);
+      if (!payment) return { error: 'unknown' };
+      if (payment.plan !== plan || Number(payment.user_id) !== numericUserId || !robokassaAmountEquals(payment.amount, outSum)) {
+        return { error: 'mismatch' };
+      }
+      if (payment.status === 'paid') return { payment };
+      activateRobokassaPayment(payment);
+      const paidAt = new Date().toISOString();
+      db.prepare('UPDATE payments SET status = ?, paid_at = ? WHERE id = ?').run('paid', paidAt, numericInvId);
+      return { payment: db.prepare('SELECT * FROM payments WHERE id = ?').get(numericInvId) };
+    })();
+    if (result.error === 'unknown') return robokassaText(res, 404, 'unknown payment');
+    if (result.error) return robokassaText(res, 400, 'bad request');
+    return robokassaText(res, 200, `OK${numericInvId}`);
+  } catch {
+    return robokassaText(res, 500, 'error');
+  }
+}
+
+app.post('/api/pay/robokassa/result', handleRobokassaResult);
+app.get('/api/pay/robokassa/result', handleRobokassaResult);
+app.get('/payment-success', (req, res) => res.redirect(302, '/?payment=success'));
+app.get('/payment-fail', (req, res) => res.redirect(302, '/?payment=fail'));
 
 app.get('/api/health', (req, res) => {
   db.prepare('SELECT 1 AS ok').get();
