@@ -2602,6 +2602,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     premiumCommand('playground', 'terminal', 'Песочница кода|Code playground', 'Локальный запуск JavaScript с консолью|Run JavaScript locally with console', () => openPlayground(), 'code'),
     premiumCommand('code-lab', 'flask-conical', 'Code Lab|Code Lab', '25 инструментов для кода|25 code tools', () => openCodeLab(), 'code'),
     premiumCommand('code-studio', 'square-code', 'Code Studio|Code Studio', 'Редактор, сниппеты и черновики|Editor, snippets and local drafts', () => openCodeStudio(), 'code'),
+    premiumCommand('code-studio-pro', 'square-code', 'Code Studio Pro|Code Studio Pro', 'Мультифайловый проект, preview, review и шаблоны|Multi-file project, preview, review and templates', () => window.QuasarCodeStudioPro ? window.QuasarCodeStudioPro.open() : openCodeStudio(), 'code'),
     premiumCommand('code-expand-all', 'unfold-vertical', 'Развернуть все код-блоки|Expand all code blocks', 'Показать весь код|Show all code', () => toggleAllCodeBlocks(true), 'code'),
     premiumCommand('code-collapse-all', 'fold-vertical', 'Свернуть все код-блоки|Collapse all code blocks', 'Скрыть лишний код|Hide extra code', () => toggleAllCodeBlocks(false), 'code'),
     premiumCommand('message-time', 'clock', 'Время сообщений|Message time', 'Показать или скрыть время|Show or hide timestamps', () => updateSetting('showTime', !appSettings.showTime), 'time'),
@@ -5838,6 +5839,7 @@ body{display:grid;place-items:center;padding:24px}
     }
     if (id === 'playground-modal') stopPlayground();
     if (id === 'code-studio-modal' && window.QuasarCodeStudio) window.QuasarCodeStudio.close();
+    if (id === 'code-studio-pro-modal' && window.QuasarCodeStudioPro) window.QuasarCodeStudioPro.close();
     if (id === 'secret-guard-modal' && secretGuardResolver) {
       const resolve = secretGuardResolver;
       secretGuardResolver = null;
@@ -11056,7 +11058,7 @@ body{display:grid;place-items:center;padding:24px}
     if (sendMessageStarting) return;
     sendMessageStarting = true;
     try {
-      await sendMessageInternal(textOverride, options);
+      return await sendMessageInternal(textOverride, options);
     } finally {
       sendMessageStarting = false;
     }
@@ -11091,7 +11093,7 @@ body{display:grid;place-items:center;padding:24px}
       if (!hasOverride) showToast('Введите сообщение.', 'warning');
       return;
     }
-    if (!hasOverride) {
+    if (!hasOverride || options.codeReview) {
       const textSecrets = findSecrets(text);
       const quoteSecrets = findSecrets(quote);
       if (textSecrets.length || quoteSecrets.length) {
@@ -11109,7 +11111,7 @@ body{display:grid;place-items:center;padding:24px}
       await startGithubAgent(text);
       return;
     }
-    const reminderCommand = !attachments.length && !quote && !isRegeneration ? parseReminderCommand(text) : null;
+    const reminderCommand = !options.codeReview && !attachments.length && !quote && !isRegeneration ? parseReminderCommand(text) : null;
     if (reminderCommand) {
       handleReminderCommand(reminderCommand, text);
       if (!hasOverride) {
@@ -11184,7 +11186,7 @@ body{display:grid;place-items:center;padding:24px}
     saveChats();
     renderAll();
     if (firstUserMessage) queueChatTitleAnimation(chat.id);
-    await requestAssistant(chat, {
+    return await requestAssistant(chat, {
       siteContext: options.siteContext || null,
       requestStartedPerf,
       requestStartedAt,
@@ -14286,6 +14288,7 @@ body{display:grid;place-items:center;padding:24px}
     importSharedChatFromHash();
   }
 
+  window.QuasarCodeReview = (prompt) => sendMessage(String(prompt || ''), { attachment: null, attachments: [], codeReview: true });
   init();
 })();
 

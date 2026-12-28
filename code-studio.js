@@ -1061,3 +1061,874 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
+
+(() => {
+  'use strict';
+
+  const PROJECT_STORAGE_KEY = 'quasar_code_studio_pro_v1';
+  const TEMPLATES_STORAGE_KEY = 'quasar_code_templates_pro_v1';
+  const $ = (id) => document.getElementById(id);
+  const asText = (value) => String(value ?? '');
+  const LANGUAGE_BY_EXTENSION = { js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript', py: 'python', html: 'html', htm: 'html', css: 'css', json: 'json', sql: 'sql', sh: 'bash', md: 'markdown', txt: 'markdown' };
+  const LANGUAGE_EXTENSION = { javascript: 'js', typescript: 'ts', python: 'py', html: 'html', css: 'css', json: 'json', sql: 'sql', bash: 'sh', markdown: 'md' };
+  const DEFAULT_FILES = [
+    { id: 'index', name: 'index.html', language: 'html', content: '<!doctype html>\n<html lang="ru">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>Quasar Pro</title>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <main class="card">\n    <h1>Hello Pro</h1>\n    <p>Local multi-file project.</p>\n    <button id="hello" type="button">Run</button>\n  </main>\n  <script src="app.js"><\/script>\n</body>\n</html>' },
+    { id: 'styles', name: 'style.css', language: 'css', content: '.card {\n  max-width: 520px;\n  margin: 48px auto;\n  padding: 28px;\n  border: 1px solid #293039;\n  border-radius: 20px;\n  background: #171a20;\n  color: #f3f4f6;\n  font-family: system-ui, sans-serif;\n}\n\nbutton {\n  padding: 10px 16px;\n  border: 0;\n  border-radius: 10px;\n  background: #f3f4f6;\n  color: #111827;\n  cursor: pointer;\n}' },
+    { id: 'script', name: 'app.js', language: 'javascript', content: 'document.getElementById("hello")?.addEventListener("click", () => {\n  console.log("Hello from Code Studio Pro");\n});' }
+  ];
+  const template = (id, title, language, description, lines, name) => ({ id, title, language, description, code: lines.join('\n'), name: name || `${id}.${LANGUAGE_EXTENSION[language] || 'txt'}` });
+  const DEFAULT_TEMPLATES = [
+    template('react-card', 'React card component', 'javascript', 'Компонент с состоянием и доступной кнопкой.', [
+      'function Card({ title, children }) {',
+      '  const [open, setOpen] = React.useState(false);',
+      '  return (',
+      '    <section className="card">',
+      '      <h2>{title}</h2>',
+      '      <button onClick={() => setOpen(!open)} aria-expanded={open}>',
+      '        {open ? "Скрыть" : "Показать"}',
+      '      </button>',
+      '      {open && <div>{children}</div>}',
+      '    </section>',
+      '  );',
+      '}'
+    ], 'Card.jsx'),
+    template('rest-api', 'REST API route', 'javascript', 'Express-маршрут с обработкой ошибок.', [
+      "app.get('/api/items', async (req, res) => {",
+      '  try {',
+      "    const items = await Item.find();",
+      '    res.json(items);',
+      '  } catch (error) {',
+      '    res.status(500).json({ error: error.message });',
+      '  }',
+      '});'
+    ], 'api.js'),
+    template('css-dashboard', 'Responsive dashboard', 'css', 'Адаптивная сетка карточек без фреймворков.', [
+      '.dashboard {',
+      '  display: grid;',
+      '  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));',
+      '  gap: 16px;',
+      '}',
+      '.dashboard > * {',
+      '  padding: 20px;',
+      '  border-radius: 16px;',
+      '}'
+    ], 'dashboard.css'),
+    template('python-fastapi', 'FastAPI endpoint', 'python', 'Python API с проверкой входных данных.', [
+      'from fastapi import FastAPI',
+      'from pydantic import BaseModel',
+      '',
+      'app = FastAPI()',
+      '',
+      'class Item(BaseModel):',
+      '    name: str',
+      '    price: float',
+      '',
+      '@app.post("/items")',
+      'def create_item(item: Item):',
+      '    return {"ok": True, "item": item}'
+    ], 'main.py'),
+    template('sql-report', 'SQL sales report', 'sql', 'Агрегированный отчёт по продажам.', [
+      'SELECT',
+      '  customer_id,',
+      '  COUNT(*) AS orders,',
+      '  SUM(total) AS revenue',
+      'FROM orders',
+      'WHERE created_at >= CURRENT_DATE - INTERVAL \'30 days\'',
+      'GROUP BY customer_id',
+      'ORDER BY revenue DESC;'
+    ], 'report.sql'),
+    template('regex-validator', 'Email and URL validator', 'javascript', 'Проверка строк с понятными примерами.', [
+      'const email = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;',
+      'const url = /^https?:\\/\\/[^\\s]+$/i;',
+      '',
+      'console.log(email.test("user@example.com"));',
+      'console.log(url.test("https://example.com"));'
+    ], 'validators.js')
+  ];
+  let elements = {};
+  let initialized = false;
+  let saveTimer = null;
+  let previewTimer = null;
+  let reviewBusy = false;
+  let previewLogs = [];
+  let state = createDefaultState();
+  let customTemplates = [];
+
+  function uid(prefix) {
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function createDefaultState() {
+    return {
+      files: DEFAULT_FILES.map((file) => ({ ...file })),
+      activeFileId: 'index',
+      history: {},
+      favorites: [],
+      activeTab: 'editor',
+      device: 'desktop'
+    };
+  }
+
+  function languageFromName(name) {
+    const extension = asText(name).split('.').pop()?.toLowerCase();
+    return LANGUAGE_BY_EXTENSION[extension] || 'markdown';
+  }
+
+  function normalizeFile(file, index) {
+    const name = asText(file && file.name || `file-${index + 1}.txt`).replace(/[\\/:*?"<>|]/g, '_');
+    return {
+      id: asText(file && file.id || uid('file')),
+      name,
+      language: asText(file && file.language || languageFromName(name)),
+      content: asText(file && file.content).slice(0, 200000)
+    };
+  }
+
+  function loadProject() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PROJECT_STORAGE_KEY) || 'null');
+      if (saved && Array.isArray(saved.files) && saved.files.length) {
+        state.files = saved.files.map(normalizeFile);
+        state.activeFileId = state.files.some((file) => file.id === saved.activeFileId) ? saved.activeFileId : state.files[0].id;
+        state.history = saved.history && typeof saved.history === 'object' ? saved.history : {};
+        state.favorites = Array.isArray(saved.favorites) ? saved.favorites.map(asText) : [];
+        state.device = ['desktop', 'tablet', 'mobile'].includes(saved.device) ? saved.device : 'desktop';
+      }
+    } catch (error) {}
+  }
+
+  function persistProject() {
+    try {
+      localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({
+        files: state.files,
+        activeFileId: state.activeFileId,
+        history: state.history,
+        favorites: state.favorites,
+        device: state.device
+      }));
+    } catch (error) {}
+  }
+
+  function loadTemplates() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(TEMPLATES_STORAGE_KEY) || '[]');
+      if (Array.isArray(saved)) {
+        customTemplates = saved.map((item, index) => ({
+          id: asText(item.id || uid('template')),
+          title: asText(item.title || `Template ${index + 1}`),
+          language: asText(item.language || 'javascript'),
+          description: asText(item.description || 'Local template'),
+          code: asText(item.code).slice(0, 100000),
+          name: asText(item.name || `template-${index + 1}.txt`)
+        }));
+      }
+    } catch (error) {}
+  }
+
+  function persistTemplates() {
+    try {
+      localStorage.setItem(TEMPLATES_STORAGE_KEY, JSON.stringify(customTemplates));
+    } catch (error) {}
+  }
+
+  function activeFile() {
+    return state.files.find((file) => file.id === state.activeFileId) || state.files[0];
+  }
+
+  function syncEditor() {
+    const file = activeFile();
+    if (file && elements.editor) file.content = elements.editor.value;
+  }
+
+  function setStatus(message, error = false) {
+    if (!elements.status) return;
+    elements.status.textContent = message;
+    elements.status.classList.toggle('error', error);
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function renderFileTree() {
+    if (!elements.fileTree || !elements.fileTabs) return;
+    elements.fileTree.replaceChildren();
+    elements.fileTabs.replaceChildren();
+    state.files.forEach((file) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `pro-file-item${file.id === state.activeFileId ? ' active' : ''}`;
+      button.dataset.fileId = file.id;
+      button.textContent = file.name;
+      button.title = file.name;
+      button.addEventListener('click', () => selectFile(file.id));
+      elements.fileTree.append(button);
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = `pro-file-tab${file.id === state.activeFileId ? ' active' : ''}`;
+      tab.dataset.fileId = file.id;
+      tab.textContent = file.name;
+      tab.addEventListener('click', () => selectFile(file.id));
+      elements.fileTabs.append(tab);
+    });
+  }
+
+  function renderEditor() {
+    const file = activeFile();
+    if (!file || !elements.editor) return;
+    elements.editor.value = file.content;
+    elements.fileName.value = file.name;
+    elements.language.value = file.language;
+    elements.diffPanel.hidden = true;
+    setStatus(`${state.files.length} файлов · локальное автосохранение`);
+  }
+
+  function selectFile(id) {
+    if (!state.files.some((file) => file.id === id)) return;
+    syncEditor();
+    state.activeFileId = id;
+    persistProject();
+    renderFileTree();
+    renderEditor();
+    renderHistory();
+  }
+
+  function schedulePersist() {
+    syncEditor();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      persistProject();
+      setStatus('Сохранено локально');
+      if (state.activeTab === 'preview') schedulePreview();
+    }, 250);
+  }
+
+  function newFile() {
+    syncEditor();
+    let index = state.files.length + 1;
+    let name = `untitled-${index}.txt`;
+    while (state.files.some((file) => file.name === name)) {
+      index += 1;
+      name = `untitled-${index}.txt`;
+    }
+    const file = { id: uid('file'), name, language: 'markdown', content: '' };
+    state.files.push(file);
+    state.activeFileId = file.id;
+    persistProject();
+    renderFileTree();
+    renderEditor();
+    renderHistory();
+    elements.editor.focus();
+  }
+
+  function renameActiveFile() {
+    const file = activeFile();
+    if (!file) return;
+    const name = asText(elements.fileName.value).trim().replace(/[\\/:*?"<>|]/g, '_');
+    if (!name) {
+      elements.fileName.value = file.name;
+      return;
+    }
+    file.name = name;
+    file.language = languageFromName(name);
+    elements.language.value = file.language;
+    persistProject();
+    renderFileTree();
+    setStatus('Имя файла обновлено');
+  }
+
+  function changeLanguage() {
+    const file = activeFile();
+    if (!file) return;
+    file.language = elements.language.value;
+    persistProject();
+    setStatus(`Язык: ${file.language}`);
+  }
+
+  function saveVersion() {
+    syncEditor();
+    const file = activeFile();
+    if (!file) return;
+    if (!Array.isArray(state.history[file.id])) state.history[file.id] = [];
+    state.history[file.id].push({ id: uid('version'), createdAt: Date.now(), name: file.name, content: file.content });
+    state.history[file.id] = state.history[file.id].slice(-20);
+    persistProject();
+    renderHistory();
+    setStatus('Локальная версия сохранена');
+  }
+
+  function renderHistory() {
+    if (!elements.historyList) return;
+    const file = activeFile();
+    const versions = file && Array.isArray(state.history[file.id]) ? state.history[file.id] : [];
+    elements.historyList.replaceChildren();
+    if (!versions.length) {
+      const empty = document.createElement('p');
+      empty.className = 'pro-empty';
+      empty.textContent = 'Пока нет версий';
+      elements.historyList.append(empty);
+      return;
+    }
+    versions.slice().reverse().forEach((version) => {
+      const row = document.createElement('div');
+      row.className = 'pro-history-item';
+      const label = document.createElement('span');
+      label.textContent = new Date(version.createdAt).toLocaleString();
+      const diff = document.createElement('button');
+      diff.type = 'button';
+      diff.textContent = 'Diff';
+      diff.addEventListener('click', () => showDiff(version));
+      const restore = document.createElement('button');
+      restore.type = 'button';
+      restore.textContent = 'Restore';
+      restore.addEventListener('click', () => {
+        const current = activeFile();
+        if (!current) return;
+        current.content = version.content;
+        current.name = version.name || current.name;
+        persistProject();
+        renderEditor();
+        renderFileTree();
+        setStatus('Версия восстановлена');
+      });
+      row.append(label, diff, restore);
+      elements.historyList.append(row);
+    });
+  }
+
+  function diffLines(beforeValue, afterValue) {
+    const before = asText(beforeValue).split('\n');
+    const after = asText(afterValue).split('\n');
+    if (before.length > 160 || after.length > 160) return 'Diff доступен для файлов до 160 строк.';
+    const table = Array.from({ length: before.length + 1 }, () => new Uint16Array(after.length + 1));
+    for (let left = before.length - 1; left >= 0; left -= 1) {
+      for (let right = after.length - 1; right >= 0; right -= 1) {
+        table[left][right] = before[left] === after[right]
+          ? table[left + 1][right + 1] + 1
+          : Math.max(table[left + 1][right], table[left][right + 1]);
+      }
+    }
+    const result = [];
+    let left = 0;
+    let right = 0;
+    while (left < before.length && right < after.length) {
+      if (before[left] === after[right]) {
+        result.push(`  ${before[left]}`);
+        left += 1;
+        right += 1;
+      } else if (table[left + 1][right] >= table[left][right + 1]) {
+        result.push(`- ${before[left]}`);
+        left += 1;
+      } else {
+        result.push(`+ ${after[right]}`);
+        right += 1;
+      }
+    }
+    while (left < before.length) result.push(`- ${before[left++]}`);
+    while (right < after.length) result.push(`+ ${after[right++]}`);
+    return result.join('\n');
+  }
+
+  function showDiff(version) {
+    const file = activeFile();
+    if (!file) return;
+    syncEditor();
+    elements.diffOutput.textContent = diffLines(version.content, file.content);
+    elements.diffPanel.hidden = false;
+  }
+
+  function searchProject() {
+    const query = asText(elements.globalSearch.value).trim().toLocaleLowerCase();
+    elements.searchResults.replaceChildren();
+    elements.searchResults.hidden = false;
+    if (!query) {
+      setStatus('Введите поисковый запрос', true);
+      return;
+    }
+    const matches = [];
+    state.files.forEach((file) => {
+      file.content.split('\n').forEach((line, index) => {
+        if (line.toLocaleLowerCase().includes(query) && matches.length < 50) matches.push({ file, line: index + 1, text: line });
+      });
+    });
+    if (!matches.length) {
+      const empty = document.createElement('p');
+      empty.className = 'pro-empty';
+      empty.textContent = 'Ничего не найдено';
+      elements.searchResults.append(empty);
+      return;
+    }
+    matches.forEach((match) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'pro-search-result';
+      button.textContent = `${match.file.name}:${match.line} · ${match.text.trim().slice(0, 140)}`;
+      button.addEventListener('click', () => {
+        selectFile(match.file.id);
+        const lines = match.file.content.split('\n');
+        const offset = lines.slice(0, match.line - 1).reduce((sum, line) => sum + line.length + 1, 0);
+        elements.editor.focus();
+        elements.editor.setSelectionRange(offset, offset + (lines[match.line - 1] || '').length);
+      });
+      elements.searchResults.append(button);
+    });
+    setStatus(`Найдено: ${matches.length}`);
+  }
+
+  function importDraft() {
+    const source = $('code-studio-editor')?.value || '';
+    if (!source.trim()) {
+      setStatus('Черновик пуст', true);
+      return;
+    }
+    const language = $('code-studio-language')?.value || 'javascript';
+    const file = { id: uid('file'), name: `draft-${state.files.length + 1}.${LANGUAGE_EXTENSION[language] || 'txt'}`, language, content: source };
+    state.files.push(file);
+    state.activeFileId = file.id;
+    persistProject();
+    renderFileTree();
+    renderEditor();
+    renderHistory();
+    setStatus('Черновик импортирован в проект');
+  }
+
+  function exportProject() {
+    syncEditor();
+    if (window.JSZip) {
+      const zip = new window.JSZip();
+      state.files.forEach((file) => zip.file(file.name, file.content));
+      zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }).then((blob) => {
+        downloadBlob(blob, 'quasar-pro-project.zip');
+        setStatus('Проект упакован локально');
+      }).catch(() => setStatus('Не удалось собрать ZIP', true));
+      return;
+    }
+    downloadBlob(new Blob([JSON.stringify({ files: state.files }, null, 2)], { type: 'application/json' }), 'quasar-pro-project.json');
+    setStatus('Проект экспортирован в JSON');
+  }
+
+  const previewBridge = `
+(() => {
+  const send = (type, args) => parent.postMessage({ source: 'quasar-pro-preview', type, args }, '*');
+  const format = (value) => {
+    try { return typeof value === 'string' ? value : JSON.stringify(value); }
+    catch (error) { return String(value); }
+  };
+  ['log', 'info', 'warn', 'error'].forEach((level) => {
+    console[level] = (...args) => send(level, args.map(format));
+  });
+  window.addEventListener('error', (event) => send('error', [event.message || String(event.error || 'Error')]));
+  window.addEventListener('unhandledrejection', (event) => send('error', [String(event.reason && event.reason.message || event.reason || 'Unhandled rejection')]));
+})();
+`;
+
+  function buildStandaloneHtml() {
+    const htmlFile = state.files.find((file) => file.language === 'html') || state.files[0];
+    let html = htmlFile ? htmlFile.content : '<!doctype html><html><head><meta charset="UTF-8"></head><body></body></html>';
+    const css = state.files.filter((file) => file.language === 'css').map((file) => file.content).join('\n');
+    const js = state.files.filter((file) => ['javascript', 'typescript'].includes(file.language)).map((file) => file.content).join('\n');
+    html = html.replace(/<link\b[^>]*\bhref=["'][^"']+\.css(?:\?[^"']*)?["'][^>]*>/gi, '');
+    html = html.replace(/<script\b[^>]*\bsrc=["'][^"']+\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/gi, '');
+    const style = `<style>${css}</style>`;
+    const safeJs = js.replace(/<\/script/gi, '<\\/script');
+    const scripts = `<script>${previewBridge}<\/script><script>${safeJs}<\/script>`;
+    if (/<\/head>/i.test(html)) html = html.replace(/<\/head>/i, `${style}</head>`);
+    else html = `${style}${html}`;
+    if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, `${scripts}</body>`);
+    else html += scripts;
+    return html;
+  }
+
+  function renderPreviewLogs() {
+    if (!elements.previewConsole) return;
+    elements.previewConsole.textContent = previewLogs.map((entry) => `[${entry.type}] ${entry.args.join(' ')}`).join('\n');
+  }
+
+  function appendPreviewLog(type, args) {
+    previewLogs.push({ type, args: Array.isArray(args) ? args.map(asText) : [asText(args)] });
+    previewLogs = previewLogs.slice(-100);
+    renderPreviewLogs();
+  }
+
+  function renderPreview() {
+    if (!elements.previewFrame) return;
+    syncEditor();
+    previewLogs = [];
+    renderPreviewLogs();
+    elements.previewFrame.srcdoc = buildStandaloneHtml();
+    appendPreviewLog('info', ['Preview updated']);
+  }
+
+  function schedulePreview() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(renderPreview, 450);
+  }
+
+  function setDevice(device) {
+    if (!['desktop', 'tablet', 'mobile'].includes(device)) return;
+    state.device = device;
+    elements.previewStage.dataset.device = device;
+    elements.device.value = device;
+    persistProject();
+  }
+
+  function downloadPreview() {
+    downloadBlob(new Blob([buildStandaloneHtml()], { type: 'text/html;charset=utf-8' }), 'quasar-pro-preview.html');
+    setStatus('Standalone HTML скачан');
+  }
+
+  function stopPreview() {
+    clearTimeout(previewTimer);
+    if (elements.previewFrame) elements.previewFrame.srcdoc = 'about:blank';
+    appendPreviewLog('info', ['Preview stopped']);
+  }
+
+  function switchTab(tab) {
+    if (!['editor', 'preview', 'review', 'templates'].includes(tab)) return;
+    state.activeTab = tab;
+    document.querySelectorAll('[data-pro-tab]').forEach((button) => {
+      const active = button.dataset.proTab === tab;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('[data-pro-panel]').forEach((panel) => {
+      panel.hidden = panel.dataset.proPanel !== tab;
+    });
+    if (tab === 'preview') renderPreview();
+    if (tab === 'templates') renderTemplates();
+  }
+
+  const REVIEW_INSTRUCTIONS = {
+    bugs: 'Найди баги и логические ошибки в коде. Верни конкретные места и исправления.',
+    security: 'Проверь код на уязвимости, утечки секретов и небезопасные практики. Не выводи сами секреты.',
+    performance: 'Проанализируй производительность и предложи оптимизации без изменения логики.',
+    tests: 'Напиши юнит-тесты с граничными случаями для этого кода.',
+    docs: 'Составь краткую документацию: назначение, API, пример использования и ограничения.',
+    explain: 'Объясни код простым языком построчно или по логическим блокам.'
+  };
+
+  function setReviewBusy(busy) {
+    reviewBusy = busy;
+    document.querySelectorAll('[data-review]').forEach((button) => { button.disabled = busy; });
+  }
+
+  function runReview(type) {
+    if (reviewBusy) return;
+    const file = activeFile();
+    if (!file || !file.content.trim()) {
+      elements.reviewOutput.textContent = 'Сначала добавьте код в редактор.';
+      return;
+    }
+    if (typeof window.QuasarCodeReview !== 'function') {
+      elements.reviewOutput.textContent = 'ИИ review временно недоступен.';
+      return;
+    }
+    syncEditor();
+    const instruction = REVIEW_INSTRUCTIONS[type] || REVIEW_INSTRUCTIONS.explain;
+    const fence = file.content.includes('```') ? '````' : '```';
+    const prompt = `${instruction}\n\nФайл: ${file.name}\nЯзык: ${file.language}\n\n${fence}${file.language}\n${file.content}\n${fence}`;
+    elements.reviewOutput.textContent = 'ИИ разбирает код…';
+    setReviewBusy(true);
+    Promise.resolve(window.QuasarCodeReview(prompt)).then((result) => {
+      if (!result) {
+        elements.reviewOutput.textContent = 'Не удалось получить ответ. Проверьте авторизацию, лимит или завершите текущую генерацию.';
+        return;
+      }
+      const content = result.state && result.state.content || result.assistantMessage && result.assistantMessage.content || '';
+      elements.reviewOutput.textContent = content || 'Ответ пуст.';
+      if (result.error) elements.reviewOutput.textContent += `\n\nОшибка: ${result.error.message || result.error}`;
+    }).catch((error) => {
+      elements.reviewOutput.textContent = `Ошибка review: ${error && error.message || error}`;
+    }).finally(() => setReviewBusy(false));
+  }
+
+  function allTemplates() {
+    return DEFAULT_TEMPLATES.concat(customTemplates);
+  }
+
+  function renderTemplates() {
+    if (!elements.templateList) return;
+    const query = asText(elements.templateSearch.value).trim().toLocaleLowerCase();
+    const templates = allTemplates().filter((item) => `${item.title} ${item.description} ${item.code}`.toLocaleLowerCase().includes(query));
+    elements.templateList.replaceChildren();
+    if (!templates.length) {
+      const empty = document.createElement('p');
+      empty.className = 'pro-empty';
+      empty.textContent = 'Шаблоны не найдены';
+      elements.templateList.append(empty);
+      return;
+    }
+    templates.forEach((item) => {
+      const card = document.createElement('article');
+      card.className = 'pro-template-card';
+      const title = document.createElement('h3');
+      title.textContent = item.title;
+      const meta = document.createElement('span');
+      meta.className = 'pro-template-meta';
+      meta.textContent = item.language;
+      const description = document.createElement('p');
+      description.textContent = item.description;
+      const preview = document.createElement('pre');
+      preview.textContent = item.code.slice(0, 220);
+      const actions = document.createElement('div');
+      actions.className = 'pro-template-actions';
+      const insert = document.createElement('button');
+      insert.type = 'button';
+      insert.dataset.templateId = item.id;
+      insert.textContent = 'Insert';
+      insert.addEventListener('click', () => insertTemplate(item.id));
+      const favorite = document.createElement('button');
+      favorite.type = 'button';
+      favorite.textContent = state.favorites.includes(item.id) ? '★ Favorite' : '☆ Favorite';
+      favorite.addEventListener('click', () => toggleFavorite(item.id));
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.textContent = 'Copy';
+      copy.addEventListener('click', () => copyTemplate(item));
+      actions.append(insert, favorite, copy);
+      card.append(title, meta, description, preview, actions);
+      elements.templateList.append(card);
+    });
+  }
+
+  function insertTemplate(id) {
+    const item = allTemplates().find((templateItem) => templateItem.id === id);
+    if (!item) return;
+    const file = activeFile();
+    if (!file) return;
+    file.name = item.name || `snippet-${item.id}.txt`;
+    file.language = item.language;
+    file.content = item.code;
+    elements.language.value = file.language;
+    persistProject();
+    renderFileTree();
+    renderEditor();
+    switchTab('editor');
+    setStatus(`Шаблон «${item.title}» вставлен`);
+  }
+
+  function toggleFavorite(id) {
+    state.favorites = state.favorites.includes(id) ? state.favorites.filter((item) => item !== id) : state.favorites.concat(id);
+    persistProject();
+    renderTemplates();
+  }
+
+  function copyTemplate(item) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(item.code).then(() => setStatus('Код скопирован')).catch(() => setStatus('Не удалось скопировать', true));
+      return;
+    }
+    setStatus('Копирование недоступно в этом браузере', true);
+  }
+
+  function exportTemplates() {
+    const selected = allTemplates().filter((item) => !state.favorites.length || state.favorites.includes(item.id));
+    downloadBlob(new Blob([JSON.stringify({ templates: selected }, null, 2)], { type: 'application/json' }), 'quasar-pro-templates.json');
+    setStatus('Коллекция шаблонов экспортирована');
+  }
+
+  function importTemplates(file) {
+    if (!file) return;
+    file.text().then((text) => {
+      const parsed = JSON.parse(text);
+      const source = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.templates) ? parsed.templates : null;
+      if (!source) throw new Error('FORMAT');
+      const incoming = source.map((item, index) => ({
+        id: asText(item.id || uid('template')),
+        title: asText(item.title || `Template ${index + 1}`),
+        language: asText(item.language || 'javascript'),
+        description: asText(item.description || 'Imported template'),
+        code: asText(item.code).slice(0, 100000),
+        name: asText(item.name || `template-${index + 1}.txt`)
+      }));
+      incoming.forEach((item) => {
+        const index = customTemplates.findIndex((templateItem) => templateItem.id === item.id);
+        if (index >= 0) customTemplates[index] = item;
+        else customTemplates.push(item);
+      });
+      persistTemplates();
+      renderTemplates();
+      setStatus(`Импортировано шаблонов: ${incoming.length}`);
+    }).catch(() => setStatus('Некорректный JSON коллекции', true));
+  }
+
+  function createModal() {
+    let modal = $('code-studio-pro-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'code-studio-pro-modal';
+      modal.className = 'modal';
+      modal.hidden = true;
+      modal.innerHTML = `
+        <div class="modal-backdrop" data-close-modal="code-studio-pro-modal"></div>
+        <section class="modal-card code-studio-pro-card" role="dialog" aria-modal="true" aria-labelledby="code-studio-pro-title">
+          <div class="modal-head">
+            <div><span class="modal-eyebrow">Quasar · Local Pro</span><h2 id="code-studio-pro-title">🚀 Code Studio Pro</h2></div>
+            <div class="pro-header-actions">
+              <button class="secondary-button" id="pro-import-draft" type="button">Import draft</button>
+              <button class="icon-button" type="button" data-close-modal="code-studio-pro-modal" aria-label="Закрыть">×</button>
+            </div>
+          </div>
+          <p class="modal-subtitle">Мультифайловый проект, live preview, AI review и шаблоны. Всё хранится локально в браузере.</p>
+          <div class="pro-tabs" role="tablist" aria-label="Code Studio Pro sections">
+            <button type="button" role="tab" data-pro-tab="editor" aria-selected="true">Editor</button>
+            <button type="button" role="tab" data-pro-tab="preview" aria-selected="false">Live Preview</button>
+            <button type="button" role="tab" data-pro-tab="review" aria-selected="false">AI Review</button>
+            <button type="button" role="tab" data-pro-tab="templates" aria-selected="false">Templates</button>
+          </div>
+          <div class="pro-workspace">
+            <aside class="pro-sidebar">
+              <div class="pro-sidebar-title"><span>Project files</span><button id="pro-new-file" type="button" aria-label="Новый файл">+</button></div>
+              <div id="pro-file-tree" class="pro-file-tree"></div>
+              <div class="pro-history-title">Local versions</div>
+              <div id="pro-history-list" class="pro-history-list"></div>
+            </aside>
+            <main class="pro-main">
+              <section data-pro-panel="editor">
+                <div id="pro-file-tabs" class="pro-file-tabs"></div>
+                <div class="pro-editor-toolbar">
+                  <input id="pro-file-name" class="text-input" aria-label="File name">
+                  <select id="pro-language" class="text-input" aria-label="Language">
+                    <option value="javascript">JavaScript</option><option value="typescript">TypeScript</option><option value="python">Python</option><option value="html">HTML</option><option value="css">CSS</option><option value="json">JSON</option><option value="sql">SQL</option><option value="bash">Bash</option><option value="markdown">Markdown</option>
+                  </select>
+                  <button class="secondary-button" id="pro-save-version" type="button">Save version</button>
+                  <button class="secondary-button" id="pro-export-project" type="button">Export project</button>
+                </div>
+                <div class="pro-search-row">
+                  <input id="pro-global-search" class="text-input" type="search" placeholder="Search across project..." aria-label="Search across project">
+                  <button class="secondary-button" id="pro-search" type="button">Search</button>
+                </div>
+                <div id="pro-search-results" class="pro-search-results" hidden></div>
+                <textarea id="pro-editor" class="pro-editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Project file editor" placeholder="Start typing code..."></textarea>
+                <div id="pro-diff-panel" class="pro-diff-panel" hidden>
+                  <strong>Diff with selected version</strong><pre id="pro-diff-output"></pre><button class="secondary-button" id="pro-diff-close" type="button">Close diff</button>
+                </div>
+                <div id="pro-status" class="pro-status" aria-live="polite"></div>
+              </section>
+              <section data-pro-panel="preview" hidden>
+                <div class="pro-preview-toolbar">
+                  <select id="pro-device" class="text-input" aria-label="Preview device"><option value="desktop">Desktop</option><option value="tablet">Tablet</option><option value="mobile">Mobile</option></select>
+                  <button class="secondary-button" id="pro-preview-refresh" type="button">Refresh</button>
+                  <button class="secondary-button" id="pro-preview-clear" type="button">Clear console</button>
+                  <button class="secondary-button" id="pro-preview-download" type="button">Download HTML</button>
+                  <button class="secondary-button" id="pro-preview-stop" type="button">Stop</button>
+                </div>
+                <div id="pro-preview-stage" class="pro-preview-stage" data-device="desktop"><iframe id="pro-preview-frame" title="Live code preview" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe></div>
+                <pre id="pro-preview-console" class="pro-preview-console" aria-live="polite"></pre>
+              </section>
+              <section data-pro-panel="review" hidden>
+                <div class="pro-review-toolbar">
+                  <button type="button" data-review="bugs">Баги</button><button type="button" data-review="security">Безопасность</button><button type="button" data-review="performance">Производительность</button><button type="button" data-review="tests">Тесты</button><button type="button" data-review="docs">Документация</button><button type="button" data-review="explain">Объяснить</button>
+                </div>
+                <p class="pro-review-hint">Разбор выполняется через существующий ИИ-чат и биллинг. Код не сохраняется на сервере как файл.</p>
+                <pre id="pro-review-output" class="pro-review-output" aria-live="polite">Выберите тип разбора.</pre>
+              </section>
+              <section data-pro-panel="templates" hidden>
+                <div class="pro-template-toolbar">
+                  <input id="pro-template-search" class="text-input" type="search" placeholder="Search templates..." aria-label="Search templates">
+                  <button class="secondary-button" id="pro-template-export" type="button">Export collection</button>
+                  <button class="secondary-button" id="pro-template-import" type="button">Import collection</button>
+                  <input id="pro-template-file" type="file" accept=".json,application/json" hidden>
+                </div>
+                <div id="pro-template-list" class="pro-template-list"></div>
+              </section>
+            </main>
+          </div>
+        </section>`;
+      document.body.append(modal);
+    }
+    elements = {
+      modal,
+      fileTree: $('pro-file-tree'), fileTabs: $('pro-file-tabs'), historyList: $('pro-history-list'),
+      editor: $('pro-editor'), fileName: $('pro-file-name'), language: $('pro-language'), status: $('pro-status'),
+      globalSearch: $('pro-global-search'), searchResults: $('pro-search-results'), diffPanel: $('pro-diff-panel'), diffOutput: $('pro-diff-output'),
+      previewFrame: $('pro-preview-frame'), previewStage: $('pro-preview-stage'), previewConsole: $('pro-preview-console'), device: $('pro-device'),
+      reviewOutput: $('pro-review-output'), templateList: $('pro-template-list'), templateSearch: $('pro-template-search'), templateFile: $('pro-template-file')
+    };
+  }
+
+  function injectProButton() {
+    const header = document.querySelector('#code-studio-modal .modal-head');
+    if (!header || header.querySelector('.pro-open-button')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary-button pro-open-button';
+    button.textContent = 'Open Pro';
+    button.addEventListener('click', open);
+    const close = header.querySelector('[data-close-modal]');
+    header.insertBefore(button, close || null);
+  }
+
+  function bindEvents() {
+    document.querySelectorAll('[data-pro-tab]').forEach((button) => button.addEventListener('click', () => switchTab(button.dataset.proTab)));
+    $('pro-new-file')?.addEventListener('click', newFile);
+    elements.fileName.addEventListener('change', renameActiveFile);
+    elements.language.addEventListener('change', changeLanguage);
+    elements.editor.addEventListener('input', schedulePersist);
+    $('pro-save-version')?.addEventListener('click', saveVersion);
+    $('pro-export-project')?.addEventListener('click', exportProject);
+    $('pro-import-draft')?.addEventListener('click', importDraft);
+    $('pro-search')?.addEventListener('click', searchProject);
+    elements.globalSearch.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); searchProject(); } });
+    $('pro-diff-close')?.addEventListener('click', () => { elements.diffPanel.hidden = true; });
+    elements.device.addEventListener('change', () => setDevice(elements.device.value));
+    $('pro-preview-refresh')?.addEventListener('click', renderPreview);
+    $('pro-preview-clear')?.addEventListener('click', () => { previewLogs = []; renderPreviewLogs(); });
+    $('pro-preview-download')?.addEventListener('click', downloadPreview);
+    $('pro-preview-stop')?.addEventListener('click', stopPreview);
+    document.querySelectorAll('[data-review]').forEach((button) => button.addEventListener('click', () => runReview(button.dataset.review)));
+    elements.templateSearch.addEventListener('input', renderTemplates);
+    $('pro-template-export')?.addEventListener('click', exportTemplates);
+    $('pro-template-import')?.addEventListener('click', () => elements.templateFile.click());
+    elements.templateFile.addEventListener('change', () => importTemplates(elements.templateFile.files[0]));
+    window.addEventListener('message', (event) => {
+      if (event.source !== elements.previewFrame.contentWindow || !event.data || event.data.source !== 'quasar-pro-preview') return;
+      appendPreviewLog(event.data.type || 'log', event.data.args || []);
+    });
+    window.addEventListener('quasar:open-code-studio-pro', open);
+  }
+
+  function init() {
+    if (initialized) return;
+    createModal();
+    if (!elements.modal || !elements.editor) return;
+    initialized = true;
+    loadProject();
+    loadTemplates();
+    bindEvents();
+    elements.device.value = state.device;
+    elements.previewStage.dataset.device = state.device;
+    renderFileTree();
+    renderEditor();
+    renderHistory();
+    renderTemplates();
+    switchTab(state.activeTab || 'editor');
+    injectProButton();
+  }
+
+  function open() {
+    init();
+    if (!elements.modal) return;
+    elements.modal.hidden = false;
+    switchTab(state.activeTab || 'editor');
+    setTimeout(() => elements.editor.focus(), 50);
+  }
+
+  function close() {
+    clearTimeout(saveTimer);
+    clearTimeout(previewTimer);
+    if (elements.previewFrame) elements.previewFrame.srcdoc = 'about:blank';
+  }
+
+  window.QuasarCodeStudioPro = { open, close, buildStandaloneHtml, diffLines };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
