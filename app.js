@@ -846,6 +846,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Введите имя.': 'Enter your name.',
     'Введите пароль.': 'Enter your password.',
     'Введите корректный email.': 'Enter a valid email address.',
+    'Регистрация доступна только с популярных почтовых сервисов (Gmail, Яндекс, Mail.ru, VK и др.)': 'Registration is available only with popular email services (Gmail, Yandex, Mail.ru, VK, etc.)',
+    'Бесплатный стартовый пакет для этого устройства уже был использован. Выберите подходящий тариф для продолжения работы': 'The free starter package for this device has already been used. Choose a suitable plan to continue.',
     'Пароль должен содержать не менее 8 символов.': 'Password must contain at least 8 characters.',
     'Пароли не совпадают.': 'Passwords do not match.',
     'Аккаунт с этой почтой уже существует.': 'An account with this email already exists.',
@@ -1059,6 +1061,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     welcomeHeroScene: $('welcome-hero-scene'),
     welcomeGreeting: $('welcome-greeting'),
     welcomeAuthGate: $('welcome-auth-gate'),
+    freeLimitNotice: $('free-limit-notice'),
     onboardingPanel: $('onboarding-panel'),
     onboardingClose: $('onboarding-close'),
     onboardingDone: $('onboarding-done'),
@@ -1227,8 +1230,34 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   }
 
+  const ALLOWED_EMAIL_DOMAINS = [
+    'gmail.com', 'yandex.ru', 'ya.ru', 'yandex.by', 'yandex.kz',
+    'mail.ru', 'bk.ru', 'inbox.ru', 'list.ru', 'vk.com', 'rambler.ru',
+    'icloud.com', 'me.com', 'outlook.com', 'hotmail.com', 'yahoo.com',
+    'proton.me', 'protonmail.com'
+  ];
+  const ALLOWED_EMAIL_DOMAIN_SET = new Set(ALLOWED_EMAIL_DOMAINS);
+  const DOTLESS_EMAIL_DOMAINS = new Set(['gmail.com', 'yandex.ru', 'ya.ru']);
+  const FREE_LIMIT_BLOCKED_MESSAGE = 'Бесплатный стартовый пакет для этого устройства уже был использован. Выберите подходящий тариф для продолжения работы';
+
   function normalizeEmail(value) {
-    return String(value || '').trim().toLowerCase();
+    return String(value || '').replace(/\s+/g, '').toLowerCase();
+  }
+
+  function normalizeEmailIdentity(value) {
+    const email = normalizeEmail(value);
+    const at = email.lastIndexOf('@');
+    if (at <= 0) return email;
+    const domain = email.slice(at + 1);
+    let local = email.slice(0, at).split('+')[0];
+    if (DOTLESS_EMAIL_DOMAINS.has(domain)) local = local.replace(/\./g, '');
+    return `${local}@${domain}`;
+  }
+
+  function isAllowedEmailDomain(value) {
+    const email = normalizeEmail(value);
+    const at = email.lastIndexOf('@');
+    return at > 0 && ALLOWED_EMAIL_DOMAIN_SET.has(email.slice(at + 1));
   }
 
   function isServerUnavailable(error) {
@@ -1322,6 +1351,17 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const requestedPlan = source.planId || (typeof source.plan === 'string' ? source.plan : '') || planSource.id || 'free';
     const planId = QUASAR_PLANS[requestedPlan] ? requestedPlan : 'free';
     const plan = QUASAR_PLANS[planId];
+    const freeLimitBlocked = planId === 'free' && (
+      source.freeLimitBlocked === true || data.freeLimitBlocked === true || planSource.freeLimitBlocked === true
+    );
+    const serverLimits = data.plan && typeof data.plan.limits === 'object'
+      ? data.plan.limits
+      : source.limits && typeof source.limits === 'object' ? source.limits : {};
+    const limitFor = (key) => {
+      if (freeLimitBlocked) return 0;
+      const value = Number(serverLimits[key]);
+      return Number.isFinite(value) && value >= 0 ? value : getPlanLimit(plan, key);
+    };
     const usageSource = data.usage && typeof data.usage === 'object'
       ? data.usage
       : source.usage && typeof source.usage === 'object' ? source.usage : {};
@@ -1333,7 +1373,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const used = {};
     const remaining = {};
     ['general', 'coder', 'think', 'uploads'].forEach((key) => {
-      const limit = getPlanLimit(plan, key);
+      const limit = limitFor(key);
       const rawUsed = Number(usageSource[key]);
       const rawRemaining = remainingSource ? Number(remainingSource[key]) : NaN;
       used[key] = Number.isFinite(rawUsed) && rawUsed >= 0
@@ -1354,6 +1394,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       name: source.name.replace(/\s+/g, ' ').trim().slice(0, 40) || 'Пользователь',
       plan: planId,
       planId,
+      freeLimitBlocked,
+      limits: {
+        general: limitFor('general'),
+        coder: limitFor('coder'),
+        think: limitFor('think'),
+        uploads: limitFor('uploads'),
+        photo: limitFor('uploads')
+      },
       subscriptionExpiresAt: expiration,
       usage: { ...used, date: usageSource.date || getDayKey(), resetAt },
       remaining: { ...remaining, photo: remaining.uploads },
@@ -1436,7 +1484,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (!authAccount || typeof authAccount !== 'object') return null;
     const email = normalizeEmail(authAccount.email);
     if (!email || typeof authAccount.name !== 'string' || typeof authAccount.salt !== 'string' || typeof authAccount.passwordHash !== 'string') return null;
-    return { ...authAccount, email, name: authAccount.name.replace(/\s+/g, ' ').trim().slice(0, 40) };
+    return {
+      ...authAccount,
+      email,
+      normalizedEmail: authAccount.normalizedEmail || normalizeEmailIdentity(email),
+      freeLimitBlocked: Boolean(authAccount.freeLimitBlocked),
+      name: authAccount.name.replace(/\s+/g, ' ').trim().slice(0, 40)
+    };
   }
 
   function getAuthSession() {
@@ -1447,7 +1501,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         source: 'server',
         token: serverToken,
         promo_code: authSession && authSession.promo_code || '',
-        promo_plan: authSession && authSession.promo_plan || null
+        promo_plan: authSession && authSession.promo_plan || null,
+        freeLimitBlocked: serverProfile.freeLimitBlocked === true
       };
     }
     const account = getAuthAccount();
@@ -1457,7 +1512,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       name: account.name,
       source: 'local',
       promo_code: authSession.promo_code || '',
-      promo_plan: authSession.promo_plan || null
+      promo_plan: authSession.promo_plan || null,
+      freeLimitBlocked: account.freeLimitBlocked === true
     };
   }
 
@@ -1512,6 +1568,72 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function bytesToBase64(bytes) {
     return btoa(String.fromCharCode(...bytes));
+  }
+
+  let deviceHashPromise = null;
+
+  function getCanvasFingerprint() {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 240;
+      canvas.height = 60;
+      const context = canvas.getContext('2d');
+      if (!context) return '';
+      context.textBaseline = 'top';
+      context.font = '16px Arial';
+      context.fillStyle = '#f60';
+      context.fillRect(0, 0, 100, 20);
+      context.fillStyle = '#069';
+      context.fillText('Quasar device', 4, 28);
+      return canvas.toDataURL();
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function getWebGLRenderer() {
+    try {
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+      if (!gl) return '';
+      const extension = gl.getExtension('WEBGL_debug_renderer_info');
+      const renderer = extension
+        ? gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)
+        : gl.getParameter(gl.RENDERER);
+      const loseContext = gl.getExtension('WEBGL_lose_context');
+      if (loseContext) loseContext.loseContext();
+      return renderer;
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function collectDeviceHash() {
+    if (deviceHashPromise) return deviceHashPromise;
+    deviceHashPromise = (async () => {
+      if (!globalThis.crypto || !globalThis.crypto.subtle) return '';
+      try {
+        let timezone = '';
+        try {
+          timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        } catch (error) {}
+        const screenInfo = window.screen || {};
+        const payload = JSON.stringify({
+          canvas: getCanvasFingerprint(),
+          webgl: getWebGLRenderer(),
+          userAgent: navigator.userAgent || '',
+          screen: `${screenInfo.width || 0}x${screenInfo.height || 0}x${window.devicePixelRatio || 1}`,
+          timezone,
+          language: navigator.language || '',
+          hardwareConcurrency: navigator.hardwareConcurrency || 0
+        });
+        const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
+        return bytesToBase64(new Uint8Array(digest));
+      } catch (error) {
+        return '';
+      }
+    })();
+    return deviceHashPromise;
   }
 
   function base64ToBytes(value) {
@@ -1614,7 +1736,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function isValidAuthEmail(value) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+    return value.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   }
 
   function animateWelcomeGreeting() {
@@ -1660,7 +1782,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
           return;
         }
         const account = getAuthAccount();
-        if (!account || account.email !== email) {
+        if (!account || (account.email !== email && normalizeEmailIdentity(account.email) !== normalizeEmailIdentity(email))) {
           setAuthError('login', 'Неверная почта или пароль.');
           return;
         }
@@ -1697,6 +1819,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (authBusy) return;
     const name = String($('register-name').value || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     const email = normalizeEmail($('register-email').value);
+    const websiteElement = $('register-website');
+    const website = String(websiteElement ? websiteElement.value : '').trim();
     const password = $('register-password').value;
     const confirmation = $('register-confirm-password').value;
     const consentAccepted = Boolean(refs.registerConsent && refs.registerConsent.checked);
@@ -1718,6 +1842,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       setAuthError('register', 'Введите корректный email.');
       return;
     }
+    if (!isAllowedEmailDomain(email)) {
+      setAuthError('register', 'Регистрация доступна только с популярных почтовых сервисов (Gmail, Яндекс, Mail.ru, VK и др.)');
+      return;
+    }
     if (password.length < 8) {
       setAuthError('register', 'Пароль должен содержать не менее 8 символов.');
       return;
@@ -1726,6 +1854,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       setAuthError('register', 'Пароли не совпадают.');
       return;
     }
+    const deviceHash = await collectDeviceHash();
     setAuthBusy(true);
     try {
       let displayName = '';
@@ -1733,7 +1862,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       try {
         const data = await apiRequest('/auth/register', {
           method: 'POST',
-          body: JSON.stringify({ email, password, name, consent: true, offerVersion: 'v1.0', policyVersion: 'v1.0', consentType: 'registration', consentText }),
+          body: JSON.stringify({ email, password, name, website, device_hash: deviceHash, consent: true, offerVersion: 'v1.0', policyVersion: 'v1.0', consentType: 'registration', consentText }),
           auth: false
         });
         const profile = setServerAuthSession(data && data.token, data);
@@ -1749,7 +1878,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
           return;
         }
         const existing = getAuthAccount();
-        if (existing && existing.email === email) {
+        if (existing && (existing.email === email || normalizeEmailIdentity(existing.email) === normalizeEmailIdentity(email))) {
           setAuthError('register', 'Аккаунт с этой почтой уже существует.');
           return;
         }
@@ -1759,6 +1888,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         const account = {
           name,
           email,
+          normalizedEmail: normalizeEmailIdentity(email),
           salt,
           passwordHash,
           createdAt: Date.now(),
@@ -1830,6 +1960,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (refs.profileAuthLogin) refs.profileAuthLogin.hidden = authenticated;
     if (refs.profileAuthRegister) refs.profileAuthRegister.hidden = authenticated;
     if (refs.profileLogout) refs.profileLogout.hidden = !authenticated;
+    renderFreeLimitNotice();
   }
 
   function loadSettings() {
@@ -2972,14 +3103,29 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     refreshIcons();
   }
 
+  function renderFreeLimitNotice() {
+    const session = getAuthSession();
+    const blocked = Boolean(session && session.freeLimitBlocked);
+    if (refs.freeLimitNotice) {
+      refs.freeLimitNotice.hidden = !blocked;
+      const copy = refs.freeLimitNotice.querySelector('p');
+      if (copy) copy.textContent = t(FREE_LIMIT_BLOCKED_MESSAGE);
+    }
+    if (refs.welcomeGreeting) refs.welcomeGreeting.hidden = blocked;
+    return blocked;
+  }
+
   function renderWelcomeGreeting() {
+    const blocked = renderFreeLimitNotice();
     if (!refs.welcomeGreeting) return;
-    if (!getAuthSession()) {
+    const session = getAuthSession();
+    if (!session) {
       greetingPhrase = '';
       greetingLanguage = '';
       refs.welcomeGreeting.textContent = t('Войдите или создайте аккаунт, чтобы начать разговор');
       return;
     }
+    if (blocked) return;
     const hour = new Date().getHours();
     const english = currentLanguage === 'en';
     const greeting = english
@@ -3260,14 +3406,32 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   }
 
+  function applyServerPlanLimits(plan) {
+    if (!serverProfile || plan.id !== 'free') return plan;
+    const blocked = serverProfile.freeLimitBlocked === true;
+    const limits = serverProfile.limits || {};
+    const value = (key, fallback) => {
+      const parsed = Number(limits[key]);
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+    };
+    return {
+      ...plan,
+      quickLimit: blocked ? 0 : value('general', plan.quickLimit),
+      coderLimit: blocked ? 0 : value('coder', plan.coderLimit),
+      thinkLimit: blocked ? 0 : value('think', plan.thinkLimit),
+      uploadLimit: blocked ? 0 : value('uploads', plan.uploadLimit),
+      freeLimitBlocked: blocked
+    };
+  }
+
   function getPlan() {
     if (isServerAuthenticated() && serverProfile) {
       const serverPlan = QUASAR_PLANS[serverProfile.planId];
       if (serverPlan) {
         if (serverProfile.subscriptionExpiresAt && Date.now() >= Number(serverProfile.subscriptionExpiresAt)) {
-          return QUASAR_PLANS.free;
+          return applyServerPlanLimits(QUASAR_PLANS.free);
         }
-        return serverPlan;
+        return applyServerPlanLimits(serverPlan);
       }
     }
     if (isPromoActive()) return PROMO_PLAN;

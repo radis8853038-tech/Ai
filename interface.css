@@ -2241,3 +2241,20 @@ html[data-theme="light"] {
     transition: none !important;
   }
 }
+
+.auth-honeypot {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.free-limit-notice {
+  border-color: var(--warning) !important;
+}
+
+.free-limit-notice .welcome-auth-gate-copy p {
+  color: var(--text-soft);
+}
