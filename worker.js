@@ -671,7 +671,7 @@ function extractCurrentVision(messages) {
 }
 
 function filterThirdPartyAiBrands(value) {
-  return String(value ?? '').replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}AI`);
+  return String(value ?? '').replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}Quasar`);
 }
 
 async function captureUpstreamFailure(response, timeoutMs = UPSTREAM_ERROR_BODY_TIMEOUT_MS) {
@@ -875,7 +875,7 @@ function filterBrandFields(target, allowReasoning = true) {
 
 function filterStreamPayloadBrands(payload, allowReasoning = true) {
   if (!payload || typeof payload !== 'object') return payload;
-  delete payload.model;
+  if (typeof payload.model === 'string') payload.model = 'Quasar';
   filterBrandFields(payload, allowReasoning);
   return payload;
 }
