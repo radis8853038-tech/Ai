@@ -25,6 +25,7 @@ const CLIENT_MODE_PRO = 'pro';
 const CLIENT_MODE_VISION = 'vision';
 const NORMAL_MAX_TOKENS = 8000;
 const DEEP_THINK_MAX_TOKENS = 6000;
+const USAGE_FALLBACK_CHARACTERS_PER_TOKEN = 3.5;
 const ACTIVE_TIER = 'free';
 const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
 const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
@@ -919,6 +920,54 @@ function estimateWorkerMessagesTokens(messages) {
   return Math.ceil(JSON.stringify(normalized).length / 3.2) + imageTokens;
 }
 
+function getRequestUsageCharacters(messages) {
+  return (Array.isArray(messages) ? messages : []).reduce((total, message) => (
+    total + messageContentText(message && message.content).length
+  ), 0);
+}
+
+function getResponseUsageCharacters(payload) {
+  if (!payload || typeof payload !== 'object') return 0;
+  const choices = Array.isArray(payload.choices) ? payload.choices : [];
+  let characters = 0;
+  const collect = (value) => {
+    if (value === null || value === undefined) return;
+    characters += messageContentText(value).length;
+  };
+  choices.forEach((choice) => {
+    const delta = choice && (choice.delta || choice.message);
+    if (delta && typeof delta === 'object') {
+      collect(delta.content);
+      collect(delta.text);
+      collect(delta.reasoning_content);
+      collect(delta.reasoning);
+    }
+  });
+  if (!choices.length && payload.delta && typeof payload.delta === 'object') {
+    collect(payload.delta.content);
+    collect(payload.delta.reasoning_content);
+    collect(payload.delta.reasoning);
+  }
+  return characters;
+}
+
+function estimateUsageFromCharacters(inputCharacters, outputCharacters) {
+  const promptTokens = Math.ceil(Math.max(0, Number(inputCharacters) || 0) / USAGE_FALLBACK_CHARACTERS_PER_TOKEN);
+  const completionTokens = Math.ceil(Math.max(0, Number(outputCharacters) || 0) / USAGE_FALLBACK_CHARACTERS_PER_TOKEN);
+  return {
+    prompt_tokens: promptTokens,
+    completion_tokens: completionTokens,
+    total_tokens: promptTokens + completionTokens
+  };
+}
+
+function estimateResponseUsage(requestPayload, responsePayload) {
+  return estimateUsageFromCharacters(
+    getRequestUsageCharacters(requestPayload && requestPayload.messages),
+    getResponseUsageCharacters(responsePayload)
+  );
+}
+
 function extractCurrentVision(messages) {
   const currentUser = [...messages].reverse().find((message) => message && message.role === 'user');
   if (!currentUser || !Array.isArray(currentUser.content)) return null;
@@ -1776,12 +1825,20 @@ export default {
       for (let attemptNumber = 0; attemptNumber < 2; attemptNumber += 1) {
         reasoningStates = createReasoningStates();
         let receivedChunk = false;
+        let receivedUsage = null;
+        let streamedOutputCharacters = 0;
         let sseLineBuffer = '';
         const sseDecoder = new TextDecoder();
         const probeSseLine = (line) => {
           if (!line.startsWith('data:')) return;
           const data = line.slice(5).trim();
-          if (data && data !== '[DONE]') receivedChunk = true;
+          if (!data || data === '[DONE]') return;
+          receivedChunk = true;
+          try {
+            const parsed = JSON.parse(data);
+            if (parsed.usage && typeof parsed.usage === 'object') receivedUsage = parsed.usage;
+            streamedOutputCharacters += getResponseUsageCharacters(parsed);
+          } catch (error) {}
         };
         try {
           const selected = await selectUpstream(excludedModels);
@@ -1824,6 +1881,13 @@ export default {
               error.code = 'EMPTY_RESPONSE';
               throw error;
             }
+            if (!receivedUsage) {
+              const fallbackUsage = estimateUsageFromCharacters(
+                getRequestUsageCharacters(upstreamPayload.messages),
+                streamedOutputCharacters
+              );
+              enqueueText(`data: ${JSON.stringify({ usage: fallbackUsage })}\n\n`);
+            }
             return;
           }
           const text = await readWithStreamTimeout(selected.text().catch(() => ''), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
@@ -1837,6 +1901,9 @@ export default {
             responsePayload = normalizeReasoningPayload(JSON.parse(text), tierResult.isDeepThinkRequest, reasoningStates);
           } catch (error) {
             responsePayload = normalizeReasoningPayload({ choices: [{ delta: { content: text } }] }, tierResult.isDeepThinkRequest, reasoningStates);
+          }
+          if (!responsePayload.usage || typeof responsePayload.usage !== 'object') {
+            responsePayload.usage = estimateResponseUsage(upstreamPayload, responsePayload);
           }
           responsePayload = filterStreamPayloadBrands(responsePayload, tierResult.isDeepThinkRequest);
           enqueueText(`data: ${JSON.stringify(filterThirdPartyAiBrands(JSON.stringify(responsePayload)))}\n\n`);
