@@ -109,10 +109,10 @@ function forwardAbortSignal(signal, controller) {
   return () => signal.removeEventListener('abort', abort);
 }
 
-const SITE_READER_TIMEOUT_MS = 12000;
-const SITE_READER_DIRECT_TIMEOUT_MS = 20000;
+const SITE_READER_TIMEOUT_MS = 6000;
+const SITE_READER_DIRECT_TIMEOUT_MS = 6000;
 const SITE_READER_MIN_TEXT_CHARACTERS = 250;
-const READER_SERVER_TIMEOUT_MS = 8000;
+const READER_SERVER_TIMEOUT_MS = 6000;
 const READER_DNS_TIMEOUT_MS = 5000;
 const READER_DNS_CACHE_TTL_MS = 300000;
 const MESSAGE_INPUT_CHARACTERS = 44800;
@@ -124,7 +124,7 @@ const SITE_READER_MAX_TEXT_CHARACTERS = 15000;
 const SITE_READER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 const SEARCH_USER_AGENT = 'Mozilla/5.0';
 const SEARCH_TIMEOUT_MS = 8000;
-const SEARCH_MAX_RESULTS = 3;
+const SEARCH_MAX_RESULTS = 4;
 
 function siteReaderError(message, status, code) {
   const error = new Error(message);
@@ -305,7 +305,7 @@ async function fetchTextWithTimeout(url, requestSignal, userAgent = SITE_READER_
 }
 
 async function fetchSitePageViaJina(url, requestSignal) {
-  const text = await fetchTextWithTimeout(`https://r.jina.ai/${url}`, requestSignal, SITE_READER_USER_AGENT, 10000, {
+  const text = await fetchTextWithTimeout(`https://r.jina.ai/${url}`, requestSignal, SITE_READER_USER_AGENT, 6000, {
     'Accept': 'text/plain',
     'X-Return-Format': 'markdown'
   });
@@ -315,7 +315,7 @@ async function fetchSitePageViaJina(url, requestSignal) {
 }
 
 async function fetchSitePageViaMarkdownNew(url, requestSignal) {
-  const text = await fetchTextWithTimeout(`https://markdown.new/${url}`, requestSignal, SITE_READER_USER_AGENT, 10000, {
+  const text = await fetchTextWithTimeout(`https://markdown.new/${url}`, requestSignal, SITE_READER_USER_AGENT, 6000, {
     'Accept': 'text/plain'
   });
   const cleaned = stripHtmlToText(text).slice(0, SITE_READER_MAX_TEXT_CHARACTERS);
@@ -721,18 +721,18 @@ function isAutoSearchText(text) {
   const source = String(text || '').trim().toLowerCase();
   const ordinaryCreation = /^(?:напиши|покажи|объясни|переведи|реши|придумай|создай)(?=\s|$|[^\p{L}\p{N}])/iu.test(source);
   const strongCurrent = /(?:сейчас|сегодня|вчера|новости|происходит|случилось|breaking\s+news|current\s+news)/iu.test(source);
-  const explicitCurrent = /(?:сейчас|сегодня|вчера|последние\s+новости|свежие\s+новости|актуальные\s+новости|что\s+(?:сейчас\s+)?происходит|что\s+случилось|погода|курс\s+(?:доллар|евро|рубл)|валют|цена|стоимость|расписани|кто\s+выиграл|вышел\s+ли|релиз|актуально|breaking\s+news|current\s+news)/iu.test(source);
+  const explicitCurrent = /(?:сейчас|сегодня|вчера|последние\s+(?:новости|события)|свежие\s+новости|актуальные\s+новости|что\s+(?:сейчас\s+)?происходит|что\s+случилось|погода|курс\s+(?:доллар|евро|рубл)|валют|цена|стоимость|цена\s+биткоина|биткоин|биткойн|расписани|кто\s+выиграл|вышел\s+ли|релиз|актуально|breaking\s+news|current\s+news)/iu.test(source);
   if (ordinaryCreation && !strongCurrent) return false;
   return explicitCurrent || /\b2026\b/u.test(source) || /(?:москв|санкт-петербург|казан|росси[ии]).*(?:сейчас|сегодня|новости|происходит|погода|что)/iu.test(source);
 }
 
 function formatAutoSearchContext(result, limits) {
   const date = new Date().toISOString().slice(0, 10);
-  const sources = result.sources.map((source, index) => `SOURCE ${index + 1}:\n${source.text}`).join('\n\n');
-  const results = result.results.map((item, index) => `${index + 1}. ${item.snippet || ''}`).join('\n\n');
+  const sources = result.sources.map((source, index) => `SOURCE ${index + 1}:\nTitle: ${source.title || source.url || ''}\nURL: ${source.url || ''}\n${source.text}`).join('\n\n');
+  const results = result.results.map((item, index) => `${index + 1}. ${item.title || ''}\nURL: ${item.url || ''}\n${item.snippet || ''}`).join('\n\n');
   const errors = result.errors.map((error, index) => `Источник ${index + 1}: ${error.code}`).join('\n');
   const body = [
-    'Не упоминай сайты, домены, URL и их названия, а также не ссылайся на источники («источник», «согласно», «взял отсюда») в основном ответе. Отвечай только по существу.',
+    'Обязательно опирайся на свежие данные и указывай источники с прямыми ссылками в основном ответе. Если факт взят из источника, добавь ссылку рядом с ним.',
     `Текущая дата: ${date}`,
     sources || results || 'Актуальные источники не найдены.',
     errors ? `Ошибки чтения: ${errors}` : '',

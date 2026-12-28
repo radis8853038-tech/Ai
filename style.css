@@ -16191,3 +16191,103 @@ html[data-theme="light"] .toast.reminder {
 .github-push-result a {
   color: var(--glass-cyan);
 }
+
+.chat-more-picker {
+  position: relative;
+}
+
+.chat-more-button {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.chat-more-menu {
+  width: 270px;
+}
+
+.chat-more-account {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.chat-more-menu button.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.github-agent-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 4px 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 12px;
+  background: rgba(14, 165, 233, 0.08);
+}
+
+.github-agent-bar[hidden],
+.github-agent-progress[hidden],
+.github-agent-stop[hidden] {
+  display: none;
+}
+
+.github-agent-chip {
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.github-agent-progress {
+  flex: 1 1 100px;
+  height: 5px;
+  min-width: 80px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.github-agent-progress-bar {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  transition: width 0.25s ease;
+}
+
+.github-agent-progress-text {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.github-agent-stop {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 9px;
+  background: rgba(248, 113, 113, 0.1);
+  color: var(--danger);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .github-agent-bar {
+    align-items: flex-start;
+  }
+
+  .github-agent-stop {
+    width: 100%;
+  }
+
+  .chat-more-menu {
+    right: -42px;
+    width: min(270px, calc(100vw - 24px));
+  }
+}
