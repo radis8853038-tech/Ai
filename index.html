@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://myquasar.ru" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=77">
+  <link rel="stylesheet" href="style.css?v=78">
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css?v=2">
 </head>
@@ -194,7 +194,6 @@
               <button type="button" role="menuitem" data-profile-action="history"><span aria-hidden="true">🗂</span><span data-i18n="История диалогов">История диалогов</span></button>
               <button type="button" role="menuitem" data-profile-action="projects"><span aria-hidden="true">📁</span><span data-i18n="Проекты">Проекты</span></button>
               <button type="button" role="menuitem" data-profile-action="playground"><span aria-hidden="true">💻</span><span data-i18n="Песочница кода">Песочница кода</span></button>
-              <button type="button" role="menuitem" data-profile-action="local-tools"><span aria-hidden="true">🧰</span><span data-i18n="Локальные инструменты">Локальные инструменты</span></button>
               <button type="button" role="menuitem" data-profile-action="code-lab"><span aria-hidden="true">🧪</span><span data-i18n="Code Lab">Code Lab</span></button>
               <button type="button" role="menuitem" data-profile-action="code-studio"><span aria-hidden="true">🛠️</span><span data-i18n="Code Studio">Code Studio</span></button>
               <button type="button" role="menuitem" data-profile-action="limits"><span aria-hidden="true">📊</span><span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span></button>
@@ -855,44 +854,6 @@
     </section>
   </div>
 
-  <div class="modal" id="local-tools-modal" hidden>
-    <div class="modal-backdrop" data-close-modal="local-tools-modal"></div>
-    <section class="modal-card local-tools-card" role="dialog" aria-modal="true" aria-labelledby="local-tools-title">
-      <div class="modal-head">
-        <div><span class="modal-eyebrow">Quasar · Free</span><h2 id="local-tools-title">🧰 <span data-i18n="Локальные инструменты">Локальные инструменты</span></h2></div>
-        <button class="icon-button" type="button" data-close-modal="local-tools-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
-      </div>
-      <p class="modal-subtitle" data-i18n="Инструменты выполняются в браузере. Изменения сайта деплоятся на сервер.">Инструменты выполняются в браузере. Изменения сайта деплоятся на сервер.</p>
-      <div class="local-tools-grid">
-        <section class="local-tool-card">
-          <h3 data-i18n="JSON formatter">JSON formatter</h3>
-          <textarea id="json-input" class="local-tool-input" spellcheck="false" placeholder='{"hello":"world"}' data-i18n-placeholder="Введите JSON" aria-label="JSON"></textarea>
-          <div class="local-tool-actions"><button class="primary-button" id="json-format" type="button" data-i18n="Форматировать">Форматировать</button></div>
-          <pre id="json-output" class="local-tool-output" aria-live="polite"></pre>
-        </section>
-        <section class="local-tool-card">
-          <h3>Base64</h3>
-          <textarea id="base64-input" class="local-tool-input" spellcheck="false" placeholder="Hello, Quasar!" data-i18n-placeholder="Введите текст" aria-label="Base64"></textarea>
-          <div class="local-tool-actions">
-            <button class="primary-button" id="base64-encode" type="button" data-i18n="Кодировать">Кодировать</button>
-            <button class="secondary-button" id="base64-decode" type="button" data-i18n="Декодировать">Декодировать</button>
-          </div>
-          <pre id="base64-output" class="local-tool-output" aria-live="polite"></pre>
-        </section>
-        <section class="local-tool-card">
-          <h3 data-i18n="RegExp tester">RegExp tester</h3>
-          <div class="local-tool-regex-fields">
-            <input id="regex-pattern" class="text-input" type="text" spellcheck="false" placeholder="\d+" aria-label="Регулярное выражение">
-            <input id="regex-flags" class="text-input local-tool-flags" type="text" spellcheck="false" placeholder="g" maxlength="10" aria-label="Флаги регулярного выражения">
-          </div>
-          <textarea id="regex-text" class="local-tool-input" spellcheck="false" placeholder="Quasar 2026" data-i18n-placeholder="Введите текст" aria-label="Текст для проверки"></textarea>
-          <div class="local-tool-actions"><button class="primary-button" id="regex-test" type="button" data-i18n="Проверить">Проверить</button></div>
-          <pre id="regex-output" class="local-tool-output" aria-live="polite"></pre>
-        </section>
-      </div>
-    </section>
-  </div>
-
   <div class="modal" id="code-lab-modal" hidden>
     <div class="modal-backdrop" data-close-modal="code-lab-modal"></div>
     <section class="modal-card code-lab-card" role="dialog" aria-modal="true" aria-labelledby="code-lab-title-label">
@@ -900,7 +861,7 @@
         <div><span class="modal-eyebrow">Quasar · Free</span><h2 id="code-lab-title-label">🧪 <span data-i18n="Code Lab">Code Lab</span></h2></div>
         <button class="icon-button" type="button" data-close-modal="code-lab-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
       </div>
-      <p class="modal-subtitle" data-i18n="25 инструментов для кода. Вычисления выполняются в браузере, изменения сайта деплоятся на сервер.">25 инструментов для кода. Вычисления выполняются в браузере, изменения сайта деплоятся на сервер.</p>
+      <p class="modal-subtitle" data-i18n="25 инструментов для кода. Все вычисления выполняются только в вашем браузере; код не отправляется на сервер.">25 инструментов для кода. Все вычисления выполняются только в вашем браузере; код не отправляется на сервер.</p>
       <div class="code-lab-layout">
         <aside class="code-lab-sidebar">
           <input id="code-lab-search" class="text-input" type="search" placeholder="Поиск инструментов..." data-i18n-placeholder="Поиск инструментов..." aria-label="Поиск инструментов">
@@ -1089,7 +1050,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=117"></script>
+  <script defer src="app.js?v=118"></script>
   <script defer src="code-lab.js?v=2"></script>
   <script defer src="code-studio.js?v=2"></script>
 </body>
