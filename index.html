@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://myquasar.ru" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=74">
+  <link rel="stylesheet" href="style.css?v=75">
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css?v=2">
 </head>
@@ -196,6 +196,7 @@
               <button type="button" role="menuitem" data-profile-action="playground"><span aria-hidden="true">💻</span><span data-i18n="Песочница кода">Песочница кода</span></button>
               <button type="button" role="menuitem" data-profile-action="local-tools"><span aria-hidden="true">🧰</span><span data-i18n="Локальные инструменты">Локальные инструменты</span></button>
               <button type="button" role="menuitem" data-profile-action="code-lab"><span aria-hidden="true">🧪</span><span data-i18n="Code Lab">Code Lab</span></button>
+              <button type="button" role="menuitem" data-profile-action="code-studio"><span aria-hidden="true">🛠️</span><span data-i18n="Code Studio">Code Studio</span></button>
               <button type="button" role="menuitem" data-profile-action="limits"><span aria-hidden="true">📊</span><span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span></button>
               <button type="button" role="menuitem" data-profile-action="buy-plan" class="profile-buy-button"><span aria-hidden="true">💎</span><span data-i18n="Купить тариф">Купить тариф</span></button>
               <button type="button" role="menuitem" data-profile-action="memory"><span aria-hidden="true">🧠</span><span id="profile-menu-memory-label">🧠 Память о пользователе (0)</span></button>
@@ -915,6 +916,96 @@
     </section>
   </div>
 
+  <div class="modal" id="code-studio-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="code-studio-modal"></div>
+    <section class="modal-card code-studio-card" role="dialog" aria-modal="true" aria-labelledby="code-studio-title">
+      <div class="modal-head">
+        <div><span class="modal-eyebrow">Quasar · Local</span><h2 id="code-studio-title">🛠️ Code Studio</h2></div>
+        <button class="icon-button" type="button" data-close-modal="code-studio-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <p class="modal-subtitle">Редактор и инструменты для кода. Всё выполняется в браузере; код не отправляется на сервер.</p>
+      <div class="code-studio-toolbar">
+        <label class="code-studio-language-label">Язык
+          <select id="code-studio-language" class="text-input" aria-label="Язык кода">
+            <option value="javascript">JavaScript</option>
+            <option value="typescript">TypeScript</option>
+            <option value="python">Python</option>
+            <option value="html">HTML</option>
+            <option value="css">CSS</option>
+            <option value="json">JSON</option>
+            <option value="sql">SQL</option>
+            <option value="bash">Bash</option>
+            <option value="markdown">Markdown</option>
+          </select>
+        </label>
+        <button class="secondary-button" id="code-studio-format" type="button">Format</button>
+        <button class="secondary-button" id="code-studio-minify" type="button">Minify</button>
+        <button class="secondary-button" id="code-studio-lint" type="button">Проверить</button>
+        <button class="secondary-button" id="code-studio-comment" type="button">Комментарий</button>
+        <button class="secondary-button" id="code-studio-run" type="button">Run JS</button>
+        <button class="secondary-button" id="code-studio-preview" type="button">Preview</button>
+      </div>
+      <div class="code-studio-layout">
+        <aside class="code-studio-sidebar">
+          <input id="code-studio-snippet-search" class="text-input" type="search" placeholder="Поиск сниппетов..." aria-label="Поиск сниппетов">
+          <div id="code-studio-snippets" class="code-studio-snippets"></div>
+        </aside>
+        <div class="code-studio-workspace">
+          <div class="code-studio-editor-tools">
+            <label class="code-studio-language-label">Indent
+              <select id="code-studio-indent" class="text-input" aria-label="Размер отступа">
+                <option value="2">2</option>
+                <option value="4" selected>4</option>
+                <option value="8">8</option>
+              </select>
+            </label>
+            <button class="secondary-button" id="code-studio-wrap" type="button" aria-pressed="false">Word wrap</button>
+            <button class="secondary-button" id="code-studio-font-down" type="button" aria-label="Уменьшить шрифт">A−</button>
+            <button class="secondary-button" id="code-studio-font-up" type="button" aria-label="Увеличить шрифт">A+</button>
+            <button class="secondary-button" id="code-studio-theme" type="button">Тема</button>
+            <button class="secondary-button" id="code-studio-copy" type="button">Copy</button>
+            <button class="secondary-button" id="code-studio-export" type="button">Export</button>
+          </div>
+          <div class="code-studio-editor-shell" id="code-studio-editor-shell" data-theme="dark">
+            <pre id="code-studio-line-numbers" class="code-studio-line-numbers" aria-hidden="true">1</pre>
+            <textarea id="code-studio-editor" class="code-studio-editor" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Редактор кода" placeholder="Начните писать код..."></textarea>
+          </div>
+          <div class="code-studio-find" id="code-studio-find" hidden>
+            <input id="code-studio-find-input" class="text-input" type="search" placeholder="Найти" aria-label="Найти в коде">
+            <button class="secondary-button" id="code-studio-find-next" type="button">Найти</button>
+            <input id="code-studio-replace-input" class="text-input" type="text" placeholder="Заменить на" aria-label="Заменить на">
+            <button class="secondary-button" id="code-studio-replace" type="button">Replace</button>
+            <button class="secondary-button" id="code-studio-replace-all" type="button">Replace all</button>
+            <button class="icon-button" id="code-studio-find-close" type="button" aria-label="Закрыть поиск">×</button>
+          </div>
+          <pre id="code-studio-diagnostics" class="code-studio-diagnostics" aria-live="polite" hidden></pre>
+          <div class="code-studio-preview-wrap">
+            <button class="secondary-button" id="code-studio-preview-close" type="button" hidden>Скрыть preview</button>
+            <iframe id="code-studio-preview-frame" title="Code Studio preview" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
+          </div>
+          <div id="code-studio-status" class="code-studio-status" aria-live="polite"></div>
+        </div>
+      </div>
+      <div class="code-studio-footer">
+        <button class="secondary-button" id="code-studio-new" type="button">Новый файл</button>
+        <button class="secondary-button" id="code-studio-save" type="button">Save draft</button>
+        <button class="secondary-button" id="code-studio-load" type="button">Load draft</button>
+        <button class="secondary-button" id="code-studio-line-endings" type="button">LF / CRLF</button>
+        <button class="secondary-button" id="code-studio-shortcuts" type="button">Shortcuts</button>
+        <label class="code-studio-autosave"><input id="code-studio-autosave" type="checkbox" checked> Auto-save</label>
+        <span id="code-studio-save-status" class="code-studio-save-status"></span>
+      </div>
+      <div id="code-studio-shortcuts-panel" class="code-studio-shortcuts" hidden>
+        <div><kbd>Tab</kbd><span>Отступ / indent selection</span></div>
+        <div><kbd>Shift</kbd> + <kbd>Tab</kbd><span>Убрать отступ</span></div>
+        <div><kbd>Ctrl</kbd> + <kbd>/</kbd><span>Комментарий</span></div>
+        <div><kbd>Ctrl</kbd> + <kbd>F</kbd><span>Поиск и замена</span></div>
+        <div><kbd>Ctrl</kbd> + <kbd>S</kbd><span>Сохранить черновик</span></div>
+        <div><kbd>Ctrl</kbd> + <kbd>Enter</kbd><span>Run JavaScript</span></div>
+      </div>
+    </section>
+  </div>
+
   <div class="modal" id="hotkeys-modal" hidden>
     <div class="modal-backdrop" data-close-modal="hotkeys-modal"></div>
     <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="hotkeys-title">
@@ -985,7 +1076,8 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=111"></script>
+  <script defer src="app.js?v=112"></script>
   <script defer src="code-lab.js?v=1"></script>
+  <script defer src="code-studio.js?v=1"></script>
 </body>
 </html>
