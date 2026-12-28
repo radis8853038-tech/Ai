@@ -44,7 +44,7 @@
   <link rel="stylesheet" href="legal.css?v=2">
   <link rel="stylesheet" href="premium-dark.css?v=1">
   <link rel="stylesheet" href="ui-polish.css?v=1">
-  <link rel="stylesheet" href="redesign.css?v=8">
+  <link rel="stylesheet" href="redesign.css?v=9">
   <link rel="stylesheet" href="pwa.css?v=2">
 </head>
 <body>
@@ -395,11 +395,6 @@
             </div>
             <p class="welcome-subtitle welcome-greeting" id="welcome-greeting">Чем помочь сегодня?</p>
             <p class="welcome-description" data-i18n="Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.">Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.</p>
-            <div class="welcome-auth-gate free-limit-notice" id="free-limit-notice" role="status" hidden>
-              <div class="welcome-auth-gate-copy">
-                <p data-i18n="Бесплатный стартовый пакет для этого устройства уже был использован. Выберите подходящий тариф для продолжения работы">Бесплатный стартовый пакет для этого устройства уже был использован. Выберите подходящий тариф для продолжения работы</p>
-              </div>
-            </div>
             <div class="welcome-auth-gate" id="welcome-auth-gate" hidden>
               <div class="welcome-auth-gate-copy">
                 <strong data-i18n="Начните с аккаунта">Начните с аккаунта</strong>
@@ -488,6 +483,7 @@
             </div>
           </div>
         </form>
+        <p class="free-starter-offer" id="free-starter-offer" data-i18n="200 000 бесплатных токенов после регистрации">200 000 бесплатных токенов после регистрации</p>
         <div class="composer-meta">
           <output class="composer-counter" id="composer-counter" for="message-input" aria-label="Примерный размер сообщения в токенах">0 / 14 000 tokens</output>
         </div>
@@ -580,7 +576,7 @@
       <div class="plan-comparison">
         <article class="plan-card active">
           <div class="plan-card-head"><strong>Free</strong><span>0 ₽</span></div>
-          <p>Стартовый бесплатный пакет активируется сразу после регистрации и расходуется в зависимости от длины диалогов, прикреплённых файлов, изображений и сложности задач (включая код и глубокое мышление).</p>
+          <p>Стартовый бесплатный пакет — 200 000 токенов после регистрации. Он расходуется в зависимости от длины диалогов, прикреплённых файлов, изображений и сложности задач (включая код и глубокое мышление).</p>
           <small>Reader/поиск: 6 000 символов · Контекст: 16 000 токенов</small>
           <em>Текущий тариф</em>
         </article>
@@ -600,7 +596,7 @@
       <div class="legal-content">
         <h3>Правила Free</h3>
         <ul>
-          <li>Стартовый бесплатный пакет активируется сразу после регистрации и расходуется в зависимости от длины диалогов, прикреплённых файлов, изображений и сложности задач (включая код и глубокое мышление).</li>
+          <li>Стартовый бесплатный пакет — 200 000 токенов после регистрации. Он расходуется в зависимости от длины диалогов, прикреплённых файлов, изображений и сложности задач (включая код и глубокое мышление).</li>
           <li>Расход начинается с первого запроса; фактический объём зависит от контекста и выбранных режимов.</li>
           <li>Свой системный промпт: 0 / 1 000 символов.</li>
           <li>Одновременный поток только один на браузерную сессию.</li>
@@ -818,7 +814,10 @@
             <input class="auth-consent-checkbox" id="register-consent" name="consent" type="checkbox" required>
             <span class="auth-consent-text">Я принимаю условия <a href="offer.html" target="_blank" rel="noopener noreferrer">Публичной оферты</a>, <a href="privacy.html" target="_blank" rel="noopener noreferrer">Политики конфиденциальности</a> и даю <a href="consent.html" target="_blank" rel="noopener noreferrer">Согласие на обработку персональных данных</a></span>
           </label>
-          <button class="primary-button auth-submit" type="submit" data-i18n="Создать аккаунт">Создать аккаунт</button>
+          <button class="primary-button auth-submit auth-register-submit" type="submit">
+            <span data-i18n="Создать аккаунт">Создать аккаунт</span>
+            <span class="auth-submit-offer" data-i18n="200 000 токенов бесплатно">200 000 токенов бесплатно</span>
+          </button>
           <p class="auth-switch"><span data-i18n="Уже есть аккаунт?">Уже есть аккаунт?</span><button type="button" data-auth-switch="login" data-i18n="Войти">Войти</button></p>
         </form>
       </div>
@@ -1125,7 +1124,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
   <script defer src="code-tools.js?v=1"></script>
-  <script defer src="app.js?v=135"></script>
+  <script defer src="app.js?v=136"></script>
   <script defer src="code-lab.js?v=2"></script>
   <script defer src="code-studio.js?v=4"></script>
 </body>

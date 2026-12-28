@@ -886,6 +886,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Нет аккаунта?': 'Don\'t have an account?',
     'Уже есть аккаунт?': 'Already have an account?',
     'Создать аккаунт': 'Create account',
+    '200 000 токенов бесплатно': '200,000 free tokens',
+    '200 000 бесплатных токенов после регистрации': '200,000 free tokens after registration',
     'Войти': 'Sign in',
     'Демо-режим: аккаунт и хеш пароля хранятся только в этом браузере.': 'Demo mode: the account and password hash are stored only in this browser.',
     'Аккаунт, тариф, лимиты и история диалогов синхронизируются на защищённом сервере в РФ (152-ФЗ).': 'Account, plan, limits, and chat history are synchronized on a secure server in Russia (152-FZ).',
@@ -905,7 +907,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Введите пароль.': 'Enter your password.',
     'Введите корректный email.': 'Enter a valid email address.',
     'Пожалуйста, используйте основной почтовый ящик (Яндекс, Mail.ru, Gmail, VK, Rambler, iCloud, Outlook и др.). Временные почты не поддерживаются.': 'Please use your primary email account (Yandex, Mail.ru, Gmail, VK, Rambler, iCloud, Outlook, etc.). Temporary emails are not supported.',
-    'Бесплатный стартовый пакет для этого устройства уже был использован. Выберите подходящий тариф для продолжения работы': 'The free starter package for this device has already been used. Choose a suitable plan to continue.',
     'Пароль должен содержать не менее 8 символов.': 'Password must contain at least 8 characters.',
     'Пароли не совпадают.': 'Passwords do not match.',
     'Аккаунт с этим почтовым ящиком уже существует. Войдите в него или восстановите доступ.': 'An account with this email already exists. Sign in or recover access.',
@@ -1120,7 +1121,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     welcomeHeroScene: $('welcome-hero-scene'),
     welcomeGreeting: $('welcome-greeting'),
     welcomeAuthGate: $('welcome-auth-gate'),
-    freeLimitNotice: $('free-limit-notice'),
     onboardingPanel: $('onboarding-panel'),
     onboardingClose: $('onboarding-close'),
     onboardingDone: $('onboarding-done'),
@@ -1140,6 +1140,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     chatForm: $('chat-form'),
     messageInput: $('message-input'),
     composerCounter: $('composer-counter'),
+    freeStarterOffer: $('free-starter-offer'),
     sendButton: $('send-button'),
     attachButton: $('attach-button'),
     attachmentMenu: $('attachment-menu'),
@@ -1348,7 +1349,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const GMAIL_EMAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
   const YANDEX_EMAIL_DOMAINS = new Set(['yandex.ru', 'ya.ru', 'yandex.by', 'yandex.kz', 'yandex.ua', 'yandex.com']);
   const ICLOUD_EMAIL_DOMAINS = new Set(['icloud.com', 'me.com', 'mac.com']);
-  const FREE_LIMIT_BLOCKED_MESSAGE = 'Бесплатный стартовый пакет для этого устройства уже был использован. Выберите подходящий тариф для продолжения работы';
 
   function normalizeEmail(value) {
     return String(value || '').trim().toLowerCase();
@@ -2039,7 +2039,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (refs.profileAuthLogin) refs.profileAuthLogin.hidden = authenticated;
     if (refs.profileAuthRegister) refs.profileAuthRegister.hidden = authenticated;
     if (refs.profileLogout) refs.profileLogout.hidden = !authenticated;
-    renderFreeLimitNotice();
+    if (refs.freeStarterOffer) refs.freeStarterOffer.hidden = authenticated;
   }
 
   function loadSettings() {
@@ -3202,20 +3202,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     refreshIcons();
   }
 
-  function renderFreeLimitNotice() {
-    const session = getAuthSession();
-    const blocked = Boolean(session && session.freeLimitBlocked);
-    if (refs.freeLimitNotice) {
-      refs.freeLimitNotice.hidden = !blocked;
-      const copy = refs.freeLimitNotice.querySelector('p');
-      if (copy) copy.textContent = t(FREE_LIMIT_BLOCKED_MESSAGE);
-    }
-    if (refs.welcomeGreeting) refs.welcomeGreeting.hidden = blocked;
-    return blocked;
-  }
-
   function renderWelcomeGreeting() {
-    const blocked = renderFreeLimitNotice();
     if (!refs.welcomeGreeting) return;
     const session = getAuthSession();
     if (!session) {
@@ -3224,7 +3211,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       refs.welcomeGreeting.textContent = t('Войдите или создайте аккаунт, чтобы начать разговор');
       return;
     }
-    if (blocked) return;
     const hour = new Date().getHours();
     const english = currentLanguage === 'en';
     const greeting = english
