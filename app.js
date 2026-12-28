@@ -3809,6 +3809,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (!githubStatus.connected) {
       const connect = document.createElement('button');
       connect.type = 'button';
+      connect.setAttribute('role', 'menuitem');
       connect.textContent = '🔗 Привязать GitHub';
       connect.addEventListener('click', () => {
         closeChatMoreMenu();
@@ -3829,6 +3830,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     refs.chatMoreMenu.append(current);
     const choose = document.createElement('button');
     choose.type = 'button';
+    choose.setAttribute('role', 'menuitem');
     choose.textContent = 'Выбрать репозиторий';
     choose.addEventListener('click', () => {
       closeChatMoreMenu();
@@ -3837,6 +3839,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     refs.chatMoreMenu.append(choose);
     const toggle = document.createElement('button');
     toggle.type = 'button';
+    toggle.setAttribute('role', 'menuitem');
     toggle.className = githubAgentEnabled ? 'active' : '';
     toggle.setAttribute('aria-pressed', String(githubAgentEnabled));
     toggle.textContent = `🤖 Агент (работа с GitHub)${githubAgentEnabled ? ' · вкл' : ''}`;
@@ -3847,6 +3850,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     refs.chatMoreMenu.append(toggle);
     const disconnect = document.createElement('button');
     disconnect.type = 'button';
+    disconnect.setAttribute('role', 'menuitem');
     disconnect.textContent = 'Отвязать GitHub';
     disconnect.addEventListener('click', () => {
       closeChatMoreMenu();
@@ -12791,6 +12795,7 @@ body{display:grid;place-items:center;padding:24px}
         closeMobileSidebar();
         closeModelDropdown();
         closeAttachmentMenu();
+        closeChatMoreMenu();
         closeScratchpad();
         toggleProfileMenu(false);
         if (!hadOverlay && isGenerating) stopGeneration();

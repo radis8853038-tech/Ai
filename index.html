@@ -39,6 +39,7 @@
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css?v=2">
   <link rel="stylesheet" href="premium-dark.css?v=1">
+  <link rel="stylesheet" href="ui-polish.css?v=1">
 </head>
 <body>
   <a class="skip-link" href="#conversation" data-i18n="Перейти к диалогу">Перейти к диалогу</a>
@@ -506,8 +507,8 @@
                   <div class="attachment-menu" id="attachment-menu" hidden></div>
                 </div>
                 <div class="attachment-picker chat-more-picker">
-                  <button class="attach-button chat-more-button" id="chat-more-button" type="button" aria-label="Дополнительные инструменты" data-i18n-aria-label="Дополнительные инструменты" title="Дополнительные инструменты" data-i18n-title="Дополнительные инструменты" aria-expanded="false">•••</button>
-                  <div class="attachment-menu chat-more-menu" id="chat-more-menu" hidden></div>
+                  <button class="attach-button chat-more-button" id="chat-more-button" type="button" aria-label="Дополнительные инструменты" data-i18n-aria-label="Дополнительные инструменты" title="Дополнительные инструменты" data-i18n-title="Дополнительные инструменты" aria-haspopup="menu" aria-controls="chat-more-menu" aria-expanded="false">•••</button>
+                  <div class="attachment-menu chat-more-menu" id="chat-more-menu" role="menu" aria-label="Дополнительные инструменты" hidden></div>
                 </div>
               </div>
             </div>
@@ -1150,7 +1151,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
   <script defer src="code-tools.js?v=1"></script>
-  <script defer src="app.js?v=127"></script>
+  <script defer src="app.js?v=128"></script>
   <script defer src="code-lab.js?v=2"></script>
   <script defer src="code-studio.js?v=3"></script>
 </body>
