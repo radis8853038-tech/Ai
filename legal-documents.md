@@ -40,9 +40,7 @@
 
 ```html
 <footer class="site-legal-footer" aria-label="Правовая информация">
-  <p>Quasar AI · Оператор/Исполнитель: плательщик налога на профессиональный доход (самозанятый) Вахитов Радис Ренатович · ИНН 165130804891 · Республика Татарстан, г. Нижнекамск</p>
-  <p>Сайт: <a href="https://myquasar.ru/">https://myquasar.ru</a> · Поддержка: <a href="mailto:support@myquasar.ru">support@myquasar.ru</a> · Редакция: 28.12.2026</p>
-  <p><a href="privacy.html" target="_blank" rel="noopener noreferrer">Конфиденциальность</a> · <a href="offer.html" target="_blank" rel="noopener noreferrer">Оферта</a> · <a href="consent.html" target="_blank" rel="noopener noreferrer">Согласие на ПДн</a></p>
+  <p>Quasar AI · Поддержка: <a href="mailto:support@myquasar.ru">support@myquasar.ru</a> · <a href="privacy.html" target="_blank" rel="noopener noreferrer">Конфиденциальность</a> · <a href="offer.html" target="_blank" rel="noopener noreferrer">Оферта</a> · <a href="consent.html" target="_blank" rel="noopener noreferrer">Согласие на ПДн</a></p>
 </footer>
 ```
 
