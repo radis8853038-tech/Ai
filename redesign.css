@@ -1311,3 +1311,230 @@
 :root[data-theme] .new-chat-button {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
 }
+
+:root[data-theme] body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+:root[data-theme] ::selection {
+  background: var(--selection) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme] :focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 3px !important;
+}
+
+:root[data-theme] ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+:root[data-theme] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:root[data-theme] ::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+:root[data-theme] .sidebar {
+  border-right-width: 1px !important;
+  border-right-style: solid !important;
+  border-right-color: var(--border) !important;
+  background: var(--sidebar-bg) !important;
+}
+
+:root[data-theme] .topbar {
+  border-bottom-width: 1px !important;
+  border-bottom-style: solid !important;
+  border-bottom-color: var(--border) !important;
+  background: var(--topbar-bg) !important;
+  box-shadow: 0 1px 0 var(--border) !important;
+}
+
+:root[data-theme] .sidebar-nav-button,
+:root[data-theme] .chat-item {
+  border: 1px solid transparent !important;
+  border-radius: 12px !important;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease !important;
+}
+
+:root[data-theme] .sidebar-nav-button:hover:not(:disabled),
+:root[data-theme] .chat-item:hover:not(:disabled) {
+  border-color: var(--border-strong) !important;
+  background: var(--surface-hover) !important;
+  color: var(--text) !important;
+  transform: translateY(-1px) !important;
+}
+
+:root[data-theme] .chat-item.active {
+  border-color: var(--border-strong) !important;
+  background: var(--accent-soft) !important;
+  box-shadow: inset 3px 0 0 var(--accent) !important;
+}
+
+:root[data-theme] .sidebar-nav-count,
+:root[data-theme] .count-badge {
+  border-radius: 999px !important;
+  background: var(--surface-soft) !important;
+  color: var(--muted) !important;
+}
+
+:root[data-theme] .new-chat-button {
+  border-radius: 14px !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14) !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+:root[data-theme] .new-chat-button:hover:not(:disabled) {
+  transform: translateY(-1px) !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.18) !important;
+}
+
+:root[data-theme] .welcome-content {
+  max-width: 760px !important;
+}
+
+:root[data-theme] .welcome-subtitle {
+  letter-spacing: -0.03em !important;
+}
+
+:root[data-theme] .welcome-description {
+  color: var(--muted) !important;
+  line-height: 1.65 !important;
+}
+
+:root[data-theme] .welcome-features > span,
+:root[data-theme] .prompt-card {
+  border: 1px solid var(--border) !important;
+  border-radius: 16px !important;
+  background: var(--surface-soft) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06) !important;
+  transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+:root[data-theme] .prompt-card:hover {
+  border-color: var(--border-strong) !important;
+  background: var(--surface-hover) !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.12) !important;
+  transform: translateY(-2px) !important;
+}
+
+:root[data-theme] .prompt-card::before,
+:root[data-theme] .prompt-card::after {
+  display: none !important;
+}
+
+:root[data-theme] .message-list {
+  max-width: 860px !important;
+}
+
+:root[data-theme] .message {
+  gap: 12px !important;
+}
+
+:root[data-theme] .markdown-body {
+  letter-spacing: -0.01em !important;
+  text-wrap: pretty !important;
+}
+
+:root[data-theme] .user-text {
+  line-height: 1.6 !important;
+}
+
+:root[data-theme] .message-time {
+  letter-spacing: 0.02em !important;
+}
+
+:root[data-theme] .message-action {
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease, transform 0.2s ease !important;
+}
+
+:root[data-theme] .message-action svg {
+  width: 14px;
+  height: 14px;
+}
+
+:root[data-theme] .composer-box {
+  border: 1px solid var(--border-strong) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+:root[data-theme] .composer-box:focus-within {
+  border-color: var(--accent) !important;
+}
+
+:root[data-theme] .composer-input-row textarea {
+  color: var(--text) !important;
+  caret-color: var(--accent) !important;
+}
+
+:root[data-theme] .composer-input-row textarea::placeholder {
+  color: var(--muted) !important;
+  opacity: 0.8 !important;
+}
+
+:root[data-theme] .mode-button,
+:root[data-theme] .attach-button,
+:root[data-theme] .icon-button {
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease, transform 0.2s ease !important;
+}
+
+:root[data-theme] .mode-button:hover:not(:disabled),
+:root[data-theme] .attach-button:hover:not(:disabled) {
+  transform: translateY(-1px) !important;
+}
+
+:root[data-theme] .send-button:not(.stop) {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16) !important;
+}
+
+:root[data-theme] .attachment-menu,
+:root[data-theme] .chat-more-menu,
+:root[data-theme] .model-dropdown,
+:root[data-theme] .modal-card {
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 16px !important;
+  background: var(--modal-bg) !important;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.22) !important;
+}
+
+:root[data-theme="light"] .attachment-menu,
+:root[data-theme="light"] .chat-more-menu,
+:root[data-theme="light"] .model-dropdown,
+:root[data-theme="light"] .modal-card {
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.12) !important;
+}
+
+.message-attachment-gallery .message-attachment-image {
+  filter: saturate(1.08);
+}
+
+.message-attachment-gallery .message-attachment-image:hover {
+  filter: saturate(1.16);
+}
+
+:root[data-theme="dark"]:not(.amoled-mode) .welcome-features > span,
+:root[data-theme="dark"]:not(.amoled-mode) .prompt-card {
+  background: #1C1E22 !important;
+}
+
+:root[data-theme="dark"]:not(.amoled-mode) .prompt-card:hover {
+  background: #22252A !important;
+}
+
+:root[data-theme="light"] .welcome-features > span,
+:root[data-theme="light"] .prompt-card {
+  background: #F3F4F6 !important;
+}
+
+:root[data-theme="light"] .prompt-card:hover {
+  background: #E5E7EB !important;
+}
