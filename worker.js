@@ -107,7 +107,7 @@ function forwardAbortSignal(signal, controller) {
 }
 
 const SITE_READER_TIMEOUT_MS = 12000;
-const SITE_READER_DIRECT_TIMEOUT_MS = 10000;
+const SITE_READER_DIRECT_TIMEOUT_MS = 20000;
 const SITE_READER_MIN_TEXT_CHARACTERS = 250;
 const READER_SERVER_TIMEOUT_MS = 8000;
 const READER_DNS_TIMEOUT_MS = 5000;
@@ -456,11 +456,18 @@ async function fetchSitePage(initialUrl, requestSignal, options = {}) {
   }
   const blocked = errors.some((error) => [403, 451].includes(Number(error.status))
     || /HTTP\s*(403|451)|captcha|authorization|payment|paid|subscription/i.test(String(error.message || '')));
-  throw siteReaderError(
+  const failure = siteReaderError(
     blocked ? 'Страница закрыта от автоматического чтения. Скопируйте текст вручную.' : 'Не удалось прочитать страницу через доступные каналы',
     502,
     blocked ? 'READER_UNAVAILABLE' : 'SITE_READ_FAILED'
   );
+  failure.channels = errors.map((error, index) => ({
+    channel: index + 1,
+    code: error.code || 'SITE_FETCH_FAILED',
+    status: Number(error.status) || null,
+    message: String(error.message || '').slice(0, 200)
+  }));
+  throw failure;
 }
 
 async function handleSiteRead(request, payload, jsonResponse, limits = TIER_LIMITS[ACTIVE_TIER], env = {}) {
@@ -476,7 +483,8 @@ async function handleSiteRead(request, payload, jsonResponse, limits = TIER_LIMI
     }
     return jsonResponse({
       error: error.message || 'Не удалось прочитать сайт',
-      code: error.code || 'SITE_FETCH_FAILED'
+      code: error.code || 'SITE_FETCH_FAILED',
+      channels: Array.isArray(error.channels) ? error.channels : []
     }, error.status || 502);
   }
 }

@@ -7812,6 +7812,7 @@ body{display:grid;place-items:center;padding:24px}
       error.code = serverError && serverError.code ? serverError.code : `HTTP_${response.status}`;
       error.status = response.status;
       error.serverMessage = message;
+      if (data && Array.isArray(data.channels)) error.channels = data.channels;
       throw error;
     }
     return data;
