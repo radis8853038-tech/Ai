@@ -856,26 +856,39 @@ const ROBOKASSA_PLANS = {
   pro: { amount: '349.00', description: 'Quasar AI — Quasar Pro на 30 дней' }
 };
 
+function cleanEnv(value) {
+  let cleaned = String(value ?? '').trim();
+  for (let i = 0; i < 4; i += 1) {
+    const next = cleaned.replace(/^["'\[]+/, '').replace(/["'\]]+$/, '').trim();
+    if (next === cleaned) break;
+    cleaned = next;
+  }
+  return cleaned;
+}
+
 function robokassaConfig() {
-  const merchantLogin = String(process.env.ROBOKASSA_MERCHANT_LOGIN || '').trim();
-  const pass1 = String(process.env.ROBOKASSA_PASS1 || '');
-  const pass2 = String(process.env.ROBOKASSA_PASS2 || '');
-  const algo = String(process.env.ROBOKASSA_HASH_ALGO || '').trim().toLowerCase();
+  const merchantLogin = cleanEnv(process.env.ROBOKASSA_LOGIN) || cleanEnv(process.env.ROBOKASSA_MERCHANT_LOGIN);
+  const pass1 = cleanEnv(process.env.ROBOKASSA_PASS1);
+  const pass2 = cleanEnv(process.env.ROBOKASSA_PASS2);
+  const algo = (cleanEnv(process.env.ROBOKASSA_HASH_ALGO) || 'md5').toLowerCase();
+  const isTest = cleanEnv(process.env.ROBOKASSA_IS_TEST) === '1';
   if (!merchantLogin || !pass1 || !pass2 || !algo) return null;
   try {
     crypto.createHash(algo);
   } catch {
     return null;
   }
-  return { merchantLogin, pass1, pass2, algo, isTest: process.env.ROBOKASSA_IS_TEST === '1' };
+  return { merchantLogin, pass1, pass2, algo, isTest };
 }
 
-function robokassaSignature(value, algo) {
-  return crypto.createHash(algo).update(value).digest('hex');
+function robokassaSignature(value, algo = 'md5') {
+  const hashAlgorithm = String(algo || 'md5').toLowerCase();
+  const hash = hashAlgorithm === 'md5' ? crypto.createHash('md5') : crypto.createHash(hashAlgorithm);
+  return hash.update(value).digest('hex').toLowerCase();
 }
 
 function robokassaClean(value) {
-  return String(value ?? '').trim().replace(/^["']|["']$/g, '').trim();
+  return cleanEnv(value);
 }
 
 function robokassaShpEntries(params) {
@@ -896,9 +909,8 @@ function robokassaText(res, status, text) {
 }
 
 function robokassaAmountEquals(left, right) {
-  const a = Number(left);
-  const b = Number(right);
-  return Number.isFinite(a) && Number.isFinite(b) && a.toFixed(2) === b.toFixed(2);
+  const amount = String(right ?? '');
+  return /^\d+\.\d{2}$/.test(amount) && String(left ?? '') === amount;
 }
 
 function activateRobokassaPayment(payment) {
@@ -1168,7 +1180,7 @@ function handleRobokassaResult(req, res) {
     })();
     if (result.error === 'unknown') return robokassaText(res, 404, 'unknown payment');
     if (result.error) return robokassaText(res, 400, 'bad request');
-    return robokassaText(res, 200, `OK${numericInvId}`);
+    return robokassaText(res, 200, `OK${invId}`);
   } catch {
     return robokassaText(res, 500, 'error');
   }
