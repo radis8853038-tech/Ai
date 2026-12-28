@@ -497,6 +497,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Новый диалог': 'New chat',
     'онлайн': 'online',
     'офлайн': 'offline',
+    'Медленно': 'Slow',
     'Отправить сообщение (Ctrl+Enter)': 'Send message (Ctrl+Enter)',
     'Закрыть окно, меню или остановить генерацию': 'Close window, menu or stop generation',
     'Соединение потеряно. Вы офлайн.': 'Connection lost. You are offline.',
@@ -5502,6 +5503,8 @@ body{display:grid;place-items:center;padding:24px}
     refs.gatewayStatus.dataset.status = normalized;
     refs.gatewayStatus.setAttribute('aria-label', labels[normalized]);
     refs.gatewayStatus.title = labels[normalized];
+    const statusText = refs.gatewayStatus.querySelector('.gateway-status-text');
+    if (statusText) statusText.textContent = t(normalized === 'online' ? 'онлайн' : normalized === 'degraded' ? 'Медленно' : 'офлайн');
   }
 
   function refreshGatewayIndicator() {
@@ -11138,6 +11141,7 @@ body{display:grid;place-items:center;padding:24px}
         else setMode(button.dataset.mode);
       });
     });
+    if (refs.siteReaderToggle) refs.siteReaderToggle.addEventListener('click', () => setSiteReader(!siteReaderEnabled));
     ['wheel', 'touchstart', 'pointerdown'].forEach((type) => {
       refs.messageList.addEventListener(type, holdThinkingAutoScroll, { passive: true });
     });

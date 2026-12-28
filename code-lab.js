@@ -195,6 +195,69 @@
     };
   }
 
+  function sortJsonKeys(value) {
+    if (Array.isArray(value)) return value.map(sortJsonKeys);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortJsonKeys(value[key])]));
+    }
+    return value;
+  }
+
+  function flattenJson(value) {
+    const result = {};
+    let entries = 0;
+    const walk = (current, path) => {
+      if (current && typeof current === 'object') {
+        const children = Array.isArray(current)
+          ? current.map((item, index) => [String(index), item])
+          : Object.entries(current);
+        if (!children.length && path) result[path] = {};
+        children.forEach(([key, item]) => walk(item, path ? `${path}.${key}` : key));
+        return;
+      }
+      entries += 1;
+      if (entries > 5000) throw new Error('Слишком большой JSON для flatten');
+      result[path] = current;
+    };
+    walk(value, '');
+    return result;
+  }
+
+  function detailedCodeStats(value) {
+    const source = asText(value);
+    const lines = source ? source.split('\n') : [];
+    const nonEmptyLines = lines.filter((line) => line.trim()).length;
+    const wordsList = words(source);
+    return {
+      ...codeStats(source),
+      nonEmptyLines,
+      maxLineLength: lines.reduce((maximum, line) => Math.max(maximum, line.length), 0),
+      averageLineLength: lines.length ? Math.round(lines.reduce((sum, line) => sum + line.length, 0) / lines.length) : 0,
+      uniqueWords: new Set(wordsList.map((word) => word.toLocaleLowerCase())).size
+    };
+  }
+
+  function relativeLuminance(value) {
+    const hex = normalizeHex(value);
+    const channels = [0, 2, 4].map((offset) => {
+      const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+      return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+  }
+
+  function colorContrast(first, second) {
+    const firstLuminance = relativeLuminance(first);
+    const secondLuminance = relativeLuminance(second);
+    const ratio = (Math.max(firstLuminance, secondLuminance) + 0.05) / (Math.min(firstLuminance, secondLuminance) + 0.05);
+    return {
+      ratio: Number(ratio.toFixed(2)),
+      aaNormal: ratio >= 4.5,
+      aaLarge: ratio >= 3,
+      aaaNormal: ratio >= 7
+    };
+  }
+
   function sqlEscape(value) {
     return `'${asText(value).replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
   }
@@ -215,18 +278,25 @@
 
   const CODE_LAB_TOOLS = [
     tool('json-minify', 'JSON minify', 'Сжать JSON без потери данных.', [input('JSON', '{"a":1}')], [action('Минифицировать', (values) => JSON.stringify(JSON.parse(required(values[0]))))]),
-    tool('json-validate', 'JSON validate', 'Проверить синтаксис JSON.', [input('JSON', '{"a":1}')], [action('Проверить', (values) => { JSON.parse(required(values[0])); return 'Valid JSON'; })]),
-    tool('json-query', 'JSON query', 'Получить значение по простому path a.b.0.', [input('JSON', '{"a":{"b":[1,2]}}'), input('Path', 'a.b.1')], [action('Найти', (values) => {
-      let current = JSON.parse(required(values[0]));
-      const path = asText(values[1]).trim();
-      if (path) {
-        for (const key of path.split('.')) {
-          if (current === null || current === undefined || !(key in Object(current))) throw new Error('Path not found');
-          current = current[key];
+    tool('json-validate', 'JSON validate', 'Проверить, форматировать и отсортировать JSON.', [input('JSON', '{"a":1}')], [
+      action('Проверить', (values) => { JSON.parse(required(values[0])); return 'Valid JSON'; }),
+      action('Pretty print', (values) => JSON.stringify(JSON.parse(required(values[0])), null, 2)),
+      action('Sort keys', (values) => json(sortJsonKeys(JSON.parse(required(values[0])))))
+    ]),
+    tool('json-query', 'JSON query', 'Найти значение по path a.b.0 или сплющить JSON.', [input('JSON', '{"a":{"b":[1,2]}}'), input('Path', 'a.b.1')], [
+      action('Найти', (values) => {
+        let current = JSON.parse(required(values[0]));
+        const path = asText(values[1]).trim();
+        if (path) {
+          for (const key of path.split('.')) {
+            if (current === null || current === undefined || !(key in Object(current))) throw new Error('Path not found');
+            current = current[key];
+          }
         }
-      }
-      return json(current);
-    })]),
+        return json(current);
+      }),
+      action('Flatten', (values) => json(flattenJson(JSON.parse(required(values[0])))))
+    ]),
     tool('json-to-csv', 'JSON → CSV', 'Преобразовать массив объектов в CSV.', [input('JSON array', '[{"a":1,"b":"x"}]')], [action('В CSV', (values) => {
       const rows = JSON.parse(required(values[0]));
       if (!Array.isArray(rows)) throw new Error('Ожидается массив объектов');
@@ -265,12 +335,22 @@
       action('snake_case', (values) => words(values[0]).map((word) => word.toLowerCase()).join('_')),
       action('kebab-case', (values) => words(values[0]).map((word) => word.toLowerCase()).join('-'))
     ]),
-    tool('text-diff', 'Text diff', 'Построчный diff до 300 строк с каждой стороны.', [input('Before', 'a\nb'), input('After', 'a\nc')], [action('Сравнить', (values) => diffLines(values[0], values[1]))]),
+    tool('text-diff', 'Text diff', 'Построчный diff до 300 строк с каждой стороны.', [input('Before', 'a\nb'), input('After', 'a\nc')], [
+      action('Сравнить', (values) => diffLines(values[0], values[1])),
+      action('Reverse diff', (values) => diffLines(values[1], values[0]))
+    ]),
     tool('sha256', 'SHA-256 hash', 'Хеш строки через Web Crypto.', [input('Text', 'Quasar')], [action('SHA-256', (values) => sha256(values[0]))]),
     tool('uuid', 'UUID v4 generator', 'Сгенерировать локальный UUID.', [], [action('Сгенерировать', () => uuid())]),
     tool('jwt-decode', 'JWT payload decoder', 'Декодировать payload JWT без проверки подписи.', [input('JWT', 'header.payload.signature')], [action('Декодировать', (values) => decodeJwt(values[0]))]),
-    tool('color-convert', 'Color converter', 'HEX ↔ RGB conversion.', [input('Color', '#ff6433')], [action('HEX → RGB', (values) => hexToRgb(values[0])), action('RGB → HEX', (values) => rgbToHex(values[0]))]),
-    tool('code-stats', 'Code statistics', 'Строки, символы, слова и оценка токенов.', [input('Code', 'const a = 1;')], [action('Посчитать', (values) => codeStats(values[0]))]),
+    tool('color-convert', 'Color converter', 'HEX ↔ RGB и проверка WCAG contrast.', [input('Color', '#ff6433'), input('Second color', '#000000')], [
+      action('HEX → RGB', (values) => hexToRgb(values[0])),
+      action('RGB → HEX', (values) => rgbToHex(values[0])),
+      action('Contrast ratio', (values) => colorContrast(values[0], values[1]))
+    ]),
+    tool('code-stats', 'Code statistics', 'Базовая и подробная статистика кода.', [input('Code', 'const a = 1;')], [
+      action('Посчитать', (values) => codeStats(values[0])),
+      action('Detailed stats', (values) => detailedCodeStats(values[0]))
+    ]),
     tool('sql-escape', 'SQL string escape', 'Экранировать строку для SQL literal.', [input('Value', "O'Reilly")], [action('Escape', (values) => sqlEscape(values[0]))]),
     tool('lorem-ipsum', 'Lorem ipsum', 'Сгенерировать 1–10 абзацев.', [input('Paragraphs', '2', '2')], [action('Сгенерировать', (values) => loremIpsum(values[0]))])
   ];
@@ -370,6 +450,31 @@
     }
   }
 
+  async function copyCodeLabOutput() {
+    const output = $('code-lab-output');
+    const button = $('code-lab-copy-output');
+    if (!output || !output.textContent) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(output.textContent);
+      } else {
+        const helper = document.createElement('textarea');
+        helper.value = output.textContent;
+        document.body.append(helper);
+        helper.select();
+        document.execCommand('copy');
+        helper.remove();
+      }
+      if (button) {
+        const label = button.textContent;
+        button.textContent = 'Copied';
+        setTimeout(() => { button.textContent = label; }, 1200);
+      }
+    } catch (error) {
+      if (button) button.textContent = 'Copy failed';
+    }
+  }
+
   function openCodeLab(toolId) {
     const modal = $('code-lab-modal');
     if (!modal) return;
@@ -394,6 +499,8 @@
       if (actionButton) runActiveAction(Number(actionButton.dataset.codeLabAction));
     });
     $('code-lab-search')?.addEventListener('input', (event) => renderToolList(event.target.value));
+    $('code-lab-copy-output')?.addEventListener('click', copyCodeLabOutput);
+    $('code-lab-reset-tool')?.addEventListener('click', () => { if (activeTool) renderTool(activeTool); });
     window.addEventListener('quasar:open-code-lab', (event) => openCodeLab(event.detail?.toolId));
   }
 
