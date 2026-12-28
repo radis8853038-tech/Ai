@@ -30,4 +30,11 @@ if [[ "$last_package" != "$current_package" || "$last_lock" != "$current_lock" ]
     npm install --omit=dev --no-audit --no-fund
 fi
 systemctl restart "$SERVICE_NAME"
+if [[ ${EUID} -eq 0 && -d /etc/nginx/snippets ]] && command -v nginx >/dev/null 2>&1; then
+    if ! cmp -s "$SERVER_DIR/nginx-api.conf" /etc/nginx/snippets/myquasar-api.conf; then
+        install -m 644 "$SERVER_DIR/nginx-api.conf" /etc/nginx/snippets/myquasar-api.conf
+        nginx -t
+        systemctl reload nginx
+    fi
+fi
 printf '%s\t%s\t%s\n' "$current_head" "$current_package" "$current_lock" > "$STATE_FILE"

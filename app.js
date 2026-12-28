@@ -293,9 +293,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       label: 'Quasar Pro',
       price: '349 ₽ / 30 дней',
       durationMs: 30 * 24 * 60 * 60 * 1000,
-      quickLimit: 30,
-      coderLimit: 10,
-      thinkLimit: 5,
+      quickLimit: 40,
+      coderLimit: 12,
+      thinkLimit: 7,
       uploadLimit: 50,
       customPromptLimit: 5000,
       siteBudgetCharacters: 16000,
@@ -736,11 +736,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Идеально для срочной задачи или учёбы': 'Perfect for an urgent task or study',
     'Подключить за 99 ₽': 'Get access for ₽99',
     '60 обычных · 15 Coder · 10 DeepThink на 48 часов': '60 regular · 15 Coder · 10 DeepThink for 48 hours',
-    '30 обычных · 10 Coder · 5 DeepThink в сутки': '30 regular · 10 Coder · 5 DeepThink daily',
+    '40 обычных · 12 Coder · 7 DeepThink в сутки': '40 regular · 12 Coder · 7 DeepThink daily',
     '💎 Quasar Pro на 30 дней — 349 ₽': '💎 Quasar Pro for 30 days — ₽349',
     'Выгодно': 'Best value',
     'Максимум возможностей, DeepThink и Quasar Coder': 'Maximum features, DeepThink and Quasar Coder',
-    'Выбрать Pro — 349 ₽': 'Choose Pro — ₽349',
+    'Оформить Pro за 349 ₽': 'Get Pro for ₽349',
     'Статистика токенов и времени': 'Token and timing statistics',
     'Статистика ответа': 'Answer statistics',
     'Вход (Контекст запроса)': 'Input (Request context)',
@@ -773,8 +773,16 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Входные токены скорректированы: исключён встроенный системный промпт.': 'Input tokens are adjusted to exclude the built-in system prompt.',
     'Входные токены — локальная оценка без встроенного системного промпта.': 'Input tokens are a local estimate excluding the built-in system prompt.',
     'Выходные токены — локальная оценка.': 'Output tokens are a local estimate.',
-    'Оплата пока не подключена. Кнопки откроют условия выбранного тарифа.': 'Payments are not connected yet. The buttons will open the selected plan terms.',
-    'Оплата пока не подключена. Условия выбранного тарифа открыты.': 'Payments are not connected yet. The selected plan terms are open.',
+    'Оплата через Robokassa. Подтвердите согласие с Офертой и Политикой.': 'Payment via Robokassa. Confirm acceptance of the Offer and Privacy Policy.',
+    'Free активен по умолчанию. Выберите платный тариф для продолжения.': 'Free is active by default. Choose a paid plan to continue.',
+    'Войдите в аккаунт, чтобы оплатить тариф.': 'Sign in to your account to pay for a plan.',
+    'Подтвердите согласие с Офертой и Политикой конфиденциальности.': 'Confirm acceptance of the Offer and Privacy Policy.',
+    'Сессия истекла. Войдите снова и повторите оплату.': 'Your session has expired. Sign in again and retry payment.',
+    'Не удалось открыть платёж Robokassa. Попробуйте ещё раз.': 'Could not open Robokassa payment. Try again.',
+    'Оплата не завершена. Попробуйте ещё раз.': 'Payment was not completed. Try again.',
+    'Платёж получен. Войдите в аккаунт, чтобы проверить тариф.': 'Payment received. Sign in to check your plan.',
+    'Оплата подтверждена. Тариф активирован.': 'Payment confirmed. Your plan is now active.',
+    'Платёж получен. Обновите профиль позже или повторите вход.': 'Payment received. Refresh your profile later or sign in again.',
     'Превышен мягкий лимит: не более 40 запросов в минуту на аккаунт.': 'Soft rate limit exceeded: no more than 40 requests per minute per account.',
     'Доступ по этому домену запрещён сервером. Проверьте адрес сервиса или настройки доступа.': 'Access to this domain is forbidden by the server. Check the service URL or access settings.',
     'Все потоки сейчас заняты. Попробуйте снова чуть позже.': 'All streams are busy. Try again a little later.',
@@ -1128,6 +1136,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     limitsButton: $('limits-button'),
     limitsModal: $('limits-modal'),
     limitExhaustedModal: $('limit-exhausted-modal'),
+    paymentConsentModal: $('payment-consent-modal'),
+    paymentConsentPlan: $('payment-consent-plan'),
+    paymentConsentCheckbox: $('payment-consent-checkbox'),
+    paymentConsentError: $('payment-consent-error'),
+    paymentConsentSubmit: $('payment-consent-submit'),
     legalInfoButton: $('legal-info-button'),
     scratchpadToggle: $('scratchpad-toggle'),
     scratchpadPanel: $('scratchpad-panel'),
@@ -2433,6 +2446,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let suppressServerMemorySync = false;
   let authMode = 'login';
   let authBusy = false;
+  let pendingPaymentPlan = null;
+  let paymentBusy = false;
   if (typeof serverToken !== 'string') serverToken = '';
   if (!serverProfile || typeof serverProfile !== 'object' || Array.isArray(serverProfile)) serverProfile = null;
   if (typeof serverChatsOwner !== 'string') serverChatsOwner = '';
@@ -9882,7 +9897,7 @@ body{display:grid;place-items:center;padding:24px}
     if (subtitle) {
       subtitle.textContent = isPromoActive()
         ? 'Quasar Pro · Безлимит (Promo) активен. Лимиты запросов отключены.'
-        : 'Free активен по умолчанию. Оплата скоро откроется.';
+        : 'Free активен по умолчанию. Выберите платный тариф для продолжения.';
     }
   }
 
@@ -9902,12 +9917,97 @@ body{display:grid;place-items:center;padding:24px}
     openModal('limit-exhausted-modal');
   }
 
-  function selectPaywallPlan(planId) {
+  function setPaymentConsentError(message = '') {
+    if (!refs.paymentConsentError) return;
+    refs.paymentConsentError.textContent = message ? t(message) : '';
+    refs.paymentConsentError.hidden = !message;
+    if (refs.paymentConsentCheckbox) {
+      if (message) refs.paymentConsentCheckbox.setAttribute('aria-invalid', 'true');
+      else refs.paymentConsentCheckbox.removeAttribute('aria-invalid');
+    }
+  }
+
+  function requestPayment(planId) {
+    const plan = QUASAR_PLANS[planId];
+    if (!plan || planId === 'free' || plan.unlimited) return;
+    if (!isServerAuthenticated()) {
+      closeVisibleModals();
+      openAuth('login');
+      showToast('Войдите в аккаунт, чтобы оплатить тариф.', 'info');
+      return;
+    }
+    pendingPaymentPlan = planId;
+    paymentBusy = false;
+    if (refs.paymentConsentCheckbox) refs.paymentConsentCheckbox.checked = false;
+    setPaymentConsentError();
+    if (refs.paymentConsentPlan) refs.paymentConsentPlan.textContent = `${plan.label} · ${plan.price}`;
+    closeVisibleModals();
+    openModal('payment-consent-modal');
+  }
+
+  async function submitPaymentConsent() {
+    if (paymentBusy || !pendingPaymentPlan) return;
+    if (!refs.paymentConsentCheckbox || !refs.paymentConsentCheckbox.checked) {
+      setPaymentConsentError('Подтвердите согласие с Офертой и Политикой конфиденциальности.');
+      return;
+    }
+    const planId = pendingPaymentPlan;
     const plan = QUASAR_PLANS[planId];
     if (!plan) return;
-    closeModal('limit-exhausted-modal');
-    openFreeLimits();
-    showToast(`${plan.label}: ${plan.price}. Оплата пока не подключена. Условия выбранного тарифа открыты.`, 'info');
+    paymentBusy = true;
+    if (refs.paymentConsentSubmit) refs.paymentConsentSubmit.disabled = true;
+    setPaymentConsentError();
+    try {
+      const data = await apiRequest('/pay/robokassa/create', {
+        method: 'POST',
+        body: JSON.stringify({ plan: planId, consent_accepted: true })
+      });
+      const paymentUrl = new URL(data && data.paymentUrl);
+      if (paymentUrl.protocol !== 'https:' || paymentUrl.hostname !== 'auth.robokassa.ru') {
+        throw new Error('INVALID_PAYMENT_URL');
+      }
+      window.location.assign(paymentUrl.href);
+    } catch (error) {
+      paymentBusy = false;
+      if (refs.paymentConsentSubmit) refs.paymentConsentSubmit.disabled = false;
+      const message = error && error.status === 401
+        ? 'Сессия истекла. Войдите снова и повторите оплату.'
+        : error && error.serverMessage
+          ? error.serverMessage
+          : 'Не удалось открыть платёж Robokassa. Попробуйте ещё раз.';
+      setPaymentConsentError(message);
+    }
+  }
+
+  function clearPaymentQuery() {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('payment');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch (error) {}
+  }
+
+  async function handlePaymentReturn() {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('payment');
+    if (status !== 'success' && status !== 'fail') return;
+    clearPaymentQuery();
+    if (status === 'fail') {
+      showToast('Оплата не завершена. Попробуйте ещё раз.', 'warning');
+      return;
+    }
+    if (!isServerAuthenticated()) {
+      showToast('Платёж получен. Войдите в аккаунт, чтобы проверить тариф.', 'info');
+      return;
+    }
+    try {
+      const data = await apiRequest('/user/me');
+      if (!applyServerProfile(data)) throw new Error('INVALID_RESPONSE');
+      renderAll();
+      showToast('Оплата подтверждена. Тариф активирован.', 'success');
+    } catch (error) {
+      showToast('Платёж получен. Обновите профиль позже или повторите вход.', 'info');
+    }
   }
 
   function duplicateChat(chatId) {
@@ -10968,15 +11068,14 @@ body{display:grid;place-items:center;padding:24px}
     refs.limitsButton.addEventListener('click', openFreeLimits);
     if (refs.limitsModal) refs.limitsModal.addEventListener('click', (event) => {
       const button = event.target.closest('[data-plan-info]');
-      if (!button) return;
-      const plan = QUASAR_PLANS[button.dataset.planInfo];
-      if (!plan) return;
-      showToast(`${plan.label}: ${plan.price}. Оплата скоро откроется; лимиты и условия будут доступны после запуска платежей.`, 'info');
+      if (button) requestPayment(button.dataset.planInfo);
     });
     if (refs.limitExhaustedModal) refs.limitExhaustedModal.addEventListener('click', (event) => {
       const button = event.target.closest('[data-paywall-plan]');
-      if (button) selectPaywallPlan(button.dataset.paywallPlan);
+      if (button) requestPayment(button.dataset.paywallPlan);
     });
+    if (refs.paymentConsentSubmit) refs.paymentConsentSubmit.addEventListener('click', submitPaymentConsent);
+    if (refs.paymentConsentCheckbox) refs.paymentConsentCheckbox.addEventListener('change', () => setPaymentConsentError());
     if (refs.projectsToggle) refs.projectsToggle.addEventListener('click', () => {
       projectsCollapsed = !projectsCollapsed;
       writeStorage('quasar_projects_collapsed_v1', projectsCollapsed);
@@ -12597,6 +12696,7 @@ body{display:grid;place-items:center;padding:24px}
     applySettings();
     workspaceSyncReady = true;
     if (serverToken) loadServerData();
+    handlePaymentReturn();
     activityTimer = setInterval(() => {
       resetUsageIfNeeded();
       renderProfile();
