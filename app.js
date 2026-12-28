@@ -318,7 +318,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     unlimited: true
   };
   const ACTIVE_PLAN = 'free';
-  const FREE_STARTER_PACKAGE_MESSAGE = 'Стартовый бесплатный пакет активируется сразу после регистрации и расходуется в зависимости от длины диалогов, прикреплённых файлов, изображений и сложности задач (включая код и глубокое мышление).';
   const FREE_TOKEN_POOL_LOW_MESSAGE = 'Бесплатный стартовый пакет подходит к концу';
   const FREE_BONUS_PERIOD_MS = 45 * 24 * 60 * 60 * 1000;
   const UPLOAD_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -716,7 +715,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Проверяю полноту ответа...': 'Checking answer completeness...',
     'Завершаю рассуждение...': 'Completing reasoning...',
     'Формирую итог...': 'Forming the conclusion...',
-    'Стартовый бесплатный пакет активируется сразу после регистрации и расходуется в зависимости от длины диалогов, прикреплённых файлов, изображений и сложности задач (включая код и глубокое мышление).': 'The starter free package activates immediately after registration and is consumed depending on dialogue length, attached files, images and task complexity (including code and deep thinking).',
     'Бесплатный стартовый пакет подходит к концу': 'The free starter package is running low',
     'Бесплатный стартовый пакет исчерпан': 'The free starter package has been exhausted',
     'Лимит исчерпан': 'Limit exhausted',
@@ -1132,7 +1130,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     uploadUsageValue: $('upload-usage-value'),
     uploadUsageBar: $('upload-usage-bar'),
     usageBlock: $('usage-block'),
-    freeUsageDescription: $('free-usage-description'),
     planBadge: $('plan-badge'),
     planExpiry: $('plan-expiry'),
     profileCard: $('profile-card'),
@@ -5322,10 +5319,6 @@ body{display:grid;place-items:center;padding:24px}
     const plan = getPlan();
     const freePlan = plan.id === 'free';
     if (refs.usageBlock) refs.usageBlock.classList.toggle('free-token-pool', freePlan);
-    if (refs.freeUsageDescription) {
-      refs.freeUsageDescription.hidden = !freePlan;
-      refs.freeUsageDescription.textContent = t(FREE_STARTER_PACKAGE_MESSAGE);
-    }
     renderFreeTokenPoolNotice();
     refs.planBadge.textContent = plan.unlimited ? 'Quasar Pro · Promo' : plan.name;
     refs.planBadge.title = plan.label;
