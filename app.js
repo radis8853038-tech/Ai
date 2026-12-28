@@ -7617,24 +7617,12 @@ body{display:grid;place-items:center;padding:24px}
     article.className = `message ${message.role === 'user' ? 'user-message' : 'assistant-message'}`;
     article.dataset.messageId = message.id;
     article.dataset.siteStateKey = getMessageSiteStateKey(message);
-    const avatar = document.createElement('div');
-    avatar.className = `message-avatar ${message.role === 'user' ? 'user' : 'assistant'}`;
-    if (message.role === 'user') {
-      avatar.textContent = t('Вы');
-    } else {
-      avatar.innerHTML = QUASAR_LOGO_SVG;
-    }
     const body = document.createElement('div');
     body.className = 'message-body';
-    const meta = document.createElement('div');
-    meta.className = 'message-meta';
-    const author = document.createElement('strong');
-    author.textContent = message.role === 'user' ? t('Вы') : APP_NAME;
     const time = document.createElement('time');
+    time.className = 'message-time';
     time.dateTime = new Date(message.createdAt).toISOString();
     time.textContent = formatTime(message.createdAt);
-    meta.append(author, time);
-    body.append(meta);
     if (message.role === 'user') {
       const bubble = document.createElement('div');
       bubble.className = 'user-bubble';
@@ -7713,7 +7701,7 @@ body{display:grid;place-items:center;padding:24px}
         saveButton.className = 'primary-button';
         saveButton.type = 'submit';
         saveButton.textContent = t('Сохранить и отправить');
-        editActions.append(cancelButton, saveButton);
+        editActions.append(cancelButton, saveButton, time);
         editForm.append(editInput, editActions);
         editForm.addEventListener('submit', saveEditedMessage);
         editForm.addEventListener('keydown', (event) => {
@@ -7743,6 +7731,7 @@ body{display:grid;place-items:center;padding:24px}
         };
         addUserAction('edit-user-message', 'pencil', 'Редактировать сообщение');
         addUserAction('copy-user-message', 'copy', 'Копировать сообщение');
+        actions.append(time);
         body.append(actions);
       }
     } else {
@@ -7876,6 +7865,7 @@ body{display:grid;place-items:center;padding:24px}
         moreWrap.append(moreButton, moreMenu);
         actions.append(moreWrap);
       }
+      actions.append(time);
       content.append(actions);
       if (!streaming && isLast && message.finishReason === 'length') {
         const continueButton = document.createElement('button');
@@ -7906,7 +7896,7 @@ body{display:grid;place-items:center;padding:24px}
         body.append(counters);
       }
     }
-    article.append(avatar, body);
+    article.append(body);
     return article;
   }
 
