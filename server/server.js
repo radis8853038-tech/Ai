@@ -3,6 +3,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const dns = require('node:dns');
+const http = require('node:http');
+const https = require('node:https');
 const express = require('express');
 const Database = require('better-sqlite3');
 const bcrypt = require('bcryptjs');
@@ -37,6 +40,15 @@ const DOTLESS_EMAIL_DOMAINS = new Set(['gmail.com', 'yandex.ru', 'ya.ru']);
 const REGISTRATION_RATE_WINDOW_MS = 10 * 60 * 1000;
 const REGISTRATION_RATE_MAX_ATTEMPTS = 3;
 const FREE_LIMIT_BLOCK_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const READER_TIMEOUT_MS = 8000;
+const READER_MAX_REDIRECTS = 5;
+const READER_MAX_HTML_BYTES = 1500000;
+const READER_MAX_URL_LENGTH = 2048;
+const READER_MIN_TEXT_CHARACTERS = 250;
+const READER_RATE_WINDOW_MS = 60000;
+const READER_RATE_MAX_REQUESTS = 10;
+const READER_BUDGET_CHARACTERS = { free: 6000, day: 12000, pro: 16000 };
+const readerRequestLog = new Map();
 const PLANS = {
   free: {
     id: 'free',
@@ -369,6 +381,177 @@ function httpError(status, code, message) {
   error.status = status;
   error.code = code;
   return error;
+}
+
+function isPrivateReaderIp(address) {
+  const value = String(address || '').toLowerCase().split('%')[0];
+  if (value.includes(':')) {
+    if (value === '::' || value === '::1' || value.startsWith('::ffff:')) return true;
+    const firstHextet = Number.parseInt(value.split(':')[0] || '0', 16);
+    return !(firstHextet >= 0x2000 && firstHextet <= 0x3fff);
+  }
+  const parts = value.split('.');
+  if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part))) return true;
+  const numbers = parts.map(Number);
+  if (numbers.some((part) => part > 255)) return true;
+  const [a, b, c] = numbers;
+  return a === 0 || a === 10 || a === 127 || a >= 224
+    || (a === 100 && b >= 64 && b <= 127)
+    || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168)
+    || (a === 192 && b === 0 && (c === 0 || c === 2))
+    || (a === 192 && b === 88 && c === 99)
+    || (a === 198 && (b === 18 || b === 19))
+    || (a === 198 && b === 51 && c === 100)
+    || (a === 203 && b === 0 && c === 113);
+}
+
+function isPrivateReaderHostname(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.lan') || host.endsWith('.home') || host.endsWith('.corp')) return true;
+  if (host.includes(':') || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return isPrivateReaderIp(host);
+  return false;
+}
+
+function parseReaderUrl(value) {
+  if (typeof value !== 'string' || !value.trim() || value.length > READER_MAX_URL_LENGTH) {
+    throw httpError(400, 'INVALID_READER_URL', 'Некорректная ссылка.');
+  }
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw httpError(400, 'INVALID_READER_URL', 'Некорректная ссылка.');
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw httpError(400, 'INVALID_READER_URL', 'Поддерживаются только публичные HTTP(S) ссылки.');
+  }
+  if (url.port && !['80', '443'].includes(url.port)) {
+    throw httpError(403, 'UNSUPPORTED_READER_PORT', 'Нестандартные порты недоступны.');
+  }
+  if (isPrivateReaderHostname(url.hostname)) {
+    throw httpError(403, 'PRIVATE_SITE_ADDRESS', 'Локальные и приватные адреса недоступны.');
+  }
+  return url;
+}
+
+function decodeReaderEntities(value) {
+  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  return String(value || '').replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (match, entity) => {
+    const normalized = entity.toLowerCase();
+    try {
+      if (normalized.startsWith('#x')) return String.fromCodePoint(Number.parseInt(normalized.slice(2), 16));
+      if (normalized.startsWith('#')) return String.fromCodePoint(Number.parseInt(normalized.slice(1), 10));
+      return entities[normalized] ?? match;
+    } catch {
+      return match;
+    }
+  });
+}
+
+function cleanReaderHtml(html) {
+  return decodeReaderEntities(String(html || '')
+    .replace(/<(script|style|noscript|svg|nav|footer|header)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]+>/g, ' '))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function requestReaderUrl(url) {
+  return new Promise((resolve, reject) => {
+    const transport = url.protocol === 'https:' ? https : http;
+    const request = transport.request(url, {
+      method: 'GET',
+      headers: {
+        'Accept': 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36'
+      },
+      lookup: (hostname, options, callback) => {
+        dns.lookup(hostname, { all: true, verbatim: true }, (error, addresses) => {
+          if (error) return callback(error);
+          const list = Array.isArray(addresses) ? addresses : [{ address: addresses.address, family: addresses.family }];
+          if (!list.length || list.some((item) => isPrivateReaderIp(item.address))) {
+            const privateError = new Error('Private reader address');
+            privateError.code = 'PRIVATE_READER_ADDRESS';
+            return callback(privateError);
+          }
+          if (options && options.all) return callback(null, list);
+          callback(null, list[0].address, list[0].family);
+        });
+      }
+    }, (response) => {
+      const chunks = [];
+      let bytes = 0;
+      response.on('data', (chunk) => {
+        bytes += chunk.length;
+        if (bytes > READER_MAX_HTML_BYTES) {
+          response.destroy();
+          reject(httpError(413, 'READER_TOO_LARGE', 'Страница слишком большая.'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on('end', () => resolve({
+        status: response.statusCode,
+        headers: response.headers,
+        body: Buffer.concat(chunks).toString('utf8')
+      }));
+      response.on('error', reject);
+    });
+    request.setTimeout(READER_TIMEOUT_MS, () => request.destroy(httpError(504, 'READER_TIMEOUT', 'Таймаут чтения страницы.')));
+    request.on('error', (error) => {
+      if (error.status) return reject(error);
+      if (error.code === 'PRIVATE_READER_ADDRESS') return reject(httpError(403, 'PRIVATE_SITE_ADDRESS', 'Локальные и приватные адреса недоступны.'));
+      reject(httpError(502, 'READER_FETCH_FAILED', 'Не удалось получить страницу.'));
+    });
+    request.end();
+  });
+}
+
+async function fetchReaderPage(initialUrl, budget) {
+  let currentUrl = parseReaderUrl(initialUrl);
+  for (let redirectCount = 0; ; redirectCount += 1) {
+    const response = await requestReaderUrl(currentUrl);
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      if (redirectCount >= READER_MAX_REDIRECTS) throw httpError(502, 'READER_REDIRECTS', 'Слишком много редиректов.');
+      const location = response.headers.location;
+      if (!location) throw httpError(502, 'READER_FETCH_FAILED', 'Не удалось прочитать страницу.');
+      currentUrl = parseReaderUrl(new URL(location, currentUrl).href);
+      continue;
+    }
+    if (response.status !== 200) {
+      const blocked = [403, 451].includes(response.status);
+      throw httpError(502, blocked ? 'READER_UNAVAILABLE' : 'READER_FETCH_FAILED', blocked
+        ? 'Страница закрыта от автоматического чтения. Скопируйте текст вручную.'
+        : 'Не удалось прочитать страницу.');
+    }
+    const contentType = String(response.headers['content-type'] || '').toLowerCase();
+    if (contentType && !contentType.includes('text/') && !contentType.includes('application/xhtml+xml')) {
+      throw httpError(415, 'READER_TYPE_UNSUPPORTED', 'Поддерживаются только текстовые страницы.');
+    }
+    const text = cleanReaderHtml(response.body).slice(0, Math.max(0, budget));
+    if (text.length < READER_MIN_TEXT_CHARACTERS) {
+      throw httpError(502, 'READER_UNAVAILABLE', 'Страница не содержит достаточно текста для автоматического чтения.');
+    }
+    return { url: currentUrl.href, text };
+  }
+}
+
+function consumeReaderRateLimit(userId) {
+  const now = Date.now();
+  for (const [key, timestamps] of readerRequestLog.entries()) {
+    const fresh = timestamps.filter((timestamp) => now - timestamp < READER_RATE_WINDOW_MS);
+    if (fresh.length) readerRequestLog.set(key, fresh);
+    else readerRequestLog.delete(key);
+  }
+  const key = String(userId);
+  const timestamps = readerRequestLog.get(key) || [];
+  if (timestamps.length >= READER_RATE_MAX_REQUESTS) throw httpError(429, 'READER_RATE_LIMITED', 'Слишком много запросов чтения. Попробуйте позже.');
+  timestamps.push(now);
+  readerRequestLog.set(key, timestamps);
+  if (readerRequestLog.size > 1000) readerRequestLog.delete(readerRequestLog.keys().next().value);
 }
 
 function normalizeEmail(value) {
@@ -1480,6 +1663,15 @@ app.post('/api/workspace/sync', requireAuth, (req, res) => {
   res.json({ status: 'ok', ...next, updatedAt });
 });
 
+app.post('/api/reader/fetch', requireAuth, asyncRoute(async (req, res) => {
+  consumeReaderRateLimit(req.user.id);
+  const body = objectValue(req.body) || {};
+  const plan = resolveUserPlan(req.user).plan.id;
+  const budget = READER_BUDGET_CHARACTERS[plan] || READER_BUDGET_CHARACTERS.free;
+  const result = await fetchReaderPage(body.url, budget);
+  res.json({ url: result.url, text: result.text });
+}));
+
 app.post('/api/consent', (req, res) => {
   const body = objectValue(req.body) || {};
   if (body.consent !== true && body.consentAccepted !== true) {
@@ -1517,7 +1709,8 @@ app.use('/api', (req, res) => {
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const status = Number(error.status || error.statusCode) || 500;
-  const message = status >= 500 ? 'Внутренняя ошибка сервера.' : error.message;
+  const publicReaderError = typeof error.code === 'string' && /^(?:READER_|PRIVATE_SITE_ADDRESS|UNSUPPORTED_READER_PORT|INVALID_READER_URL)/.test(error.code);
+  const message = status >= 500 && !publicReaderError ? 'Внутренняя ошибка сервера.' : error.message;
   res.status(status).json({ error: { code: error.code || (status >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR'), message } });
 });
 
@@ -1533,4 +1726,14 @@ if (require.main === module) {
   process.on('SIGTERM', shutdown);
 }
 
-module.exports = { app, db, DATA_DIR, DB_PATH };
+module.exports = {
+  app,
+  db,
+  DATA_DIR,
+  DB_PATH,
+  isPrivateReaderIp,
+  parseReaderUrl,
+  cleanReaderHtml,
+  fetchReaderPage,
+  READER_BUDGET_CHARACTERS
+};
