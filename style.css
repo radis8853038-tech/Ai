@@ -16038,3 +16038,106 @@ html[data-theme="light"] .toast.reminder {
     justify-content: center;
   }
 }
+
+.code-body {
+  display: flex;
+  align-items: flex-start;
+}
+
+.code-line-numbers {
+  flex: 0 0 auto;
+  max-height: 560px;
+  margin: 0;
+  padding: 18px 8px 18px 14px;
+  overflow: hidden;
+  color: #6e7681;
+  font: 12px/1.65 "SFMono-Regular", Consolas, monospace;
+  text-align: right;
+  user-select: none;
+}
+
+.code-body pre {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.code-block.code-collapsed .code-line-numbers {
+  max-height: 180px;
+}
+
+.code-block.code-expanded .code-line-numbers {
+  max-height: 560px;
+}
+
+.code-translate-select {
+  max-width: 132px;
+  min-height: 29px;
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #9fb0c3;
+  font-size: 10px;
+}
+
+.mermaid-diagram {
+  overflow: auto;
+  padding: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0d1117;
+}
+
+.mermaid-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.project-actions .project-download-button {
+  margin: 0;
+}
+
+.secret-guard-list {
+  margin: 12px 0;
+  padding-left: 20px;
+  color: #fca5a5;
+}
+
+.code-studio-toolbar {
+  flex-wrap: wrap;
+}
+
+.code-studio-diagnostics {
+  white-space: pre-wrap;
+}
+
+@media (max-width: 640px) {
+  .code-translate-select {
+    max-width: 112px;
+  }
+
+  .code-line-numbers {
+    padding: 14px 6px 14px 10px;
+  }
+
+  .project-actions {
+    flex-direction: column;
+  }
+
+  .project-actions .project-download-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .mermaid-diagram {
+    padding: 8px;
+  }
+}

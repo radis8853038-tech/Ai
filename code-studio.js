@@ -167,6 +167,8 @@
   let elements = {};
   let initialized = false;
   let autoSaveTimer = null;
+  let benchmarkWorker = null;
+  let pyodidePromise = null;
 
   function protectQuoted(value, pattern = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g) {
     const tokens = [];
@@ -516,6 +518,7 @@
     if (elements.lineNumbers) elements.lineNumbers.hidden = !showLineNumbers;
     elements.editorShell.classList.toggle('code-studio-no-line-numbers', !showLineNumbers);
     if (elements.lineNumbersToggle) elements.lineNumbersToggle.setAttribute('aria-pressed', String(showLineNumbers));
+    updateRuntimeButtons();
     updateMetrics();
   }
 
@@ -599,6 +602,90 @@
     setStatus(value.includes('\r\n') ? 'Переводы строк: LF' : 'Переводы строк: CRLF');
   }
 
+  function extractFencedBlocks(value) {
+    return Array.from(String(value || '').matchAll(/```[^\n]*\n([\s\S]*?)```/g)).map((match) => match[1].trim());
+  }
+
+  function applyBeforeAfterPatch(current, patch) {
+    const lines = String(patch || '').split('\n');
+    const beforeIndex = lines.findIndex((line) => /^\s*(Было|Was)\s*[:.]?\s*$/i.test(line));
+    const afterIndex = lines.findIndex((line) => /^\s*(Стало|After)\s*[:.]?\s*$/i.test(line));
+    if (beforeIndex < 0 || afterIndex <= beforeIndex) return { ok: false, error: 'Не найден блок «Было / Стало»' };
+    const before = extractFencedBlocks(lines.slice(beforeIndex, afterIndex).join('\n'))[0] || lines.slice(beforeIndex + 1, afterIndex).join('\n').trim();
+    const after = extractFencedBlocks(lines.slice(afterIndex + 1).join('\n'))[0] || lines.slice(afterIndex + 1).join('\n').trim();
+    if (!before || !current.includes(before)) return { ok: false, error: 'Фрагмент «Было» не найден в текущем черновике' };
+    return { ok: true, text: current.replace(before, after) };
+  }
+
+  function applyUnifiedDiff(current, patch) {
+    const currentLines = current.split('\n');
+    const patchLines = String(patch || '').split('\n');
+    const result = [];
+    let cursor = 0;
+    let index = 0;
+    let applied = 0;
+    while (index < patchLines.length) {
+      if (!/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/.test(patchLines[index])) {
+        index += 1;
+        continue;
+      }
+      const oldStartMatch = patchLines[index].match(/^@@ -(\d+)/);
+      const oldStart = oldStartMatch ? Math.max(0, Number(oldStartMatch[1]) - 1) : cursor;
+      index += 1;
+      const hunk = [];
+      while (index < patchLines.length && !patchLines[index].startsWith('@@')) {
+        const line = patchLines[index];
+        if (line.startsWith('---') || line.startsWith('+++') || line.startsWith('\\ No newline')) {
+          index += 1;
+          continue;
+        }
+        hunk.push(line);
+        index += 1;
+      }
+      const oldLines = hunk.filter((line) => line.startsWith(' ') || line.startsWith('-')).map((line) => line.slice(1));
+      const newLines = hunk.filter((line) => line.startsWith(' ') || line.startsWith('+')).map((line) => line.slice(1));
+      let start = -1;
+      for (let position = cursor; position <= currentLines.length - oldLines.length; position += 1) {
+        if (oldLines.every((line, offset) => currentLines[position + offset] === line)) {
+          start = position;
+          break;
+        }
+      }
+      if (start < 0 && oldStart <= currentLines.length - oldLines.length && oldLines.every((line, offset) => currentLines[oldStart + offset] === line)) start = oldStart;
+      if (start < 0) return { ok: false, error: 'Контекст diff не найден в текущем черновике' };
+      result.push(...currentLines.slice(cursor, start), ...newLines);
+      cursor = start + oldLines.length;
+      applied += 1;
+    }
+    if (!applied) return { ok: false, error: 'Diff не содержит изменений' };
+    result.push(...currentLines.slice(cursor));
+    return { ok: true, text: result.join('\n') };
+  }
+
+  function applySimplePatch(current, patch) {
+    const lines = String(patch || '').split('\n');
+    const oldLines = lines.filter((line) => line.startsWith('-') && !line.startsWith('---')).map((line) => line.slice(1));
+    const newLines = lines.filter((line) => line.startsWith('+') && !line.startsWith('+++')).map((line) => line.slice(1));
+    const before = oldLines.join('\n');
+    if (!before || !current.includes(before)) return { ok: false, error: 'Исходный фрагмент не найден в текущем черновике' };
+    return { ok: true, text: current.replace(before, newLines.join('\n')) };
+  }
+
+  function applyDiff(patch) {
+    if (!elements.editor) return { ok: false, error: 'Code Studio не инициализирован' };
+    const current = elements.editor.value;
+    const source = String(patch || '');
+    let result;
+    if (/^@@/m.test(source)) result = applyUnifiedDiff(current, source);
+    else if (/(Было|Was)\s*[:.]?/i.test(source) && /(Стало|After)\s*[:.]?/i.test(source)) result = applyBeforeAfterPatch(current, source);
+    else result = applySimplePatch(current, source);
+    if (!result.ok) return result;
+    elements.editor.value = result.text;
+    elements.editor.dispatchEvent(new Event('input', { bubbles: true }));
+    saveDraft(false);
+    return { ok: true };
+  }
+
   function runCode() {
     if (!['javascript', 'typescript'].includes(state.language)) {
       setStatus('Локальный запуск доступен для JavaScript', true);
@@ -607,6 +694,132 @@
     saveDraft(false);
     elements.modal.hidden = true;
     window.dispatchEvent(new CustomEvent('quasar:open-playground', { detail: { code: elements.editor.value } }));
+  }
+
+  function updateRuntimeButtons() {
+    if (elements.pythonRun) elements.pythonRun.hidden = state.language !== 'python';
+  }
+
+  function benchmarkCode() {
+    if (state.language !== 'javascript') {
+      setStatus('Benchmark доступен для JavaScript', true);
+      return;
+    }
+    const code = elements.editor.value;
+    if (!code.trim()) {
+      setStatus('Введите JavaScript для замера', true);
+      return;
+    }
+    if (benchmarkWorker) {
+      benchmarkWorker.terminate();
+      benchmarkWorker = null;
+    }
+    elements.benchmarkOutput.hidden = false;
+    elements.benchmarkOutput.textContent = 'Запуск в Web Worker…';
+    const source = `
+      self.onmessage = async (event) => {
+        const { code, iterations } = event.data;
+        const start = performance.now();
+        try {
+          for (let index = 0; index < iterations; index += 1) {
+            const result = (0, eval)(code);
+            if (result && typeof result.then === 'function') await result;
+          }
+          const end = performance.now();
+          self.postMessage({ ok: true, totalMs: end - start, averageMs: (end - start) / iterations });
+        } catch (error) {
+          self.postMessage({ ok: false, error: String(error && error.message || error) });
+        }
+      };
+    `;
+    const blob = new Blob([source], { type: 'text/javascript' });
+    const url = URL.createObjectURL(blob);
+    let worker;
+    try {
+      worker = new Worker(url);
+    } catch (error) {
+      URL.revokeObjectURL(url);
+      elements.benchmarkOutput.textContent = String(error && error.message || error);
+      return;
+    }
+    benchmarkWorker = worker;
+    const timeout = setTimeout(() => {
+      worker.terminate();
+      URL.revokeObjectURL(url);
+      if (benchmarkWorker === worker) benchmarkWorker = null;
+      elements.benchmarkOutput.textContent = 'Превышено 5 секунд: возможно бесконечный цикл.';
+      setStatus('Benchmark остановлен по таймауту', true);
+    }, 5000);
+    worker.onmessage = (event) => {
+      clearTimeout(timeout);
+      worker.terminate();
+      URL.revokeObjectURL(url);
+      if (benchmarkWorker === worker) benchmarkWorker = null;
+      const data = event.data || {};
+      if (data.ok) {
+        elements.benchmarkOutput.textContent = `Всего: ${Number(data.totalMs).toFixed(2)} мс\nВ среднем: ${Number(data.averageMs).toFixed(3)} мс / запуск`;
+        setStatus('Benchmark завершён локально');
+      } else {
+        elements.benchmarkOutput.textContent = String(data.error || 'Ошибка выполнения');
+        setStatus('Benchmark завершился с ошибкой', true);
+      }
+    };
+    worker.onerror = (event) => {
+      clearTimeout(timeout);
+      worker.terminate();
+      URL.revokeObjectURL(url);
+      if (benchmarkWorker === worker) benchmarkWorker = null;
+      elements.benchmarkOutput.textContent = String(event.message || 'Ошибка Web Worker');
+      setStatus('Benchmark завершился с ошибкой', true);
+    };
+    worker.postMessage({ code, iterations: 50 });
+  }
+
+  function loadPyodide() {
+    if (pyodidePromise) return pyodidePromise;
+    pyodidePromise = (async () => {
+      if (typeof window.loadPyodide !== 'function') {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.jsdelivr.net/pyodide@0.26.4/full/pyodide.js';
+          script.onload = resolve;
+          script.onerror = () => reject(new Error('Не удалось загрузить Pyodide с CDN'));
+          document.head.append(script);
+        });
+      }
+      return window.loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/pyodide@0.26.4/full/' });
+    })().catch((error) => {
+      pyodidePromise = null;
+      throw error;
+    });
+    return pyodidePromise;
+  }
+
+  async function runPython() {
+    if (state.language !== 'python') {
+      setStatus('Выберите язык Python', true);
+      return;
+    }
+    elements.pythonOutput.hidden = false;
+    elements.pythonOutput.textContent = 'Загрузка Pyodide…';
+    try {
+      const pyodide = await loadPyodide();
+      elements.pythonOutput.textContent = 'Выполнение Python…';
+      let output = '';
+      const append = (text) => {
+        output += `${text}\n`;
+        elements.pythonOutput.textContent = output;
+      };
+      pyodide.setStdout({ batched: append });
+      pyodide.setStderr({ batched: append });
+      const result = await pyodide.runPythonAsync(elements.editor.value);
+      if (result !== undefined) append(String(result));
+      if (!output) append('Выполнение завершено без вывода');
+      setStatus('Python выполнен локально в браузере');
+    } catch (error) {
+      elements.pythonOutput.textContent = String(error && error.message || error);
+      setStatus('Ошибка Python', true);
+    }
   }
 
   function closePreview() {
@@ -753,7 +966,7 @@
     elements.editor.addEventListener('scroll', () => { if (elements.lineNumbers) elements.lineNumbers.scrollTop = elements.editor.scrollTop; });
     ['click', 'keyup', 'select'].forEach((name) => elements.editor.addEventListener(name, updateMetrics));
     elements.editor.addEventListener('keydown', handleEditorKeydown);
-    elements.language.addEventListener('change', () => { state.language = elements.language.value; updateMetrics(); renderSnippets(); scheduleAutoSave(); });
+    elements.language.addEventListener('change', () => { state.language = elements.language.value; updateRuntimeButtons(); updateMetrics(); renderSnippets(); scheduleAutoSave(); });
     elements.indent.addEventListener('change', () => { state.indent = Number(elements.indent.value) || 4; applySettings(); scheduleAutoSave(); });
     elements.format.addEventListener('click', () => {
       try { elements.editor.value = formatSource(elements.editor.value); elements.editor.dispatchEvent(new Event('input', { bubbles: true })); setStatus('Форматирование выполнено'); }
@@ -772,6 +985,8 @@
     elements.copy.addEventListener('click', copyCode);
     elements.export.addEventListener('click', exportCode);
     elements.run.addEventListener('click', runCode);
+    elements.benchmark?.addEventListener('click', benchmarkCode);
+    elements.pythonRun?.addEventListener('click', runPython);
     elements.preview.addEventListener('click', previewCode);
     elements.previewClose.addEventListener('click', closePreview);
     elements.new.addEventListener('click', newDocument);
@@ -807,8 +1022,8 @@
       modal: $('code-studio-modal'), editor: $('code-studio-editor'), editorShell: $('code-studio-editor-shell'), lineNumbers: $('code-studio-line-numbers'),
       language: $('code-studio-language'), indent: $('code-studio-indent'), format: $('code-studio-format'), minify: $('code-studio-minify'), lint: $('code-studio-lint'), comment: $('code-studio-comment'),
       wrap: $('code-studio-wrap'), fontDown: $('code-studio-font-down'), fontUp: $('code-studio-font-up'), theme: $('code-studio-theme'), copy: $('code-studio-copy'), export: $('code-studio-export'),
-      run: $('code-studio-run'), preview: $('code-studio-preview'), previewFrame: $('code-studio-preview-frame'), previewClose: $('code-studio-preview-close'),
-      diagnostics: $('code-studio-diagnostics'), status: $('code-studio-status'), saveStatus: $('code-studio-save-status'),
+      run: $('code-studio-run'), benchmark: $('code-studio-benchmark'), pythonRun: $('code-studio-python-run'), preview: $('code-studio-preview'), previewFrame: $('code-studio-preview-frame'), previewClose: $('code-studio-preview-close'),
+      diagnostics: $('code-studio-diagnostics'), benchmarkOutput: $('code-studio-benchmark-output'), pythonOutput: $('code-studio-python-output'), status: $('code-studio-status'), saveStatus: $('code-studio-save-status'),
       snippetSearch: $('code-studio-snippet-search'), snippets: $('code-studio-snippets'),
       findPanel: $('code-studio-find'), findInput: $('code-studio-find-input'), replaceInput: $('code-studio-replace-input'), findNext: $('code-studio-find-next'),
       replace: $('code-studio-replace'), replaceAll: $('code-studio-replace-all'), findClose: $('code-studio-find-close'),
@@ -836,7 +1051,7 @@
     closePreview();
   }
 
-  window.QuasarCodeStudio = { open: openStudio, close, formatSource, minifySource, lintSource, commentSource, duplicateSelection, moveSelection, toggleLineNumbers, snippets: SNIPPETS };
+  window.QuasarCodeStudio = { open: openStudio, close, formatSource, minifySource, lintSource, commentSource, duplicateSelection, moveSelection, toggleLineNumbers, applyDiff, benchmarkCode, runPython, snippets: SNIPPETS };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

@@ -479,6 +479,16 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Найти баги': 'Find bugs',
     'Оптимизировать': 'Optimize',
     'Объяснить': 'Explain',
+    'Тесты': 'Tests',
+    'Перевести в…': 'Translate to…',
+    'Создать README.md': 'Create README.md',
+    'Применить в Code Studio': 'Apply in Code Studio',
+    'Скачать SVG': 'Download SVG',
+    'Benchmark': 'Benchmark',
+    'Запустить Python': 'Run Python in browser',
+    'Защита секретов': 'Secret Guard',
+    'Скрыть секреты (заменить на заглушки)': 'Hide secrets (replace with placeholders)',
+    'Отправить как есть': 'Send as is',
     'Исправить в Quasar': 'Fix in Quasar',
     'Импорт ZIP-проекта локально': 'Import ZIP project locally',
     'Убрать локальный контекст проекта': 'Remove local project context',
@@ -1206,6 +1216,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     previewErrorText: $('preview-error-text'),
     previewErrorFix: $('preview-error-fix'),
     previewErrorDismiss: $('preview-error-dismiss'),
+    secretGuardModal: $('secret-guard-modal'),
+    secretGuardList: $('secret-guard-list'),
+    secretGuardHide: $('secret-guard-hide'),
+    secretGuardSend: $('secret-guard-send'),
+    secretGuardCancel: $('secret-guard-cancel'),
     playgroundCode: $('playground-code'),
     playgroundOutput: $('playground-output'),
     playgroundRun: $('playground-run'),
@@ -2433,6 +2448,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let previewMessageId = '';
   let previewRunId = 0;
   let previewError = null;
+  let secretGuardResolver = null;
   let playgroundFrame = null;
   let playgroundTimer = null;
   let playgroundRunId = 0;
@@ -5047,8 +5063,9 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function downloadQuasarPreview() {
-    if (!previewDocument) return;
-    downloadFile('quasar-preview.html', previewDocument, 'text/html;charset=utf-8');
+    const documentHtml = buildQuasarPreviewDocument(previewMessageId) || previewDocument;
+    if (!documentHtml) return;
+    downloadFile('quasar-preview.html', documentHtml, 'text/html;charset=utf-8');
   }
 
   function reloadQuasarPreview() {
@@ -5113,6 +5130,11 @@ body{display:grid;place-items:center;padding:24px}
     }
     if (id === 'playground-modal') stopPlayground();
     if (id === 'code-studio-modal' && window.QuasarCodeStudio) window.QuasarCodeStudio.close();
+    if (id === 'secret-guard-modal' && secretGuardResolver) {
+      const resolve = secretGuardResolver;
+      secretGuardResolver = null;
+      resolve('cancel');
+    }
     if (id === 'payment-consent-modal') {
       pendingPaymentPlan = null;
       paymentBusy = false;
@@ -5774,7 +5796,9 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function bindCodeBlockScroll(pre, state) {
+    const lineNumbers = pre.parentElement && pre.parentElement.querySelector('.code-line-numbers');
     pre.addEventListener('scroll', () => {
+      if (lineNumbers) lineNumbers.scrollTop = pre.scrollTop;
       const distance = pre.scrollHeight - pre.scrollTop - pre.clientHeight;
       if (state.programmatic && distance < 32) return;
       state.programmatic = false;
@@ -5787,6 +5811,8 @@ body{display:grid;place-items:center;padding:24px}
     if (!pre.isConnected || state.autoScroll === false) return;
     state.programmatic = true;
     pre.scrollTop = pre.scrollHeight;
+    const lineNumbers = pre.parentElement && pre.parentElement.querySelector('.code-line-numbers');
+    if (lineNumbers) lineNumbers.scrollTop = pre.scrollTop;
     state.scrollTop = pre.scrollTop;
     requestAnimationFrame(() => {
       state.programmatic = false;
@@ -5866,6 +5892,8 @@ body{display:grid;place-items:center;padding:24px}
 
   function createProjectDownloadButton(container, messageId) {
     if (!container || getProjectFilesFromArticle(container).length < 2) return null;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'project-actions';
     const button = document.createElement('button');
     button.className = 'project-download-button';
     button.type = 'button';
@@ -5873,7 +5901,15 @@ body{display:grid;place-items:center;padding:24px}
     button.dataset.messageId = String(messageId || '');
     button.innerHTML = '<i data-lucide="folder-down"></i><span></span>';
     button.querySelector('span').textContent = t('Скачать весь проект (.zip)');
-    return button;
+    const readmeButton = document.createElement('button');
+    readmeButton.className = 'project-download-button';
+    readmeButton.type = 'button';
+    readmeButton.dataset.action = 'create-readme';
+    readmeButton.dataset.messageId = String(messageId || '');
+    readmeButton.innerHTML = '<i data-lucide="file-text"></i><span></span>';
+    readmeButton.querySelector('span').textContent = t('Создать README.md');
+    wrapper.append(button, readmeButton);
+    return wrapper;
   }
 
   async function downloadProjectZip(message) {
@@ -5900,21 +5936,32 @@ body{display:grid;place-items:center;padding:24px}
     }
   }
 
-  function insertCodeBlockPrompt(action, block) {
+  function insertCodeBlockPrompt(action, block, detail = '') {
     if (!block || !refs.messageInput) return;
     const labels = {
       bugs: 'Найди баги, уязвимости, утечки и логические ошибки в этом коде:',
       optimize: 'Оптимизируй и рефакторингуй этот код, сохранив его поведение:',
-      explain: 'Объясни этот код понятным построчным разбором логики:'
+      explain: 'Объясни этот код понятным построчным разбором логики:',
+      tests: 'Напиши юнит-тесты с граничными случаями для этого кода:'
     };
-    const label = labels[action];
+    let label = labels[action];
+    if (action === 'tests') {
+      const code = getPreviewBlockContent(block);
+      const language = getPreviewBlockLanguage(block, code) || 'text';
+      const framework = ['python', 'py'].includes(language) ? 'Pytest' : ['javascript', 'typescript', 'js', 'ts', 'jsx', 'tsx'].includes(language) ? 'Vitest' : 'Jest';
+      label = `Напиши юнит-тесты (${framework}) с проверкой граничных случаев для этого кода:`;
+    }
+    if (action === 'translate') {
+      if (!detail) return;
+      label = `Переведи этот код на ${detail}, сохранив логику:`;
+    }
     if (!label) return;
     const code = getPreviewBlockContent(block);
     const language = getPreviewBlockLanguage(block, code) || 'text';
     const fence = code.includes('```') ? '````' : '```';
     const quote = `${fence}${language}\n${code}\n${fence}`;
     const current = refs.messageInput.value;
-    if (!current.trim() || Object.values(labels).includes(current.trim())) refs.messageInput.value = label;
+    if (!current.trim() || Object.values(labels).includes(current.trim()) || current.trim().startsWith('Напиши юнит-тесты') || current.trim().startsWith('Переведи этот код')) refs.messageInput.value = label;
     showQuoteBar(quote);
     autoResizeInput();
     renderComposerState();
@@ -5922,6 +5969,73 @@ body{display:grid;place-items:center;padding:24px}
     refs.messageInput.focus();
     refs.messageInput.setSelectionRange(refs.messageInput.value.length, refs.messageInput.value.length);
     showToast('Код добавлен в цитату, инструкция — в сообщение.', 'success');
+  }
+
+  let mermaidRenderId = 0;
+
+  async function renderMermaidDiagram(container, source) {
+    if (!container) return;
+    if (!window.mermaid || typeof window.mermaid.render !== 'function') {
+      container.textContent = 'Mermaid ещё загружается или недоступен.';
+      return;
+    }
+    try {
+      window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'dark' });
+      const id = `quasar-mermaid-${Date.now()}-${mermaidRenderId++}`;
+      const { svg } = await window.mermaid.render(id, source);
+      container.innerHTML = svg;
+    } catch (error) {
+      container.textContent = `Mermaid: ${String(error && error.message || error)}`;
+    }
+  }
+
+  function downloadMermaidDiagram(button) {
+    const block = button.closest('.code-block');
+    const svg = block && block.querySelector('.mermaid-diagram svg');
+    if (!svg) {
+      showToast('Схема ещё не готова.', 'warning');
+      return;
+    }
+    downloadFile('quasar-diagram.svg', svg.outerHTML, 'image/svg+xml;charset=utf-8');
+    showToast('SVG сохранён локально.', 'success');
+  }
+
+  function applyDiffToCodeStudio(block) {
+    if (!block) return;
+    const patch = getPreviewBlockContent(block);
+    if (!window.QuasarCodeStudio || typeof window.QuasarCodeStudio.applyDiff !== 'function') {
+      openCodeStudio();
+      showToast('Code Studio не поддерживает применение diff.', 'error');
+      return;
+    }
+    const result = window.QuasarCodeStudio.applyDiff(patch);
+    openCodeStudio();
+    if (!result || !result.ok) {
+      showToast((result && result.error) || 'Не удалось применить diff к текущему черновику.', 'error');
+      return;
+    }
+    showToast('Diff применён к черновику Code Studio.', 'success');
+  }
+
+  function insertReadmePrompt(message) {
+    const article = Array.from(refs.messageList.querySelectorAll('.message'))
+      .find((element) => String(element.dataset.messageId) === String(message && message.id));
+    const files = getProjectFilesFromArticle(article);
+    if (files.length < 2) {
+      showToast('Для README нужен ответ с несколькими файлами.', 'warning');
+      return;
+    }
+    if (!refs.messageInput) return;
+    const tree = files.map((file) => file.name).join('\n');
+    const fence = tree.includes('```') ? '````' : '```';
+    refs.messageInput.value = 'Составь README.md для этого проекта: краткую структуру файлов, установку зависимостей и запуск:';
+    showQuoteBar(`${fence}text\n${tree}\n${fence}`);
+    autoResizeInput();
+    renderComposerState();
+    saveInputDraft();
+    refs.messageInput.focus();
+    refs.messageInput.setSelectionRange(refs.messageInput.value.length, refs.messageInput.value.length);
+    showToast('Промпт для README добавлен в сообщение.', 'success');
   }
 
   function enhanceCodeBlocks(container, cleanFences = false, messageId = '', streaming = false) {
@@ -5935,11 +6049,13 @@ body{display:grid;place-items:center;padding:24px}
       const languageClass = code ? Array.from(code.classList).find((name) => name.startsWith('language-')) : null;
       const language = (languageClass ? languageClass.replace('language-', '') : 'code').toLowerCase();
       const displayLanguage = CODE_LANGUAGE_LABELS[language] || language.toUpperCase();
-      const lineCount = code && code.textContent ? code.textContent.replace(/\n$/, '').split('\n').length : 0;
+      const codeText = code ? code.textContent || '' : pre.textContent || '';
+      const lineCount = codeText ? codeText.replace(/\n$/, '').split('\n').length : 0;
       const key = codeBlockStateKey(messageId, index);
+      const defaultExpanded = lineCount <= 35;
       const state = key
-        ? codeBlockStates.get(key) || { expanded: false, scrollTop: 0, autoScroll: true }
-        : { expanded: false, scrollTop: 0, autoScroll: true };
+        ? codeBlockStates.get(key) || { expanded: defaultExpanded, scrollTop: 0, autoScroll: true }
+        : { expanded: defaultExpanded, scrollTop: 0, autoScroll: true };
       if (key) codeBlockStates.set(key, state);
       const wrapper = document.createElement('div');
       wrapper.className = 'code-block';
@@ -5960,8 +6076,18 @@ body{display:grid;place-items:center;padding:24px}
       toggleButton.className = 'code-toggle';
       toggleButton.type = 'button';
       toggleButton.dataset.codeToggle = 'true';
-      header.append(codeMeta, toggleButton);
-      if (isPreviewableCodeBlock(language, code ? code.textContent || '' : pre.textContent || '')) {
+      header.append(codeMeta);
+      if (lineCount > 35) header.append(toggleButton);
+      const isDiff = language === 'diff' || /(^|\n)@@\s+-\d+/.test(codeText) || /(^|\n)\s*(Было|Was)\s*[:.]?\s*$/im.test(codeText);
+      if (isDiff) {
+        const applyDiffButton = document.createElement('button');
+        applyDiffButton.className = 'code-preview-button';
+        applyDiffButton.type = 'button';
+        applyDiffButton.dataset.codeApplyDiff = 'true';
+        applyDiffButton.innerHTML = '<i data-lucide="git-merge"></i><span>Применить в Code Studio</span>';
+        header.append(applyDiffButton);
+      }
+      if (isPreviewableCodeBlock(language, codeText)) {
         const previewButton = document.createElement('button');
         previewButton.className = 'code-preview-button';
         previewButton.type = 'button';
@@ -5994,12 +6120,34 @@ body{display:grid;place-items:center;padding:24px}
       downloadButton.setAttribute('aria-label', t('Скачать код'));
       downloadButton.innerHTML = `<i data-lucide="download"></i><span>${t('Скачать')}</span>`;
       header.append(downloadButton);
+      const translateSelect = document.createElement('select');
+      translateSelect.className = 'code-translate-select';
+      translateSelect.title = 'Перевести в…';
+      translateSelect.setAttribute('aria-label', 'Перевести в…');
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = 'Перевести в…';
+      translateSelect.append(placeholder);
+      ['Python', 'JavaScript', 'TypeScript', 'Go', 'SQL', 'C++', 'Bash'].forEach((target) => {
+        const option = document.createElement('option');
+        option.value = target;
+        option.textContent = target;
+        translateSelect.append(option);
+      });
+      translateSelect.addEventListener('change', () => {
+        const target = translateSelect.value;
+        if (!target) return;
+        insertCodeBlockPrompt('translate', wrapper, target);
+        translateSelect.value = '';
+      });
+      header.append(translateSelect);
       const quickActions = document.createElement('div');
       quickActions.className = 'code-quick-actions';
       [
         { action: 'bugs', icon: 'bug', label: 'Найти баги' },
         { action: 'optimize', icon: 'wand-2', label: 'Оптимизировать' },
-        { action: 'explain', icon: 'message-circle-question', label: 'Объяснить' }
+        { action: 'explain', icon: 'message-circle-question', label: 'Объяснить' },
+        { action: 'tests', icon: 'flask-conical', label: 'Тесты' }
       ].forEach((item) => {
         const button = document.createElement('button');
         button.className = 'code-quick-action';
@@ -6011,11 +6159,39 @@ body{display:grid;place-items:center;padding:24px}
         quickActions.append(button);
       });
       header.append(quickActions);
+      let mermaidContainer = null;
+      if (language === 'mermaid') {
+        mermaidContainer = document.createElement('div');
+        mermaidContainer.className = 'mermaid-diagram';
+        const mermaidDownload = document.createElement('button');
+        mermaidDownload.className = 'code-preview-button';
+        mermaidDownload.type = 'button';
+        mermaidDownload.dataset.mermaidDownload = 'true';
+        mermaidDownload.innerHTML = '<i data-lucide="download"></i><span>Скачать SVG</span>';
+        header.append(mermaidDownload);
+      }
+      let lineNumbers = null;
+      if (lineCount > 0) {
+        lineNumbers = document.createElement('pre');
+        lineNumbers.className = 'code-line-numbers';
+        lineNumbers.setAttribute('aria-hidden', 'true');
+        lineNumbers.textContent = Array.from({ length: lineCount }, (_, line) => line + 1).join('\n');
+      }
       pre.replaceWith(wrapper);
-      wrapper.append(header, pre);
-      setCodeBlockExpanded(wrapper, state.expanded === true);
+      wrapper.append(header);
+      if (mermaidContainer) wrapper.append(mermaidContainer);
+      const body = document.createElement('div');
+      body.className = 'code-body';
+      if (lineNumbers) body.append(lineNumbers);
+      body.append(pre);
+      wrapper.append(body);
+      setCodeBlockExpanded(wrapper, lineCount <= 35 ? true : state.expanded === true);
       bindCodeBlockScroll(pre, state);
-      if (state.scrollTop) pre.scrollTop = state.scrollTop;
+      if (state.scrollTop) {
+        pre.scrollTop = state.scrollTop;
+        if (lineNumbers) lineNumbers.scrollTop = pre.scrollTop;
+      }
+      if (mermaidContainer) renderMermaidDiagram(mermaidContainer, codeText);
       if (code && window.hljs && typeof window.hljs.highlightElement === 'function') {
         try {
           window.hljs.highlightElement(code);
@@ -10085,6 +10261,65 @@ body{display:grid;place-items:center;padding:24px}
     requestAssistant(chat);
   }
 
+  const SECRET_GUARD_PATTERNS = [
+    { type: 'API key', placeholder: '[API_KEY_HIDDEN]', regex: /\bsk-[A-Za-z0-9_-]{20,}\b/g },
+    { type: 'GitHub token', placeholder: '[GITHUB_TOKEN_HIDDEN]', regex: /\b(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/g },
+    { type: 'Telegram bot token', placeholder: '[TELEGRAM_TOKEN_HIDDEN]', regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/g },
+    { type: 'JWT', placeholder: '[JWT_HIDDEN]', regex: /\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g },
+    { type: 'Private key', placeholder: '[PRIVATE_KEY_HIDDEN]', regex: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g },
+    { type: 'Password or secret', placeholder: '[SECRET_HIDDEN]', regex: /\b(?:password|passwd|pwd|api[_-]?key|secret|token)\s*[:=]\s*["']?([^\s"']{8,})["']?/gi }
+  ];
+
+  function findSecrets(value) {
+    const text = String(value || '');
+    const secrets = [];
+    SECRET_GUARD_PATTERNS.forEach(({ type, placeholder, regex }) => {
+      regex.lastIndex = 0;
+      let match;
+      while ((match = regex.exec(text))) {
+        if (!match[0]) {
+          regex.lastIndex += 1;
+          continue;
+        }
+        secrets.push({ type, placeholder, start: match.index, end: match.index + match[0].length, length: match[0].length });
+      }
+    });
+    return secrets
+      .sort((left, right) => left.start - right.start)
+      .filter((secret, index, array) => index === 0 || secret.start >= array[index - 1].end);
+  }
+
+  function maskSecrets(value, secrets) {
+    let text = String(value || '');
+    [...secrets].sort((left, right) => right.start - left.start).forEach((secret) => {
+      text = `${text.slice(0, secret.start)}${secret.placeholder}${text.slice(secret.end)}`;
+    });
+    return text;
+  }
+
+  function askSecretGuard(secrets) {
+    return new Promise((resolve) => {
+      if (!refs.secretGuardModal || !refs.secretGuardList) {
+        resolve('send');
+        return;
+      }
+      refs.secretGuardList.replaceChildren(...secrets.map((secret) => {
+        const item = document.createElement('li');
+        item.textContent = `${secret.type} · ${secret.length} символов`;
+        return item;
+      }));
+      secretGuardResolver = resolve;
+      openModal('secret-guard-modal');
+    });
+  }
+
+  function resolveSecretGuard(decision) {
+    const resolve = secretGuardResolver;
+    secretGuardResolver = null;
+    closeModal('secret-guard-modal');
+    if (resolve) resolve(decision);
+  }
+
   let sendMessageStarting = false;
 
   async function sendMessage(textOverride, options = {}) {
@@ -10120,8 +10355,8 @@ body{display:grid;place-items:center;padding:24px}
     if (!requireAuth()) return;
     const hasOverride = typeof textOverride === 'string';
     const localProjectContext = hasOverride ? (options.localProjectContext || null) : pendingLocalProject;
-    const text = (hasOverride ? textOverride : refs.messageInput.value).trim();
-    const quote = !hasOverride ? pendingQuote : '';
+    let text = (hasOverride ? textOverride : refs.messageInput.value).trim();
+    let quote = !hasOverride ? pendingQuote : '';
     const attachments = normalizeAttachments(options.attachments !== undefined ? options.attachments : (options.attachment !== undefined ? options.attachment : pendingAttachments));
     const attachment = attachments[0] || null;
     const imageAttachments = attachments.filter((item) => item && item.type === 'image');
@@ -10129,6 +10364,20 @@ body{display:grid;place-items:center;padding:24px}
     if (!text && !attachments.length && !localProjectContext) {
       if (!hasOverride) showToast('Введите сообщение.', 'warning');
       return;
+    }
+    if (!hasOverride) {
+      const textSecrets = findSecrets(text);
+      const quoteSecrets = findSecrets(quote);
+      if (textSecrets.length || quoteSecrets.length) {
+        const decision = await askSecretGuard([...textSecrets, ...quoteSecrets]);
+        if (decision === 'cancel') return;
+        if (decision === 'hide') {
+          text = maskSecrets(text, textSecrets);
+          quote = maskSecrets(quote, quoteSecrets);
+          refs.messageInput.value = text;
+          saveInputDraft();
+        }
+      }
     }
     const reminderCommand = !attachments.length && !quote && !isRegeneration ? parseReminderCommand(text) : null;
     if (reminderCommand) {
@@ -11142,6 +11391,9 @@ body{display:grid;place-items:center;padding:24px}
     if (refs.previewFullscreen) refs.previewFullscreen.addEventListener('click', togglePreviewFullscreen);
     if (refs.previewErrorFix) refs.previewErrorFix.addEventListener('click', fixPreviewError);
     if (refs.previewErrorDismiss) refs.previewErrorDismiss.addEventListener('click', hidePreviewError);
+    if (refs.secretGuardHide) refs.secretGuardHide.addEventListener('click', () => resolveSecretGuard('hide'));
+    if (refs.secretGuardSend) refs.secretGuardSend.addEventListener('click', () => resolveSecretGuard('send'));
+    if (refs.secretGuardCancel) refs.secretGuardCancel.addEventListener('click', () => resolveSecretGuard('cancel'));
     window.addEventListener('message', handlePreviewMessage);
     document.addEventListener('fullscreenchange', updatePreviewFullscreenButton);
     refs.themeToggle.addEventListener('click', toggleTheme);
@@ -11421,6 +11673,16 @@ body{display:grid;place-items:center;padding:24px}
         }
         return;
       }
+      const codeApplyDiff = event.target.closest('[data-code-apply-diff]');
+      if (codeApplyDiff) {
+        applyDiffToCodeStudio(codeApplyDiff.closest('.code-block'));
+        return;
+      }
+      const mermaidDownload = event.target.closest('[data-mermaid-download]');
+      if (mermaidDownload) {
+        downloadMermaidDiagram(mermaidDownload);
+        return;
+      }
       const codeQuickAction = event.target.closest('[data-code-quick-action]');
       if (codeQuickAction) {
         insertCodeBlockPrompt(codeQuickAction.dataset.codeQuickAction, codeQuickAction.closest('.code-block'));
@@ -11473,6 +11735,10 @@ body{display:grid;place-items:center;padding:24px}
       const message = chat && chat.messages.find((item) => item.id === actionButton.dataset.messageId);
       if (!message) return;
       const action = actionButton.dataset.action;
+      if (action === 'create-readme') {
+        insertReadmePrompt(message);
+        return;
+      }
       if (action === 'download-project-zip') {
         await downloadProjectZip(message);
         return;
