@@ -399,6 +399,11 @@
             </div>
             <p class="welcome-subtitle welcome-greeting" id="welcome-greeting">Чем помочь сегодня?</p>
             <p class="welcome-description" data-i18n="Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.">Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.</p>
+            <div class="welcome-auth-gate free-limit-notice" id="free-limit-notice" role="status" hidden>
+              <div class="welcome-auth-gate-copy">
+                <p data-i18n="Бесплатный стартовый пакет для этого устройства уже был использован. Выберите подходящий тариф для продолжения работы">Бесплатный стартовый пакет для этого устройства уже был использован. Выберите подходящий тариф для продолжения работы</p>
+              </div>
+            </div>
             <div class="welcome-auth-gate" id="welcome-auth-gate" hidden>
               <div class="welcome-auth-gate-copy">
                 <strong data-i18n="Начните с аккаунта">Начните с аккаунта</strong>
@@ -754,6 +759,7 @@
       </div>
       <div class="auth-panel" id="auth-register-panel" role="tabpanel" aria-labelledby="auth-register-tab" hidden>
         <form class="auth-form" id="register-form" novalidate>
+          <input class="auth-honeypot" id="register-website" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
           <label class="field-label" for="register-name" data-i18n="Имя">Имя</label>
           <input class="text-input" id="register-name" name="name" type="text" maxlength="40" autocomplete="name" placeholder="Как к вам обращаться?" data-i18n-placeholder="Как к вам обращаться?" required>
           <label class="field-label" for="register-email" data-i18n="Email">Email</label>
