@@ -1581,7 +1581,7 @@ export default {
             reader.cancel().catch(() => {});
           }
           if (upstream && upstream.body) await upstream.body.cancel().catch(() => {});
-          await new Promise((resolve) => setTimeout(resolve, 800));
+          await new Promise((resolve) => setTimeout(resolve, 300));
         }
       }
       throw lastError;
