@@ -47,7 +47,7 @@ const ALLOWED_EMAIL_DOMAIN_SET = new Set(ALLOWED_EMAIL_DOMAINS);
 const GMAIL_EMAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
 const YANDEX_EMAIL_DOMAINS = new Set(['yandex.ru', 'ya.ru', 'yandex.by', 'yandex.kz', 'yandex.ua', 'yandex.com']);
 const ICLOUD_EMAIL_DOMAINS = new Set(['icloud.com', 'me.com', 'mac.com']);
-const READER_TIMEOUT_MS = 8000;
+const READER_TIMEOUT_MS = 10000;
 const READER_MAX_REDIRECTS = 5;
 const READER_MAX_HTML_BYTES = 5242880;
 const READER_MAX_URL_LENGTH = 2048;
@@ -487,6 +487,12 @@ function cleanReaderHtml(html) {
     .trim();
 }
 
+function extractReaderTitle(html) {
+  const match = String(html || '').match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+  if (!match) return '';
+  return decodeReaderEntities(match[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 500);
+}
+
 function requestReaderUrl(url) {
   return new Promise((resolve, reject) => {
     const transport = url.protocol === 'https:' ? https : http;
@@ -560,11 +566,12 @@ async function fetchReaderPage(initialUrl, budget) {
     if (contentType && !contentType.includes('text/') && !contentType.includes('application/xhtml+xml')) {
       throw httpError(415, 'READER_TYPE_UNSUPPORTED', 'Поддерживаются только текстовые страницы.');
     }
+    const title = extractReaderTitle(response.body);
     const text = cleanReaderHtml(response.body).slice(0, Math.max(0, budget));
     if (text.length < READER_MIN_TEXT_CHARACTERS) {
       throw httpError(502, 'READER_UNAVAILABLE', 'Страница не содержит достаточно текста для автоматического чтения.');
     }
-    return { url: currentUrl.href, text };
+    return { url: currentUrl.href, text, title };
   }
 }
 
@@ -1555,16 +1562,29 @@ app.post('/api/github/push', requireAuth, asyncRoute(async (req, res) => {
   const repo = String(body.repo || '');
   const baseBranch = String(body.baseBranch || 'main');
   const newBranch = String(body.newBranch || `quasar-patch-${Date.now()}`);
-  const path = String(body.path || '');
-  const content = String(body.content ?? '');
-  const commitMessage = String(body.commitMessage || 'Update via Quasar').trim() || 'Update via Quasar';
-  if (!validGithubOwnerRepo(owner) || !validGithubOwnerRepo(repo) || !validGithubBranch(baseBranch) || !validGithubBranch(newBranch) || !validGithubPath(path)) {
+  const defaultCommitMessage = String(body.commitMessage || 'Update via Quasar').trim() || 'Update via Quasar';
+  if (Array.isArray(body.files) && body.files.length > 10) {
+    throw httpError(400, 'INVALID_GITHUB_PARAMS', 'Too many files in one push.');
+  }
+  const rawFiles = Array.isArray(body.files)
+    ? body.files.map((file) => ({
+        path: String(file && file.path || ''),
+        content: String((file && file.content) ?? ''),
+        commitMessage: String(file && file.commitMessage || defaultCommitMessage).trim() || defaultCommitMessage
+      }))
+    : [{ path: String(body.path || ''), content: String(body.content ?? ''), commitMessage: defaultCommitMessage }];
+  if (!rawFiles.length || rawFiles.some((file) => !validGithubPath(file.path))) {
+    throw httpError(400, 'INVALID_GITHUB_PARAMS', 'Invalid repository, branch, file or commit.');
+  }
+  if (rawFiles.some((file) => Buffer.byteLength(file.content, 'utf8') > 1024 * 1024)) {
+    throw httpError(413, 'GITHUB_FILE_TOO_LARGE', 'File is too large.');
+  }
+  if (!validGithubOwnerRepo(owner) || !validGithubOwnerRepo(repo) || !validGithubBranch(baseBranch) || !validGithubBranch(newBranch)) {
     throw httpError(400, 'INVALID_GITHUB_PARAMS', 'Invalid repository, branch, file or commit.');
   }
   if (newBranch === baseBranch || ['main', 'master'].includes(newBranch)) {
     throw httpError(400, 'GITHUB_UNSAFE_BRANCH', 'Use a new branch instead of main or the base branch.');
   }
-  if (Buffer.byteLength(content, 'utf8') > 1024 * 1024) throw httpError(413, 'GITHUB_FILE_TOO_LARGE', 'File is too large.');
   const connection = requireGithubConnection(req.user.id);
   const token = decryptToken(connection.github_token_enc);
   const baseRef = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/ref/heads/${encodeURIComponent(baseBranch)}`, token);
@@ -1575,23 +1595,28 @@ app.post('/api/github/push', requireAuth, asyncRoute(async (req, res) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ref: `refs/heads/${newBranch}`, sha: baseSha })
   });
-  const existing = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeGithubPath(path)}?ref=${encodeURIComponent(newBranch)}`, token, { allow404: true });
-  const payload = {
-    message: commitMessage,
-    content: Buffer.from(content, 'utf8').toString('base64'),
-    branch: newBranch
-  };
-  if (existing && existing.sha) payload.sha = existing.sha;
-  const result = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeGithubPath(path)}`, token, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
+  const commits = [];
+  for (const file of rawFiles) {
+    const existing = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeGithubPath(file.path)}?ref=${encodeURIComponent(newBranch)}`, token, { allow404: true });
+    const payload = {
+      message: file.commitMessage,
+      content: Buffer.from(file.content, 'utf8').toString('base64'),
+      branch: newBranch
+    };
+    if (existing && existing.sha) payload.sha = existing.sha;
+    const result = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeGithubPath(file.path)}`, token, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    commits.push({ path: file.path, commitUrl: result && result.commit ? result.commit.html_url || null : null });
+  }
   res.json({
     branch: newBranch,
     branchUrl: `https://github.com/${owner}/${repo}/tree/${newBranch}`,
     compareUrl: `https://github.com/${owner}/${repo}/compare/${baseBranch}...${newBranch}?expand=1`,
-    commitUrl: result && result.commit ? result.commit.html_url || null : null
+    commits,
+    commitUrl: commits.length ? commits[commits.length - 1].commitUrl : null
   });
 }));
 
@@ -1990,7 +2015,7 @@ app.post('/api/reader/fetch', requireAuth, asyncRoute(async (req, res) => {
   const plan = resolveUserPlan(req.user).plan.id;
   const budget = READER_BUDGET_CHARACTERS[plan] || READER_BUDGET_CHARACTERS.free;
   const result = await fetchReaderPage(body.url, budget);
-  res.json({ url: result.url, text: result.text });
+  res.json({ url: result.url, title: result.title || '', text: result.text });
 }));
 
 app.post('/api/consent', (req, res) => {
@@ -2055,6 +2080,7 @@ module.exports = {
   isPrivateReaderIp,
   parseReaderUrl,
   cleanReaderHtml,
+  extractReaderTitle,
   fetchReaderPage,
   READER_BUDGET_CHARACTERS,
   encryptToken,

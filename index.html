@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://myquasar.ru" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=85">
+  <link rel="stylesheet" href="style.css?v=86">
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css?v=2">
 </head>
@@ -471,6 +471,12 @@
               <span id="local-project-notice-text" data-i18n="Архив обрабатывается локально в вашем браузере и не сохраняется на сервере.">Архив обрабатывается локально в вашем браузере и не сохраняется на сервере.</span>
               <button type="button" id="local-project-clear" aria-label="Убрать локальный контекст проекта" data-i18n-aria-label="Убрать локальный контекст проекта" title="Убрать локальный контекст проекта" data-i18n-title="Убрать локальный контекст проекта"><i data-lucide="x"></i></button>
             </div>
+            <div class="github-agent-bar" id="github-agent-bar" hidden>
+              <span class="github-agent-chip" id="github-agent-chip"></span>
+              <div class="github-agent-progress" id="github-agent-progress" hidden><div class="github-agent-progress-bar" id="github-agent-progress-bar"></div></div>
+              <span class="github-agent-progress-text" id="github-agent-progress-text"></span>
+              <button class="github-agent-stop" id="github-agent-stop" type="button" hidden>⏹ Остановить агента</button>
+            </div>
             <div class="composer-input-row">
               <textarea id="message-input" rows="1" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" aria-describedby="composer-disclaimer" enterkeyhint="send" spellcheck="true"></textarea>
               <button class="send-button" id="send-button" type="submit" aria-label="Отправить сообщение" data-i18n-aria-label="Отправить сообщение">
@@ -498,6 +504,10 @@
                     <i data-lucide="paperclip"></i>
                   </button>
                   <div class="attachment-menu" id="attachment-menu" hidden></div>
+                </div>
+                <div class="attachment-picker chat-more-picker">
+                  <button class="attach-button chat-more-button" id="chat-more-button" type="button" aria-label="Дополнительные инструменты" data-i18n-aria-label="Дополнительные инструменты" title="Дополнительные инструменты" data-i18n-title="Дополнительные инструменты" aria-expanded="false">•••</button>
+                  <div class="attachment-menu chat-more-menu" id="chat-more-menu" hidden></div>
                 </div>
               </div>
             </div>
@@ -1140,7 +1150,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
   <script defer src="code-tools.js?v=1"></script>
-  <script defer src="app.js?v=125"></script>
+  <script defer src="app.js?v=126"></script>
   <script defer src="code-lab.js?v=2"></script>
   <script defer src="code-studio.js?v=3"></script>
 </body>
