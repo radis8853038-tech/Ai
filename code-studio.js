@@ -822,6 +822,11 @@
     }
   }
 
+  function pushToGitHub() {
+    if (!elements.editor) return;
+    window.dispatchEvent(new CustomEvent('quasar:github-push-studio', { detail: { code: elements.editor.value, language: state.language } }));
+  }
+
   function closePreview() {
     if (!elements.previewFrame) return;
     elements.previewFrame.hidden = true;
@@ -986,6 +991,7 @@
     elements.export.addEventListener('click', exportCode);
     elements.run.addEventListener('click', runCode);
     elements.benchmark?.addEventListener('click', benchmarkCode);
+    elements.github?.addEventListener('click', pushToGitHub);
     elements.pythonRun?.addEventListener('click', runPython);
     elements.preview.addEventListener('click', previewCode);
     elements.previewClose.addEventListener('click', closePreview);
@@ -1022,7 +1028,7 @@
       modal: $('code-studio-modal'), editor: $('code-studio-editor'), editorShell: $('code-studio-editor-shell'), lineNumbers: $('code-studio-line-numbers'),
       language: $('code-studio-language'), indent: $('code-studio-indent'), format: $('code-studio-format'), minify: $('code-studio-minify'), lint: $('code-studio-lint'), comment: $('code-studio-comment'),
       wrap: $('code-studio-wrap'), fontDown: $('code-studio-font-down'), fontUp: $('code-studio-font-up'), theme: $('code-studio-theme'), copy: $('code-studio-copy'), export: $('code-studio-export'),
-      run: $('code-studio-run'), benchmark: $('code-studio-benchmark'), pythonRun: $('code-studio-python-run'), preview: $('code-studio-preview'), previewFrame: $('code-studio-preview-frame'), previewClose: $('code-studio-preview-close'),
+      run: $('code-studio-run'), benchmark: $('code-studio-benchmark'), github: $('code-studio-github'), pythonRun: $('code-studio-python-run'), preview: $('code-studio-preview'), previewFrame: $('code-studio-preview-frame'), previewClose: $('code-studio-preview-close'),
       diagnostics: $('code-studio-diagnostics'), benchmarkOutput: $('code-studio-benchmark-output'), pythonOutput: $('code-studio-python-output'), status: $('code-studio-status'), saveStatus: $('code-studio-save-status'),
       snippetSearch: $('code-studio-snippet-search'), snippets: $('code-studio-snippets'),
       findPanel: $('code-studio-find'), findInput: $('code-studio-find-input'), replaceInput: $('code-studio-replace-input'), findNext: $('code-studio-find-next'),

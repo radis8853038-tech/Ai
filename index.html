@@ -321,6 +321,10 @@
                 <span class="model-option-copy"><span class="model-option-title">Quasar Coder <span class="model-badge" data-i18n="Код">Код</span></span><small data-i18n="Специализированная модель для написания чистого кода, поиска багов, алгоритмов и архитектуры">Специализированная модель для написания чистого кода, поиска багов, алгоритмов и архитектуры</small></span>
                 <span class="model-option-check" data-model-check="coder" hidden>✓</span>
               </button>
+              <button class="model-option github-model-option" type="button" data-github-open="true">
+                <span class="model-option-icon model-option-icon-coder"><i data-lucide="github"></i></span>
+                <span class="model-option-copy"><span class="model-option-title">GitHub</span><small>Подключить аккаунт и репозитории</small></span>
+              </button>
               <button class="model-option" type="button" role="menuitemradio" aria-checked="false" data-model-option="v2">
                 <span class="model-option-icon model-option-icon-v2"><i data-lucide="brain"></i></span>
                 <span class="model-option-copy"><span class="model-option-title">Quasar v2.0 Ultra <span class="model-badge soon" data-i18n="Скоро">Скоро</span></span><small data-i18n="Сверхбольшая модель нового поколения для научных исследований (в разработке)">Сверхбольшая модель нового поколения для научных исследований (в разработке)</small></span>
@@ -924,6 +928,7 @@
         <button class="secondary-button" id="code-studio-comment" type="button">Комментарий</button>
         <button class="secondary-button" id="code-studio-run" type="button">Run JS</button>
         <button class="secondary-button" id="code-studio-benchmark" type="button">Benchmark</button>
+        <button class="secondary-button" id="code-studio-github" type="button">GitHub</button>
         <button class="secondary-button" id="code-studio-python-run" type="button" hidden>Запустить Python</button>
         <button class="secondary-button" id="code-studio-preview" type="button">Preview</button>
       </div>
@@ -994,6 +999,53 @@
         <div><kbd>Ctrl</kbd> + <kbd>Enter</kbd><span>Run JavaScript</span></div>
         <div><kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd><span>Duplicate line or selection</span></div>
         <div><kbd>Alt</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd><span>Move line up or down</span></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal" id="github-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="github-modal"></div>
+    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="github-title">
+      <div class="modal-head">
+        <div><span class="modal-eyebrow">Quasar · GitHub</span><h2 id="github-title">GitHub</h2></div>
+        <button class="icon-button" type="button" data-close-modal="github-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <div id="github-status" class="github-status"></div>
+      <div class="modal-actions">
+        <button class="primary-button" id="github-connect" type="button">Подключить GitHub</button>
+        <button class="secondary-button" id="github-disconnect" type="button" hidden>Отключить</button>
+      </div>
+      <div id="github-browser" class="github-browser" hidden>
+        <label class="field-label" for="github-repo-select">Репозиторий</label>
+        <select id="github-repo-select" class="text-input"></select>
+        <label class="field-label" for="github-branch-input">Ветка</label>
+        <input id="github-branch-input" class="text-input" type="text" value="main">
+        <button class="secondary-button" id="github-load-tree" type="button">Загрузить файлы</button>
+        <label class="field-label" for="github-file-select">Файл</label>
+        <select id="github-file-select" class="text-input"></select>
+        <button class="primary-button" id="github-load-file" type="button">Добавить в чат</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal" id="github-push-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="github-push-modal"></div>
+    <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="github-push-title">
+      <div class="modal-head">
+        <div><span class="modal-eyebrow">Quasar · GitHub</span><h2 id="github-push-title">Отправить в GitHub</h2></div>
+        <button class="icon-button" type="button" data-close-modal="github-push-modal" aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <label class="field-label" for="github-push-repo-select">Репозиторий</label>
+      <select id="github-push-repo-select" class="text-input"></select>
+      <label class="field-label" for="github-push-path">Путь к файлу</label>
+      <input id="github-push-path" class="text-input" type="text">
+      <label class="field-label" for="github-push-message">Текст коммита</label>
+      <input id="github-push-message" class="text-input" type="text" value="Update via Quasar">
+      <label class="github-safe-branch"><input id="github-push-new-branch" type="checkbox" checked> Создать новую безопасную ветку (рекомендуется)</label>
+      <div id="github-push-result" class="github-push-result" hidden></div>
+      <div class="modal-actions">
+        <button class="secondary-button" id="github-push-cancel" type="button">Отмена</button>
+        <button class="primary-button" id="github-push-submit" type="button">Отправить в GitHub</button>
       </div>
     </section>
   </div>
@@ -1088,7 +1140,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
   <script defer src="code-tools.js?v=1"></script>
-  <script defer src="app.js?v=124"></script>
+  <script defer src="app.js?v=125"></script>
   <script defer src="code-lab.js?v=2"></script>
   <script defer src="code-studio.js?v=3"></script>
 </body>

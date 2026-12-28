@@ -489,6 +489,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Защита секретов': 'Secret Guard',
     'Скрыть секреты (заменить на заглушки)': 'Hide secrets (replace with placeholders)',
     'Отправить как есть': 'Send as is',
+    'Подключить GitHub': 'Connect GitHub',
+    'Отключить': 'Disconnect',
+    'GitHub не подключён.': 'GitHub is not connected.',
+    'Загрузить файлы': 'Load files',
+    'Добавить в чат': 'Add to chat',
+    'Отправить в GitHub': 'Send to GitHub',
+    'Создать новую безопасную ветку (рекомендуется)': 'Create a new safe branch (recommended)',
     'Исправить в Quasar': 'Fix in Quasar',
     'Импорт ZIP-проекта локально': 'Import ZIP project locally',
     'Убрать локальный контекст проекта': 'Remove local project context',
@@ -1221,6 +1228,24 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     secretGuardHide: $('secret-guard-hide'),
     secretGuardSend: $('secret-guard-send'),
     secretGuardCancel: $('secret-guard-cancel'),
+    githubModal: $('github-modal'),
+    githubStatus: $('github-status'),
+    githubConnect: $('github-connect'),
+    githubDisconnect: $('github-disconnect'),
+    githubBrowser: $('github-browser'),
+    githubRepoSelect: $('github-repo-select'),
+    githubBranchInput: $('github-branch-input'),
+    githubLoadTree: $('github-load-tree'),
+    githubFileSelect: $('github-file-select'),
+    githubLoadFile: $('github-load-file'),
+    githubPushModal: $('github-push-modal'),
+    githubPushRepoSelect: $('github-push-repo-select'),
+    githubPushPath: $('github-push-path'),
+    githubPushMessage: $('github-push-message'),
+    githubPushNewBranch: $('github-push-new-branch'),
+    githubPushResult: $('github-push-result'),
+    githubPushSubmit: $('github-push-submit'),
+    githubPushCancel: $('github-push-cancel'),
     playgroundCode: $('playground-code'),
     playgroundOutput: $('playground-output'),
     playgroundRun: $('playground-run'),
@@ -2449,6 +2474,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let previewRunId = 0;
   let previewError = null;
   let secretGuardResolver = null;
+  let githubStatus = { connected: false, username: '', avatar: '' };
+  let githubRepos = [];
+  let githubPushBlock = null;
+  let githubPushStudioCode = '';
   let playgroundFrame = null;
   let playgroundTimer = null;
   let playgroundRunId = 0;
@@ -3629,6 +3658,275 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function openCodeLab(toolId = 'json-minify') {
     window.dispatchEvent(new CustomEvent('quasar:open-code-lab', { detail: { toolId } }));
+  }
+
+  function renderGitHubStatus() {
+    if (refs.githubStatus) {
+      refs.githubStatus.replaceChildren();
+      const text = document.createElement('p');
+      if (githubStatus.connected) {
+        text.textContent = `Подключен: ${githubStatus.username}`;
+        if (githubStatus.avatar) {
+          const avatar = document.createElement('img');
+          avatar.src = githubStatus.avatar;
+          avatar.alt = '';
+          avatar.className = 'github-avatar';
+          text.prepend(avatar);
+        }
+      } else {
+        text.textContent = 'GitHub не подключён.';
+      }
+      refs.githubStatus.append(text);
+    }
+    if (refs.githubConnect) refs.githubConnect.hidden = githubStatus.connected;
+    if (refs.githubDisconnect) refs.githubDisconnect.hidden = !githubStatus.connected;
+    if (refs.githubBrowser) refs.githubBrowser.hidden = !githubStatus.connected;
+  }
+
+  function buildGithubSettingsRow() {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'setting-btn';
+    button.textContent = githubStatus.connected ? 'Отключить' : 'Подключить GitHub';
+    button.addEventListener('click', () => {
+      if (githubStatus.connected) disconnectGitHub();
+      else openGitHubModal();
+    });
+    return settingRow('🔗 GitHub', githubStatus.connected ? `Подключен: ${githubStatus.username}` : 'Подключите аккаунт GitHub для работы с репозиториями', button);
+  }
+
+  async function connectGitHub() {
+    if (!serverToken) {
+      requireAuth();
+      return;
+    }
+    try {
+      const response = await fetch('/api/github/connect', { headers: { Authorization: `Bearer ${serverToken}`, Accept: 'application/json' } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data && data.error && data.error.message || 'Не удалось подключить GitHub.');
+      if (data.url) window.location.href = data.url;
+    } catch (error) {
+      showToast(serverErrorMessage(error, 'Не удалось подключить GitHub.'), 'error');
+    }
+  }
+
+  async function disconnectGitHub() {
+    try {
+      await apiRequest('/github/disconnect', { method: 'POST' });
+      githubStatus = { connected: false, username: '', avatar: '' };
+      githubRepos = [];
+      renderGitHubStatus();
+      renderGitHubRepoOptions();
+      showToast('GitHub отключён.', 'success');
+    } catch (error) {
+      showToast(serverErrorMessage(error, 'Не удалось отключить GitHub.'), 'error');
+    }
+  }
+
+  async function loadGitHubStatus() {
+    if (!serverToken) {
+      githubStatus = { connected: false, username: '', avatar: '' };
+      renderGitHubStatus();
+      return;
+    }
+    try {
+      githubStatus = await apiRequest('/github/status');
+    } catch (error) {
+      githubStatus = { connected: false, username: '', avatar: '' };
+    }
+    renderGitHubStatus();
+    if (githubStatus.connected) await loadGitHubRepos();
+    else {
+      githubRepos = [];
+      renderGitHubRepoOptions();
+    }
+  }
+
+  async function loadGitHubRepos() {
+    if (!githubStatus.connected) return;
+    try {
+      const data = await apiRequest('/github/repos');
+      githubRepos = Array.isArray(data.repos) ? data.repos : [];
+    } catch (error) {
+      githubRepos = [];
+      showToast(serverErrorMessage(error, 'Не удалось загрузить репозитории.'), 'error');
+    }
+    renderGitHubRepoOptions();
+  }
+
+  function renderGitHubRepoOptions() {
+    [refs.githubRepoSelect, refs.githubPushRepoSelect].forEach((select) => {
+      if (!select) return;
+      select.replaceChildren();
+      githubRepos.forEach((repo) => {
+        const option = document.createElement('option');
+        option.value = repo.full_name;
+        option.textContent = repo.full_name;
+        select.append(option);
+      });
+    });
+    const selected = selectedGithubRepo();
+    if (selected && refs.githubBranchInput) refs.githubBranchInput.value = selected.default_branch || 'main';
+  }
+
+  function selectedGithubRepo(select = refs.githubRepoSelect) {
+    const value = select && select.value;
+    return githubRepos.find((repo) => repo.full_name === value) || null;
+  }
+
+  async function loadGitHubTree() {
+    const repo = selectedGithubRepo();
+    if (!repo) {
+      showToast('Выберите репозиторий.', 'warning');
+      return;
+    }
+    const branch = (refs.githubBranchInput && refs.githubBranchInput.value.trim()) || repo.default_branch || 'main';
+    try {
+      const data = await apiRequest(`/github/tree?owner=${encodeURIComponent(repo.owner)}&repo=${encodeURIComponent(repo.name)}&branch=${encodeURIComponent(branch)}`);
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (refs.githubFileSelect) {
+        refs.githubFileSelect.replaceChildren();
+        items.forEach((item) => {
+          const option = document.createElement('option');
+          option.value = item.path;
+          option.textContent = item.path;
+          refs.githubFileSelect.append(option);
+        });
+      }
+      showToast(`Загружено файлов: ${items.length}.`, 'success');
+    } catch (error) {
+      showToast(serverErrorMessage(error, 'Не удалось загрузить файлы.'), 'error');
+    }
+  }
+
+  async function loadGitHubFile() {
+    const repo = selectedGithubRepo();
+    const path = refs.githubFileSelect && refs.githubFileSelect.value;
+    if (!repo || !path) {
+      showToast('Выберите репозиторий и файл.', 'warning');
+      return;
+    }
+    const branch = (refs.githubBranchInput && refs.githubBranchInput.value.trim()) || repo.default_branch || 'main';
+    try {
+      const data = await apiRequest(`/github/file?owner=${encodeURIComponent(repo.owner)}&repo=${encodeURIComponent(repo.name)}&path=${encodeURIComponent(path)}&branch=${encodeURIComponent(branch)}`);
+      const language = githubLanguageFromPath(path);
+      const fence = data.content.includes('```') ? '````' : '```';
+      refs.messageInput.value = `Проанализируй код из GitHub файла ${path}:`;
+      showQuoteBar(`${fence}${language}\n${data.content}\n${fence}`);
+      autoResizeInput();
+      renderComposerState();
+      saveInputDraft();
+      refs.messageInput.focus();
+      closeModal('github-modal');
+      showToast('Файл добавлен в чат.', 'success');
+    } catch (error) {
+      showToast(serverErrorMessage(error, 'Не удалось загрузить файл.'), 'error');
+    }
+  }
+
+  function githubLanguageFromPath(path) {
+    const extension = String(path || '').split('.').pop().toLowerCase();
+    return ({ js: 'javascript', jsx: 'jsx', ts: 'typescript', tsx: 'tsx', py: 'python', html: 'html', css: 'css', json: 'json', sql: 'sql', sh: 'bash', md: 'markdown' })[extension] || 'text';
+  }
+
+  async function openGitHubModal() {
+    await loadGitHubStatus();
+    openModal('github-modal');
+    if (githubStatus.connected && !githubRepos.length) await loadGitHubRepos();
+  }
+
+  async function openGitHubPushModal(block, studioDetail = null) {
+    githubPushBlock = block;
+    githubPushStudioCode = studioDetail && typeof studioDetail.code === 'string' ? studioDetail.code : '';
+    if (!githubStatus.connected) {
+      showToast('Сначала подключите GitHub.', 'warning');
+      await openGitHubModal();
+      return;
+    }
+    if (!githubRepos.length) await loadGitHubRepos();
+    renderGitHubRepoOptions();
+    if (refs.githubPushPath) {
+      if (studioDetail && studioDetail.code !== undefined) {
+        const language = studioDetail.language || 'text';
+        refs.githubPushPath.value = `quasar-snippet.${CODE_FILE_EXTENSIONS[language] || 'txt'}`;
+      } else if (block) {
+        const code = getPreviewBlockContent(block);
+        const language = getPreviewBlockLanguage(block, code) || 'text';
+        refs.githubPushPath.value = `quasar-snippet.${CODE_FILE_EXTENSIONS[language] || 'txt'}`;
+      }
+    }
+    if (refs.githubPushMessage) refs.githubPushMessage.value = 'Update via Quasar';
+    if (refs.githubPushNewBranch) refs.githubPushNewBranch.checked = true;
+    if (refs.githubPushResult) refs.githubPushResult.hidden = true;
+    openModal('github-push-modal');
+  }
+
+  async function submitGitHubPush() {
+    const repo = selectedGithubRepo(refs.githubPushRepoSelect);
+    if (!repo) {
+      showToast('Выберите репозиторий.', 'warning');
+      return;
+    }
+    if (refs.githubPushNewBranch && !refs.githubPushNewBranch.checked) {
+      refs.githubPushNewBranch.checked = true;
+      showToast('Для безопасности используется новая ветка.', 'warning');
+    }
+    const path = refs.githubPushPath && refs.githubPushPath.value.trim();
+    if (!path) {
+      showToast('Укажите путь к файлу.', 'warning');
+      return;
+    }
+    const content = githubPushBlock ? getPreviewBlockContent(githubPushBlock) : githubPushStudioCode;
+    try {
+      const data = await apiRequest('/github/push', {
+        method: 'POST',
+        body: JSON.stringify({
+          owner: repo.owner,
+          repo: repo.name,
+          baseBranch: repo.default_branch || 'main',
+          path,
+          content,
+          commitMessage: refs.githubPushMessage.value.trim() || 'Update via Quasar'
+        })
+      });
+      if (refs.githubPushResult) {
+        refs.githubPushResult.hidden = false;
+        refs.githubPushResult.replaceChildren();
+        if (/^https:\/\/github\.com\//.test(data.compareUrl || '')) {
+          const compare = document.createElement('a');
+          compare.href = data.compareUrl;
+          compare.target = '_blank';
+          compare.rel = 'noopener noreferrer';
+          compare.textContent = 'Открыть сравнение / Pull Request';
+          refs.githubPushResult.append(compare);
+        }
+        if (/^https:\/\/github\.com\//.test(data.commitUrl || '')) {
+          const commit = document.createElement('a');
+          commit.href = data.commitUrl;
+          commit.target = '_blank';
+          commit.rel = 'noopener noreferrer';
+          commit.textContent = 'Открыть коммит';
+          refs.githubPushResult.append(commit);
+        }
+      }
+      showToast('Изменения отправлены в новую ветку.', 'success');
+    } catch (error) {
+      showToast(serverErrorMessage(error, 'Не удалось отправить изменения в GitHub.'), 'error');
+    }
+  }
+
+  function handleGitHubReturn() {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('github');
+    if (!status) return;
+    if (status === 'connected') {
+      showToast('GitHub успешно подключён.', 'success');
+      loadGitHubStatus();
+    }
+    if (status === 'error') showToast('Не удалось подключить GitHub.', 'error');
+    params.delete('github');
+    const query = params.toString();
+    window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
   }
 
   function openCodeStudio() {
@@ -6120,6 +6418,12 @@ body{display:grid;place-items:center;padding:24px}
       downloadButton.setAttribute('aria-label', t('Скачать код'));
       downloadButton.innerHTML = `<i data-lucide="download"></i><span>${t('Скачать')}</span>`;
       header.append(downloadButton);
+      const githubButton = document.createElement('button');
+      githubButton.className = 'code-preview-button';
+      githubButton.type = 'button';
+      githubButton.dataset.codeGithub = 'true';
+      githubButton.innerHTML = '<i data-lucide="github"></i><span>В GitHub</span>';
+      header.append(githubButton);
       const translateSelect = document.createElement('select');
       translateSelect.className = 'code-translate-select';
       translateSelect.title = 'Перевести в…';
@@ -11394,6 +11698,23 @@ body{display:grid;place-items:center;padding:24px}
     if (refs.secretGuardHide) refs.secretGuardHide.addEventListener('click', () => resolveSecretGuard('hide'));
     if (refs.secretGuardSend) refs.secretGuardSend.addEventListener('click', () => resolveSecretGuard('send'));
     if (refs.secretGuardCancel) refs.secretGuardCancel.addEventListener('click', () => resolveSecretGuard('cancel'));
+    if (refs.githubConnect) refs.githubConnect.addEventListener('click', connectGitHub);
+    if (refs.githubDisconnect) refs.githubDisconnect.addEventListener('click', disconnectGitHub);
+    if (refs.githubLoadTree) refs.githubLoadTree.addEventListener('click', loadGitHubTree);
+    if (refs.githubLoadFile) refs.githubLoadFile.addEventListener('click', loadGitHubFile);
+    if (refs.githubRepoSelect) refs.githubRepoSelect.addEventListener('change', () => {
+      const repo = selectedGithubRepo();
+      if (repo && refs.githubBranchInput) refs.githubBranchInput.value = repo.default_branch || 'main';
+    });
+    if (refs.githubPushSubmit) refs.githubPushSubmit.addEventListener('click', submitGitHubPush);
+    if (refs.githubPushCancel) refs.githubPushCancel.addEventListener('click', () => closeModal('github-push-modal'));
+    window.addEventListener('quasar:github-push-studio', (event) => openGitHubPushModal(null, event.detail));
+    document.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-github-open]');
+      if (!button) return;
+      event.preventDefault();
+      openGitHubModal();
+    });
     window.addEventListener('message', handlePreviewMessage);
     document.addEventListener('fullscreenchange', updatePreviewFullscreenButton);
     refs.themeToggle.addEventListener('click', toggleTheme);
@@ -11671,6 +11992,11 @@ body{display:grid;place-items:center;padding:24px}
           message.thinkingOpen = message.thinkingOpen !== true;
           renderMessages();
         }
+        return;
+      }
+      const codeGithub = event.target.closest('[data-code-github]');
+      if (codeGithub) {
+        await openGitHubPushModal(codeGithub.closest('.code-block'));
         return;
       }
       const codeApplyDiff = event.target.closest('[data-code-apply-diff]');
@@ -13039,6 +13365,7 @@ body{display:grid;place-items:center;padding:24px}
 
   function buildAiTab() {
     return [
+      buildGithubSettingsRow(),
       buildCustomPromptBox(),
       buildPersonalityChips(),
       settingChoice('responseStyle', '💬 Стиль общения Quasar AI', 'Тон и подробность ответов', [
@@ -13493,6 +13820,8 @@ body{display:grid;place-items:center;padding:24px}
     applySettings();
     workspaceSyncReady = true;
     if (serverToken) loadServerData();
+    handleGitHubReturn();
+    loadGitHubStatus();
     handlePaymentReturn();
     activityTimer = setInterval(() => {
       resetUsageIfNeeded();
