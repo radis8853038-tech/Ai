@@ -534,6 +534,22 @@ function parseJinaSearchResults(text) {
   return results;
 }
 
+async function webSearchWithWikipedia(query, requestSignal) {
+  const endpoint = `https://ru.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&format=json&origin=*`;
+  const raw = await fetchTextWithTimeout(endpoint, requestSignal, SEARCH_USER_AGENT, SEARCH_TIMEOUT_MS, {
+    'Accept': 'application/json'
+  });
+  const data = JSON.parse(raw);
+  const items = data && data.query && Array.isArray(data.query.search) ? data.query.search : [];
+  const results = items.filter((item) => item && item.title).slice(0, SEARCH_MAX_RESULTS).map((item) => ({
+    url: `https://ru.wikipedia.org/wiki/${encodeURIComponent(String(item.title).replaceAll(' ', '_'))}`,
+    title: String(item.title),
+    snippet: stripHtmlToText(item.snippet || '').slice(0, 600)
+  }));
+  if (!results.length) throw siteReaderError('Поиск не вернул доступных результатов', 502, 'EMPTY_SEARCH_RESULTS');
+  return results;
+}
+
 async function webSearch(query, requestSignal) {
   for (const endpoint of [
     `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`,
@@ -547,10 +563,16 @@ async function webSearch(query, requestSignal) {
       if (requestSignal && requestSignal.aborted) throw error;
     }
   }
-  const text = await fetchTextWithTimeout(`https://s.jina.ai/${encodeURIComponent(query)}`, requestSignal, SEARCH_USER_AGENT, SEARCH_TIMEOUT_MS, {
-    'Accept': 'text/plain'
-  });
-  return parseJinaSearchResults(text).slice(0, SEARCH_MAX_RESULTS);
+  try {
+    const text = await fetchTextWithTimeout(`https://s.jina.ai/${encodeURIComponent(query)}`, requestSignal, SEARCH_USER_AGENT, SEARCH_TIMEOUT_MS, {
+      'Accept': 'text/plain'
+    });
+    const results = parseJinaSearchResults(text).slice(0, SEARCH_MAX_RESULTS);
+    if (results.length) return results;
+  } catch (error) {
+    if (requestSignal && requestSignal.aborted) throw error;
+  }
+  return webSearchWithWikipedia(query, requestSignal);
 }
 
 function fitSearchResults(results, maxCharacters) {
