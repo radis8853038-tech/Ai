@@ -5,15 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#0E0F11">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Quasar AI">
   <meta name="description" content="Quasar — российская ИИ-платформа с быстрыми ответами, рассуждениями и поиском по ссылкам.">
+  <link rel="manifest" href="/manifest.json">
   <link rel="canonical" href="https://myquasar.ru/">
   <meta property="og:url" content="https://myquasar.ru/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Quasar AI — российская ИИ-платформа">
   <meta property="og:description" content="Quasar — российская ИИ-платформа с быстрыми ответами, рассуждениями и поиском по ссылкам.">
   <title>Quasar AI — российская ИИ-платформа</title>
-  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+PHJlY3Qgd2lkdGg9Ijk2IiBoZWlnaHQ9Ijk2IiByeD0iMjIiIGZpbGw9IiMxODE4MUIiLz48Y2lyY2xlIGN4PSI0MiIgY3k9IjQ1IiByPSIyNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRkZGRkZGIiBzdHJva2Utd2lkdGg9IjgiIG9wYWNpdHk9Ii45Ii8+PHBhdGggZD0iTTI1IDczTDg1IDUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNNTYgNjBMNjUgNjhMNjAgNzRMNjggODBMNzUgNzZMODIgODJMNzMgODlMNjQgODNMNjkgNzdMNTkgNzBMNjQgNjVaIiBmaWxsPSIjRkZGRkZGIi8+PC9zdmc+">
-  <link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiI+PHJlY3Qgd2lkdGg9Ijk2IiBoZWlnaHQ9Ijk2IiByeD0iMjIiIGZpbGw9IiMxODE4MUIiLz48Y2lyY2xlIGN4PSI0MiIgY3k9IjQ1IiByPSIyNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRkZGRkZGIiBzdHJva2Utd2lkdGg9IjgiIG9wYWNpdHk9Ii45Ii8+PHBhdGggZD0iTTI1IDczTDg1IDUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNNTYgNjBMNjUgNjhMNjAgNzRMNjggODBMNzUgNzZMODIgODJMNzMgODlMNjQgODNMNjkgNzdMNTkgNzBMNjQgNjVaIiBmaWxsPSIjRkZGRkZGIi8+PC9zdmc+">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-192.png">
   <script>
     (() => {
       let storedTheme = null;
@@ -41,6 +45,7 @@
   <link rel="stylesheet" href="premium-dark.css?v=1">
   <link rel="stylesheet" href="ui-polish.css?v=1">
   <link rel="stylesheet" href="redesign.css?v=1">
+  <link rel="stylesheet" href="pwa.css?v=1">
 </head>
 <body>
   <a class="skip-link" href="#conversation" data-i18n="Перейти к диалогу">Перейти к диалогу</a>
@@ -210,6 +215,15 @@
             <i data-lucide="log-in"></i>
             <span id="auth-button-label">Профиль</span>
           </button>
+          <button class="settings-button pwa-install-button" id="pwa-install-button" type="button" aria-controls="pwa-install-hint" aria-expanded="false">
+            <span class="pwa-install-icon" aria-hidden="true">📲</span>
+            <span data-i18n="Установить приложение">Установить приложение</span>
+          </button>
+          <div class="pwa-install-hint" id="pwa-install-hint" hidden>
+            <strong data-i18n="Установка Quasar AI">Установка Quasar AI</strong>
+            <p id="pwa-install-hint-text" aria-live="polite" data-i18n="Нажмите кнопку “Поделиться” внизу экрана Safari → выберите “На экран Домой”.">Нажмите кнопку “Поделиться” внизу экрана Safari → выберите “На экран Домой”.</p>
+            <button class="pwa-install-hint-close" id="pwa-install-hint-close" type="button" aria-label="Закрыть подсказку" data-i18n-aria-label="Закрыть подсказку">×</button>
+          </div>
           <button class="settings-button sidebar-theme-button" id="sidebar-theme-toggle" type="button">
             <i data-lucide="sun"></i>
             <span data-i18n="Сменить тему">Сменить тему</span>
@@ -1126,7 +1140,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
   <script defer src="code-tools.js?v=1"></script>
-  <script defer src="app.js?v=128"></script>
+  <script defer src="app.js?v=129"></script>
   <script defer src="code-lab.js?v=2"></script>
   <script defer src="code-studio.js?v=3"></script>
 </body>
