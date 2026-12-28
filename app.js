@@ -502,6 +502,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Работает в браузерах без Web Speech API. По умолчанию выключена': 'Works in browsers without Web Speech API. Disabled by default',
     'Песочница кода': 'Code playground',
     'Локальные инструменты': 'Local tools',
+    'Code Lab': 'Code Lab',
+    'Поиск инструментов...': 'Search tools...',
+    '25 инструментов для кода. Всё выполняется локально и не расходует лимиты Quasar.': '25 code tools. Everything runs locally and does not use Quasar limits.',
     'JSON formatter': 'JSON formatter',
     'RegExp tester': 'RegExp tester',
     'Форматировать': 'Format',
@@ -2543,6 +2546,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     premiumCommand('compact-code', 'code', 'Компактный код|Compact code', 'Свернуть высокие блоки кода|Collapse tall code blocks', () => updateSetting('compactCode', !appSettings.compactCode), 'code'),
     premiumCommand('playground', 'terminal', 'Песочница кода|Code playground', 'Локальный запуск JavaScript с консолью|Run JavaScript locally with console', () => openPlayground(), 'code'),
     premiumCommand('local-tools', 'wrench', 'Локальные инструменты|Local tools', 'JSON, Base64 и RegExp без лимитов|JSON, Base64 and RegExp without limits', () => openModal('local-tools-modal'), 'tools'),
+    premiumCommand('code-lab', 'flask-conical', 'Code Lab|Code Lab', '25 инструментов для кода|25 code tools', () => openCodeLab(), 'code'),
     premiumCommand('code-expand-all', 'unfold-vertical', 'Развернуть все код-блоки|Expand all code blocks', 'Показать весь код|Show all code', () => toggleAllCodeBlocks(true), 'code'),
     premiumCommand('code-collapse-all', 'fold-vertical', 'Свернуть все код-блоки|Collapse all code blocks', 'Скрыть лишний код|Hide extra code', () => toggleAllCodeBlocks(false), 'code'),
     premiumCommand('message-time', 'clock', 'Время сообщений|Message time', 'Показать или скрыть время|Show or hide timestamps', () => updateSetting('showTime', !appSettings.showTime), 'time'),
@@ -3617,6 +3621,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       playgroundFrame.remove();
       playgroundFrame = null;
     }
+  }
+
+  function openCodeLab(toolId = 'json-minify') {
+    window.dispatchEvent(new CustomEvent('quasar:open-code-lab', { detail: { toolId } }));
   }
 
   function openPlayground(code = '') {
@@ -12207,6 +12215,7 @@ body{display:grid;place-items:center;padding:24px}
     if (action === 'projects') openProjectsWorkspace();
     if (action === 'playground') openPlayground();
     if (action === 'local-tools') openModal('local-tools-modal');
+    if (action === 'code-lab') openCodeLab();
     if (action === 'limits') openFreeLimits();
     if (action === 'memory') {
       renderMemory();
