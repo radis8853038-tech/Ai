@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://myquasar.ru" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=70">
+  <link rel="stylesheet" href="style.css?v=71">
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css?v=2">
 </head>
@@ -193,6 +193,8 @@
               <button type="button" role="menuitem" data-profile-action="new-chat"><span aria-hidden="true">➕</span><span data-i18n="Новый чат">Новый чат</span></button>
               <button type="button" role="menuitem" data-profile-action="history"><span aria-hidden="true">🗂</span><span data-i18n="История диалогов">История диалогов</span></button>
               <button type="button" role="menuitem" data-profile-action="projects"><span aria-hidden="true">📁</span><span data-i18n="Проекты">Проекты</span></button>
+              <button type="button" role="menuitem" data-profile-action="playground"><span aria-hidden="true">💻</span><span data-i18n="Песочница кода">Песочница кода</span></button>
+              <button type="button" role="menuitem" data-profile-action="local-tools"><span aria-hidden="true">🧰</span><span data-i18n="Локальные инструменты">Локальные инструменты</span></button>
               <button type="button" role="menuitem" data-profile-action="limits"><span aria-hidden="true">📊</span><span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span></button>
               <button type="button" role="menuitem" data-profile-action="memory"><span aria-hidden="true">🧠</span><span id="profile-menu-memory-label">🧠 Память о пользователе (0)</span></button>
               <button type="button" role="menuitem" data-profile-action="custom-prompt"><span aria-hidden="true">📝</span><span id="profile-menu-prompt-label">Свой промпт для ИИ (до 1 000 симв.)</span></button>
@@ -514,7 +516,7 @@
         </div>
         <button class="icon-button preview-close-button" type="button" data-close-modal="quasar-preview-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть" title="Закрыть"><span aria-hidden="true">×</span></button>
       </div>
-      <div class="preview-stage"><iframe id="quasar-preview-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups" title="Quasar Preview"></iframe></div>
+      <div class="preview-stage"><iframe id="quasar-preview-frame" sandbox="allow-scripts" title="Quasar Preview"></iframe></div>
     </section>
   </div>
 
@@ -838,11 +840,50 @@
       </div>
       <div class="playground-body">
         <textarea id="playground-code" class="playground-code" spellcheck="false" placeholder="// JavaScript. Код выполняется локально в браузере, сервер не участвует"></textarea>
+        <div class="playground-examples" id="playground-examples" aria-label="Примеры кода"></div>
         <div class="playground-output" id="playground-output" aria-live="polite"></div>
       </div>
       <div class="modal-actions">
         <button class="primary-button" id="playground-run" type="button"><span aria-hidden="true">▶</span> <span data-i18n="Запустить">Запустить</span></button>
         <button class="secondary-button" type="button" data-close-modal="playground-modal" data-i18n="Закрыть">Закрыть</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal" id="local-tools-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="local-tools-modal"></div>
+    <section class="modal-card local-tools-card" role="dialog" aria-modal="true" aria-labelledby="local-tools-title">
+      <div class="modal-head">
+        <div><span class="modal-eyebrow">Quasar · Free</span><h2 id="local-tools-title">🧰 <span data-i18n="Локальные инструменты">Локальные инструменты</span></h2></div>
+        <button class="icon-button" type="button" data-close-modal="local-tools-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <p class="modal-subtitle" data-i18n="Инструменты работают только в вашем браузере и не расходуют лимиты Quasar.">Инструменты работают только в вашем браузере и не расходуют лимиты Quasar.</p>
+      <div class="local-tools-grid">
+        <section class="local-tool-card">
+          <h3 data-i18n="JSON formatter">JSON formatter</h3>
+          <textarea id="json-input" class="local-tool-input" spellcheck="false" placeholder='{"hello":"world"}' data-i18n-placeholder="Введите JSON" aria-label="JSON"></textarea>
+          <div class="local-tool-actions"><button class="primary-button" id="json-format" type="button" data-i18n="Форматировать">Форматировать</button></div>
+          <pre id="json-output" class="local-tool-output" aria-live="polite"></pre>
+        </section>
+        <section class="local-tool-card">
+          <h3>Base64</h3>
+          <textarea id="base64-input" class="local-tool-input" spellcheck="false" placeholder="Hello, Quasar!" data-i18n-placeholder="Введите текст" aria-label="Base64"></textarea>
+          <div class="local-tool-actions">
+            <button class="primary-button" id="base64-encode" type="button" data-i18n="Кодировать">Кодировать</button>
+            <button class="secondary-button" id="base64-decode" type="button" data-i18n="Декодировать">Декодировать</button>
+          </div>
+          <pre id="base64-output" class="local-tool-output" aria-live="polite"></pre>
+        </section>
+        <section class="local-tool-card">
+          <h3 data-i18n="RegExp tester">RegExp tester</h3>
+          <div class="local-tool-regex-fields">
+            <input id="regex-pattern" class="text-input" type="text" spellcheck="false" placeholder="\d+" aria-label="Регулярное выражение">
+            <input id="regex-flags" class="text-input local-tool-flags" type="text" spellcheck="false" placeholder="g" maxlength="10" aria-label="Флаги регулярного выражения">
+          </div>
+          <textarea id="regex-text" class="local-tool-input" spellcheck="false" placeholder="Quasar 2026" data-i18n-placeholder="Введите текст" aria-label="Текст для проверки"></textarea>
+          <div class="local-tool-actions"><button class="primary-button" id="regex-test" type="button" data-i18n="Проверить">Проверить</button></div>
+          <pre id="regex-output" class="local-tool-output" aria-live="polite"></pre>
+        </section>
       </div>
     </section>
   </div>
@@ -917,6 +958,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=107"></script>
+  <script defer src="app.js?v=108"></script>
 </body>
 </html>

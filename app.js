@@ -501,6 +501,16 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     '📡 Серверная диктовка (ПЛАТНО)': '📡 Server dictation (paid)',
     'Работает в браузерах без Web Speech API. По умолчанию выключена': 'Works in browsers without Web Speech API. Disabled by default',
     'Песочница кода': 'Code playground',
+    'Локальные инструменты': 'Local tools',
+    'JSON formatter': 'JSON formatter',
+    'RegExp tester': 'RegExp tester',
+    'Форматировать': 'Format',
+    'Кодировать': 'Encode',
+    'Декодировать': 'Decode',
+    'Проверить': 'Test',
+    'Введите JSON': 'Enter JSON',
+    'Введите текст': 'Enter text',
+    'Инструменты работают только в вашем браузере и не расходуют лимиты Quasar.': 'Tools run only in your browser and do not use Quasar limits.',
     'Запустить': 'Run',
     'Консоль': 'Console',
     'Поиск в чате...': 'Search in chat...',
@@ -1166,6 +1176,20 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     playgroundCode: $('playground-code'),
     playgroundOutput: $('playground-output'),
     playgroundRun: $('playground-run'),
+    playgroundExamples: $('playground-examples'),
+    localToolsModal: $('local-tools-modal'),
+    jsonInput: $('json-input'),
+    jsonOutput: $('json-output'),
+    jsonFormat: $('json-format'),
+    base64Input: $('base64-input'),
+    base64Output: $('base64-output'),
+    base64Encode: $('base64-encode'),
+    base64Decode: $('base64-decode'),
+    regexPattern: $('regex-pattern'),
+    regexFlags: $('regex-flags'),
+    regexText: $('regex-text'),
+    regexOutput: $('regex-output'),
+    regexTest: $('regex-test'),
     chatSearchInput: $('chat-search-input'),
     chatSearchCounter: $('chat-search-counter'),
     previewReload: $('preview-reload'),
@@ -2418,6 +2442,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let previewObjectUrl = '';
   let previewReloadCounter = 0;
   let previewDevice = 'desktop';
+  let playgroundFrame = null;
+  let playgroundTimer = null;
+  let playgroundRunId = 0;
+  let playgroundDone = false;
   let activityTimer = null;
   let edgeSwipeStart = null;
   const codeBlockStates = new Map();
@@ -2514,6 +2542,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     premiumCommand('aurora', 'sparkles', 'Aurora-фон|Aurora background', 'Живое свечение фона|Live ambient glow', () => updateSetting('aurora', !appSettings.aurora), 'visual'),
     premiumCommand('compact-code', 'code', 'Компактный код|Compact code', 'Свернуть высокие блоки кода|Collapse tall code blocks', () => updateSetting('compactCode', !appSettings.compactCode), 'code'),
     premiumCommand('playground', 'terminal', 'Песочница кода|Code playground', 'Локальный запуск JavaScript с консолью|Run JavaScript locally with console', () => openPlayground(), 'code'),
+    premiumCommand('local-tools', 'wrench', 'Локальные инструменты|Local tools', 'JSON, Base64 и RegExp без лимитов|JSON, Base64 and RegExp without limits', () => openModal('local-tools-modal'), 'tools'),
     premiumCommand('code-expand-all', 'unfold-vertical', 'Развернуть все код-блоки|Expand all code blocks', 'Показать весь код|Show all code', () => toggleAllCodeBlocks(true), 'code'),
     premiumCommand('code-collapse-all', 'fold-vertical', 'Свернуть все код-блоки|Collapse all code blocks', 'Скрыть лишний код|Hide extra code', () => toggleAllCodeBlocks(false), 'code'),
     premiumCommand('message-time', 'clock', 'Время сообщений|Message time', 'Показать или скрыть время|Show or hide timestamps', () => updateSetting('showTime', !appSettings.showTime), 'time'),
@@ -3567,8 +3596,32 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   }
 
+  function appendPlaygroundLine(type, args) {
+    if (!refs.playgroundOutput) return;
+    const safeType = ['log', 'info', 'warn', 'error', 'done'].includes(type) ? type : 'log';
+    const line = document.createElement('div');
+    line.className = `playground-line playground-${safeType}`;
+    line.textContent = safeType === 'done' ? '✓ Готово' : `[${safeType}] ${(Array.isArray(args) ? args : []).join(' ')}`;
+    refs.playgroundOutput.append(line);
+    refs.playgroundOutput.scrollTop = refs.playgroundOutput.scrollHeight;
+  }
+
+  function stopPlayground() {
+    playgroundRunId += 1;
+    playgroundDone = false;
+    if (playgroundTimer) {
+      clearTimeout(playgroundTimer);
+      playgroundTimer = null;
+    }
+    if (playgroundFrame) {
+      playgroundFrame.remove();
+      playgroundFrame = null;
+    }
+  }
+
   function openPlayground(code = '') {
     if (!refs.playgroundCode) return;
+    stopPlayground();
     refs.playgroundCode.value = code;
     if (refs.playgroundOutput) refs.playgroundOutput.replaceChildren();
     openModal('playground-modal');
@@ -3577,38 +3630,146 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function runPlaygroundCode() {
     if (!refs.playgroundCode || !refs.playgroundOutput) return;
+    stopPlayground();
+    const runId = playgroundRunId;
     const code = refs.playgroundCode.value;
     refs.playgroundOutput.replaceChildren();
-    document.querySelectorAll('iframe.playground-frame').forEach((frame) => frame.remove());
     const frame = document.createElement('iframe');
+    playgroundFrame = frame;
     frame.className = 'playground-frame';
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.setAttribute('title', 'Quasar Code Sandbox');
+    frame.setAttribute('referrerpolicy', 'no-referrer');
     frame.style.display = 'none';
     frame.srcdoc = `<!DOCTYPE html><html><body><script>
-      const send=(t,a)=>parent.postMessage({source:'quasar-playground',type:t,args:a},'*');
+      let activeRunId = null;
+      const send=(t,a)=>parent.postMessage({source:'quasar-playground',type:t,args:a,runId:activeRunId},'*');
       const fmt=(v)=>{try{return typeof v==='string'?v:JSON.stringify(v)??String(v);}catch(e){return String(v);}};
       ['log','info','warn','error'].forEach((l)=>{console[l]=(...a)=>send(l,a.map(fmt));});
       window.onerror=(m)=>send('error',[String(m)]);
-      window.addEventListener('message',(e)=>{if(!e.data||e.data.source!=='quasar-playground-run')return;try{(0,eval)(e.data.code);send('done',[]);}catch(err){send('error',[String(err&&err.message||err)]);}});
+      window.addEventListener('message',(e)=>{
+        if(e.source!==parent||!e.data||e.data.source!=='quasar-playground-run')return;
+        activeRunId=e.data.runId;
+        try{(0,eval)(e.data.code);send('done',[]);}catch(err){send('error',[String(err&&err.message||err)]);}
+      });
     <\/script></body></html>`;
     frame.onload = () => {
-      if (frame.contentWindow) frame.contentWindow.postMessage({ source: 'quasar-playground-run', code }, '*');
+      if (playgroundFrame !== frame || !frame.contentWindow) return;
+      frame.contentWindow.postMessage({ source: 'quasar-playground-run', code, runId }, '*');
     };
+    playgroundTimer = setTimeout(() => {
+      if (playgroundFrame !== frame || playgroundDone) return;
+      appendPlaygroundLine('warn', ['Превышено время выполнения (5 с). Код остановлен.']);
+      stopPlayground();
+    }, 5000);
     document.body.append(frame);
   }
 
   function initPlayground() {
     if (refs.playgroundRun) refs.playgroundRun.addEventListener('click', runPlaygroundCode);
+    if (refs.playgroundExamples) {
+      const examples = [
+        { label: 'Hello', code: "console.log('Hello, Quasar!');" },
+        { label: 'JSON', code: "console.log(JSON.stringify({ app: 'Quasar', local: true }, null, 2));" },
+        { label: 'Math', code: 'console.log([1, 2, 3].reduce((sum, n) => sum + n, 0));' }
+      ];
+      refs.playgroundExamples.replaceChildren();
+      examples.forEach((example) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'secondary-button';
+        button.textContent = example.label;
+        button.addEventListener('click', () => openPlayground(example.code));
+        refs.playgroundExamples.append(button);
+      });
+    }
     window.addEventListener('message', (event) => {
+      const frame = playgroundFrame;
       const data = event.data;
-      if (!data || data.source !== 'quasar-playground' || !refs.playgroundOutput) return;
-      const line = document.createElement('div');
-      line.className = `playground-line playground-${data.type}`;
-      line.textContent = data.type === 'done' ? '✓ Готово' : `[${data.type}] ${(data.args || []).join(' ')}`;
-      refs.playgroundOutput.append(line);
-      refs.playgroundOutput.scrollTop = refs.playgroundOutput.scrollHeight;
+      if (!frame || event.source !== frame.contentWindow || !data || data.source !== 'quasar-playground' || data.runId !== playgroundRunId || !refs.playgroundOutput) return;
+      const type = ['log', 'info', 'warn', 'error', 'done'].includes(data.type) ? data.type : 'log';
+      appendPlaygroundLine(type, Array.isArray(data.args) ? data.args : []);
+      if (type === 'done') {
+        playgroundDone = true;
+        if (playgroundTimer) clearTimeout(playgroundTimer);
+        playgroundTimer = setTimeout(stopPlayground, 1000);
+      } else if (type === 'error') {
+        stopPlayground();
+      }
     });
+  }
+
+  function setLocalToolOutput(output, value, isError = false) {
+    if (!output) return;
+    output.textContent = value;
+    output.classList.toggle('local-tool-error', isError);
+  }
+
+  function formatJsonTool() {
+    if (!refs.jsonInput || !refs.jsonOutput) return;
+    const source = refs.jsonInput.value.trim();
+    if (!source) {
+      setLocalToolOutput(refs.jsonOutput, 'Введите JSON', true);
+      return;
+    }
+    try {
+      setLocalToolOutput(refs.jsonOutput, JSON.stringify(JSON.parse(source), null, 2));
+    } catch (error) {
+      setLocalToolOutput(refs.jsonOutput, `Ошибка JSON: ${error.message}`, true);
+    }
+  }
+
+  function encodeBase64Tool() {
+    if (!refs.base64Input || !refs.base64Output) return;
+    try {
+      const bytes = new TextEncoder().encode(refs.base64Input.value);
+      let binary = '';
+      bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+      setLocalToolOutput(refs.base64Output, btoa(binary));
+    } catch (error) {
+      setLocalToolOutput(refs.base64Output, `Ошибка Base64: ${error.message}`, true);
+    }
+  }
+
+  function decodeBase64Tool() {
+    if (!refs.base64Input || !refs.base64Output) return;
+    try {
+      const binary = atob(refs.base64Input.value.replace(/\s/g, ''));
+      const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+      setLocalToolOutput(refs.base64Output, new TextDecoder().decode(bytes));
+    } catch (error) {
+      setLocalToolOutput(refs.base64Output, `Ошибка Base64: ${error.message}`, true);
+    }
+  }
+
+  function testRegExpTool() {
+    if (!refs.regexPattern || !refs.regexOutput) return;
+    try {
+      const flags = refs.regexFlags ? refs.regexFlags.value : '';
+      const regex = new RegExp(refs.regexPattern.value, flags);
+      const source = refs.regexText ? refs.regexText.value : '';
+      const matches = [];
+      if (flags.includes('g')) {
+        let match;
+        while ((match = regex.exec(source)) !== null && matches.length < 100) {
+          matches.push({ index: match.index, value: match[0], groups: match.slice(1) });
+          if (match[0] === '') regex.lastIndex += 1;
+        }
+      } else {
+        const match = regex.exec(source);
+        if (match) matches.push({ index: match.index, value: match[0], groups: match.slice(1) });
+      }
+      setLocalToolOutput(refs.regexOutput, matches.length ? JSON.stringify(matches, null, 2) : 'Совпадений не найдено');
+    } catch (error) {
+      setLocalToolOutput(refs.regexOutput, `Ошибка RegExp: ${error.message}`, true);
+    }
+  }
+
+  function initLocalTools() {
+    if (refs.jsonFormat) refs.jsonFormat.addEventListener('click', formatJsonTool);
+    if (refs.base64Encode) refs.base64Encode.addEventListener('click', encodeBase64Tool);
+    if (refs.base64Decode) refs.base64Decode.addEventListener('click', decodeBase64Tool);
+    if (refs.regexTest) refs.regexTest.addEventListener('click', testRegExpTool);
   }
 
   function runChatSearch(query) {
@@ -4977,6 +5138,7 @@ body{display:grid;place-items:center;padding:24px}
       }
       updatePreviewFullscreenButton();
     }
+    if (id === 'playground-modal') stopPlayground();
     if (id === 'memory-modal') resetClearMemoryConfirmation();
     if (id === 'history-modal' || id === 'projects-workspace-modal') {
       closeWorkspaceContextMenu();
@@ -12043,6 +12205,8 @@ body{display:grid;place-items:center;padding:24px}
     if (action === 'new-chat') newChat();
     if (action === 'history') openHistoryWorkspace();
     if (action === 'projects') openProjectsWorkspace();
+    if (action === 'playground') openPlayground();
+    if (action === 'local-tools') openModal('local-tools-modal');
     if (action === 'limits') openFreeLimits();
     if (action === 'memory') {
       renderMemory();
@@ -12682,6 +12846,7 @@ body{display:grid;place-items:center;padding:24px}
     applyLanguage();
     setAuthMode(authMode);
     initPlayground();
+    initLocalTools();
     resetUsageIfNeeded();
     bindEvents();
     startRemindersChecker();

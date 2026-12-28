@@ -15187,6 +15187,108 @@ html[data-theme="light"] .toast.reminder {
 }
 
 
+.playground-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.playground-examples .secondary-button {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+
+.local-tools-card {
+  max-width: 1100px;
+}
+
+.local-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.local-tool-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--glass-line);
+  border-radius: 16px;
+  background: var(--glass-surface-soft);
+}
+
+.local-tool-card h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.local-tool-input {
+  width: 100%;
+  min-height: 110px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-line-strong);
+  border-radius: 10px;
+  outline: 0;
+  background: var(--glass-surface);
+  color: var(--text);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.local-tool-input:focus {
+  border-color: var(--accent);
+  box-shadow: var(--ui-focus-ring);
+}
+
+.local-tool-regex-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px;
+  gap: 8px;
+}
+
+.local-tool-flags {
+  min-width: 0;
+}
+
+.local-tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.local-tool-actions .primary-button,
+.local-tool-actions .secondary-button {
+  min-height: 36px;
+  padding: 0 12px;
+}
+
+.local-tool-output {
+  min-height: 72px;
+  max-height: 190px;
+  margin: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.local-tool-error {
+  color: #fb7185;
+}
+
+@media (max-width: 900px) {
+  .local-tools-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Code playground and in-chat search */
 .playground-body { display: flex; flex-direction: column; gap: 10px; }
 .playground-code { width: 100%; min-height: 180px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(0, 0, 0, 0.25); color: inherit; }
