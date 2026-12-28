@@ -15819,15 +15819,7 @@ html[data-theme="light"] .toast.reminder {
   gap: 8px;
 }
 
-.free-usage-description {
-  margin: 0;
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1.45;
-}
-
-.usage-block.free-token-pool .usage-label,
-.usage-block.free-token-pool .progress-track {
+.usage-block.free-token-pool {
   display: none;
 }
 
