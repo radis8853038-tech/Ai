@@ -594,6 +594,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Поддерживаются только фото и скриншоты.': 'Only photos and screenshots are supported.',
     'Изучаю сайт: {domain}...': 'Reading site: {domain}...',
     'Прочитано источников: {count}': 'Sources read: {count}',
+    'Прочитано страниц: {count}': 'Pages read: {count}',
+    'Результаты поиска: {count}': 'Search results: {count}',
+    'Интернет-данные готовы': 'Web data ready',
     'Не удалось прочитать источники': 'Could not read sources',
     'Сервер слишком долго читает сайт. Попробуйте ещё раз.': 'The server is taking too long to read the site. Please try again.',
     'Не удалось прочитать сайт по ссылке. Проверьте, что страница публична и доступна.': 'Could not read the site from the link. Check that the page is public and accessible.',
@@ -6801,7 +6804,6 @@ body{display:grid;place-items:center;padding:24px}
       const content = document.createElement('div');
       content.className = 'assistant-content';
       const siteStatus = createSiteStatusBlock(message);
-      if (siteStatus) content.append(siteStatus);
       if (message.reasoning && !message.compressed && shouldShowReasoning(message)) {
         content.append(createThinkingBlock(message));
       }
@@ -6942,6 +6944,7 @@ body{display:grid;place-items:center;padding:24px}
       if (!streaming && displayContent.trim() && displayContent.trim().length >= 80 && appSettings.followUpChips) {
         content.append(createFollowUpChips(message));
       }
+      if (siteStatus) content.append(siteStatus);
       body.append(content);
     }
     if (message.role === 'assistant' && appSettings.showCounters) {
@@ -7539,7 +7542,7 @@ body{display:grid;place-items:center;padding:24px}
       const text = String(source.text || '').slice(0, SITE_PER_SITE_CHARACTERS)
         .replaceAll('[СОДЕРЖИМОЕ САЙТА УСПЕШНО ЗАГРУЖЕНО]', '[ СОДЕРЖИМОЕ САЙТА УСПЕШНО ЗАГРУЖЕНО ]')
         .replaceAll('[РЕЗУЛЬТАТЫ ПОИСКА В ИНТЕРНЕТЕ]', '[ РЕЗУЛЬТАТЫ ПОИСКА В ИНТЕРНЕТЕ ]');
-      return `SOURCE ${index + 1}: ${source.url}\n${text}`;
+      return `SOURCE ${index + 1}:\n${text}`;
     }).join('\n\n');
     return `\n\n[СОДЕРЖИМОЕ САЙТА УСПЕШНО ЗАГРУЖЕНО]:\n${content}`;
   }
@@ -7567,7 +7570,7 @@ body{display:grid;place-items:center;padding:24px}
     ];
     if (!errors.length) return '';
     const content = errors.map((error, index) => {
-      const source = error.kind === 'search' ? t('Поиск в интернете') : error.domain || error.url || t('Источник');
+      const source = error.kind === 'search' ? t('Поиск в интернете') : t('Источник');
       return `${index + 1}. ${source}: ${getPrimarySiteErrorReason(error)}`;
     }).join('\n');
     return `\n\n[ОШИБКИ ЗАГРУЗКИ ИСТОЧНИКОВ]:\n${content}\nНе считай эти источники прочитанными. Если текст недоступен, скажи пользователю скопировать его вручную и прислать в чате.`;
@@ -7582,7 +7585,7 @@ body{display:grid;place-items:center;padding:24px}
       const snippetOnly = result.readable === false
         ? (currentLanguage === 'en' ? ' [snippet only; page not loaded]' : ' [только сниппет; страница не загружена]')
         : '';
-      return `${index + 1}. ${result.title} (${result.url})${snippetOnly}\n${snippet}`;
+      return `${index + 1}. ${snippetOnly ? `${snippetOnly}\n` : ''}${snippet}`;
     }).join('\n\n');
     return `\n\n[РЕЗУЛЬТАТЫ ПОИСКА В ИНТЕРНЕТЕ]:\n${content}`;
   }
@@ -8056,23 +8059,49 @@ body{display:grid;place-items:center;padding:24px}
       } else if (hasConnectionError) {
         label.textContent = `🌐 ${t('Загружено источников: {count}', { count: sources.length })}`;
       } else {
-        label.textContent = `🌐 ${t('Прочитано источников: {count}', { count: sources.length })}`;
+        label.textContent = `🌐 ${t('Интернет-данные готовы')}`;
       }
       plate.append(label);
-      sources.forEach((source, index) => {
-        if (index) plate.append(document.createTextNode(' · '));
-        const url = normalizeSiteUrl(source.url);
-        const text = source.domain || source.url;
-        if (url && url !== 'search') {
-          const link = document.createElement('a');
-          link.href = url;
-          link.textContent = text;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer nofollow';
-          plate.append(link);
-        } else plate.append(document.createTextNode(text));
-      });
       block.append(plate);
+      const readSources = sources.filter((source) => source.kind !== 'search' && normalizeSiteUrl(source.url) !== 'search');
+      const searchSources = sources.filter((source) => source.kind === 'search' || normalizeSiteUrl(source.url) === 'search');
+      if (readSources.length || searchSources.length) {
+        const sourceDetails = document.createElement('details');
+        sourceDetails.className = 'site-status-sources';
+        const summary = document.createElement('summary');
+        summary.textContent = readSources.length
+          ? `📚 ${t('Прочитано страниц: {count}', { count: readSources.length })}`
+          : `🌐 ${t('Результаты поиска: {count}', { count: searchSources.length })}`;
+        const list = document.createElement('div');
+        list.className = 'site-status-source-list';
+        const appendSource = (source) => {
+          const item = document.createElement('div');
+          item.className = 'site-status-source-item';
+          const url = normalizeSiteUrl(source.url);
+          const text = source.domain || source.url;
+          if (url && url !== 'search') {
+            const link = document.createElement('a');
+            link.href = url;
+            link.textContent = text;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer nofollow';
+            item.append(link);
+          } else item.textContent = text;
+          list.append(item);
+        };
+        readSources.forEach(appendSource);
+        if (readSources.length && searchSources.length) {
+          const searchLabel = document.createElement('div');
+          searchLabel.className = 'site-status-source-search-label';
+          searchLabel.textContent = t('Результаты поиска: {count}', { count: searchSources.length });
+          list.append(searchLabel);
+          searchSources.forEach(appendSource);
+        } else if (!readSources.length) {
+          searchSources.forEach(appendSource);
+        }
+        sourceDetails.append(summary, list);
+        block.append(sourceDetails);
+      }
     }
     if (connectionError) {
       const connectionPlate = document.createElement('div');
@@ -8372,7 +8401,7 @@ body{display:grid;place-items:center;padding:24px}
     const fittedContent = content.slice(0, contentAllowance);
     const remaining = Math.max(0, budget - fittedContent.length);
     const fittedErrors = errorContext.slice(0, Math.min(errorAllowance, remaining));
-    const sourceContext = `Текущая дата: ${new Date().toISOString().slice(0, 10)}\n${fittedContent}${fittedErrors}`.slice(0, budget);
+    const sourceContext = `Не упоминай сайты, домены, URL и их названия, а также не ссылайся на источники («источник», «согласно», «взял отсюда») в основном ответе. Отвечай только по существу.\nТекущая дата: ${new Date().toISOString().slice(0, 10)}\n${fittedContent}${fittedErrors}`.slice(0, budget);
     return sourceContext ? { role: 'system', content: `${SOURCE_CONTEXT_MARKER}\n${sourceContext}` } : null;
   }
 

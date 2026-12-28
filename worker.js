@@ -189,8 +189,7 @@ async function assertPublicReaderDns(url, requestSignal) {
   if (isIpLiteralSiteHostname(hostname)) return;
   const cached = readerDnsCache.get(hostname);
   if (cached && cached.expires > Date.now()) return;
-  let foundAddress = false;
-  for (const type of [1, 28]) {
+  const addressGroups = await Promise.all([1, 28].map(async (type) => {
     const endpoint = `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=${type}`;
     let data;
     try {
@@ -202,15 +201,15 @@ async function assertPublicReaderDns(url, requestSignal) {
       if (requestSignal && requestSignal.aborted) throw error;
       throw siteReaderError('Не удалось проверить DNS-адрес сайта', 502, 'SITE_DNS_FAILED');
     }
-    const addresses = Array.isArray(data && data.Answer)
+    return Array.isArray(data && data.Answer)
       ? data.Answer.filter((answer) => Number(answer.type) === type).map((answer) => String(answer.data || ''))
       : [];
-    if (addresses.length) foundAddress = true;
-    if (addresses.some((address) => isPrivateSiteHostname(address))) {
-      throw siteReaderError('Локальные адреса недоступны', 403, 'PRIVATE_SITE_ADDRESS');
-    }
+  }));
+  const addresses = addressGroups.flat();
+  if (addresses.some((address) => isPrivateSiteHostname(address))) {
+    throw siteReaderError('Локальные адреса недоступны', 403, 'PRIVATE_SITE_ADDRESS');
   }
-  if (!foundAddress) throw siteReaderError('DNS-адрес сайта не найден', 502, 'SITE_DNS_FAILED');
+  if (!addresses.length) throw siteReaderError('DNS-адрес сайта не найден', 502, 'SITE_DNS_FAILED');
   readerDnsCache.set(hostname, { expires: Date.now() + READER_DNS_CACHE_TTL_MS });
   if (readerDnsCache.size > 500) readerDnsCache.delete(readerDnsCache.keys().next().value);
 }
@@ -429,31 +428,46 @@ function serverReaderForRequest(request, env, url) {
 async function fetchSitePage(initialUrl, requestSignal, options = {}) {
   const parsed = parseSiteReaderUrl(initialUrl);
   await assertPublicReaderDns(parsed, requestSignal);
-  const levels = [
+  const throwIfAborted = () => {
+    if (!requestSignal || !requestSignal.aborted) return;
+    const error = new Error('Запрос отменён');
+    error.name = 'AbortError';
+    throw error;
+  };
+  const runLevel = async (level) => {
+    const result = await level();
+    const text = String(result.text || '').trim();
+    if (text.length < SITE_READER_MIN_TEXT_CHARACTERS) throw siteReaderError('Недостаточно текста', 502, 'SITE_FETCH_FAILED');
+    return {
+      url: String(result.url || parsed.href).slice(0, SITE_READER_MAX_URL_LENGTH),
+      text: text.slice(0, SITE_READER_MAX_TEXT_CHARACTERS)
+    };
+  };
+  const primaryLevels = [
     () => fetchSitePageViaJina(parsed.href, requestSignal),
     () => fetchSitePageViaMarkdownNew(parsed.href, requestSignal),
     async () => {
       const direct = await fetchSitePageDirect(parsed.href, requestSignal);
-      const text = stripHtmlToText(direct.html);
-      if (text.length < SITE_READER_MIN_TEXT_CHARACTERS) throw siteReaderError('Недостаточно текста на странице', 502, 'SITE_FETCH_FAILED');
-      return { url: direct.url, text };
+      return { url: direct.url, text: stripHtmlToText(direct.html) };
     }
-  ];
-  if (options.serverReader) levels.push(options.serverReader);
+  ].map((level) => runLevel(level));
   const errors = [];
-  for (const level of levels) {
-    try {
-      const result = await level();
-      const text = String(result.text || '').trim();
-      if (text.length >= SITE_READER_MIN_TEXT_CHARACTERS) {
-        return { url: String(result.url || parsed.href).slice(0, SITE_READER_MAX_URL_LENGTH), text: text.slice(0, SITE_READER_MAX_TEXT_CHARACTERS) };
+  let result = null;
+  try {
+    result = await Promise.any(primaryLevels);
+  } catch (error) {
+    throwIfAborted();
+    errors.push(...(Array.isArray(error.errors) ? error.errors : [error]));
+    if (options.serverReader) {
+      try {
+        result = await runLevel(options.serverReader);
+      } catch (serverError) {
+        throwIfAborted();
+        errors.push(serverError);
       }
-      errors.push(siteReaderError('Недостаточно текста', 502, 'SITE_FETCH_FAILED'));
-    } catch (error) {
-      if (requestSignal && requestSignal.aborted) throw error;
-      errors.push(error);
     }
   }
+  if (result) return result;
   const blocked = errors.some((error) => [403, 451].includes(Number(error.status))
     || /HTTP\s*(403|451)|captcha|authorization|payment|paid|subscription/i.test(String(error.message || '')));
   const failure = siteReaderError(
@@ -559,28 +573,41 @@ async function webSearchWithWikipedia(query, requestSignal) {
 }
 
 async function webSearch(query, requestSignal) {
-  for (const endpoint of [
-    `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`,
-    `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`
-  ]) {
-    try {
-      const html = await fetchTextWithTimeout(endpoint, requestSignal, SEARCH_USER_AGENT, SEARCH_TIMEOUT_MS);
-      const results = parseDdgResults(html);
-      if (results.length) return results.slice(0, SEARCH_MAX_RESULTS);
-    } catch (error) {
-      if (requestSignal && requestSignal.aborted) throw error;
-    }
-  }
+  const throwIfAborted = () => {
+    if (!requestSignal || !requestSignal.aborted) return;
+    const error = new Error('Запрос отменён');
+    error.name = 'AbortError';
+    throw error;
+  };
+  const runDdg = async (endpoint) => {
+    const html = await fetchTextWithTimeout(endpoint, requestSignal, SEARCH_USER_AGENT, SEARCH_TIMEOUT_MS);
+    const results = parseDdgResults(html).slice(0, SEARCH_MAX_RESULTS);
+    if (!results.length) throw siteReaderError('Поиск не вернул результатов', 502, 'EMPTY_SEARCH_RESULTS');
+    return results;
+  };
   try {
+    return await Promise.any([
+      runDdg(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`),
+      runDdg(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`)
+    ]);
+  } catch (error) {
+    throwIfAborted();
+  }
+  const runJina = async () => {
     const text = await fetchTextWithTimeout(`https://s.jina.ai/${encodeURIComponent(query)}`, requestSignal, SEARCH_USER_AGENT, SEARCH_TIMEOUT_MS, {
       'Accept': 'text/plain'
     });
     const results = parseJinaSearchResults(text).slice(0, SEARCH_MAX_RESULTS);
-    if (results.length) return results;
+    if (!results.length) throw siteReaderError('Поиск не вернул результатов', 502, 'EMPTY_SEARCH_RESULTS');
+    return results;
+  };
+  try {
+    return await Promise.any([runJina(), webSearchWithWikipedia(query, requestSignal)]);
   } catch (error) {
-    if (requestSignal && requestSignal.aborted) throw error;
+    throwIfAborted();
+    const errors = Array.isArray(error.errors) ? error.errors : [error];
+    throw errors[0] || error;
   }
-  return webSearchWithWikipedia(query, requestSignal);
 }
 
 function fitSearchResults(results, maxCharacters) {
@@ -697,10 +724,11 @@ function isAutoSearchText(text) {
 
 function formatAutoSearchContext(result, limits) {
   const date = new Date().toISOString().slice(0, 10);
-  const sources = result.sources.map((source, index) => `SOURCE ${index + 1}: ${source.url}\n${source.text}`).join('\n\n');
-  const results = result.results.map((item, index) => `${index + 1}. ${item.title} (${item.url})\n${item.snippet || ''}`).join('\n\n');
-  const errors = result.errors.map((error) => `${error.url}: ${error.code}`).join('\n');
+  const sources = result.sources.map((source, index) => `SOURCE ${index + 1}:\n${source.text}`).join('\n\n');
+  const results = result.results.map((item, index) => `${index + 1}. ${item.snippet || ''}`).join('\n\n');
+  const errors = result.errors.map((error, index) => `Источник ${index + 1}: ${error.code}`).join('\n');
   const body = [
+    'Не упоминай сайты, домены, URL и их названия, а также не ссылайся на источники («источник», «согласно», «взял отсюда») в основном ответе. Отвечай только по существу.',
     `Текущая дата: ${date}`,
     sources || results || 'Актуальные источники не найдены.',
     errors ? `Ошибки чтения: ${errors}` : '',

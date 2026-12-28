@@ -3796,6 +3796,55 @@ html[data-theme="light"] .site-status-details {
   background: rgba(255, 255, 255, 0.65);
 }
 
+.site-status-sources {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(15, 18, 28, 0.46);
+}
+
+.site-status-sources summary {
+  padding: 8px 10px;
+  color: var(--text-soft);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.site-status-sources[open] summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.site-status-source-list {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.site-status-source-item {
+  min-width: 0;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.site-status-source-item a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.site-status-source-item a:hover {
+  text-decoration: underline;
+}
+
+.site-status-source-search-label {
+  margin-top: 4px;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+html[data-theme="light"] .site-status-sources {
+  background: rgba(255, 255, 255, 0.65);
+}
+
 @keyframes siteStatusPulse {
   50% {
     border-color: rgba(56, 189, 248, 0.58);
