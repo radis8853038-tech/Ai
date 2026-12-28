@@ -1114,7 +1114,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     fileInput: $('file-input'),
     cameraInput: $('camera-input'),
     siteReaderToggle: $('site-reader-toggle'),
-    coderModeToggle: $('coder-mode-toggle'),
     attachmentPreview: $('attachment-preview'),
     quickUsageLabel: $('quick-usage-label'),
     quickUsageValue: $('quick-usage-value'),
@@ -5454,13 +5453,6 @@ body{display:grid;place-items:center;padding:24px}
     refs.siteReaderToggle.title = t(label);
   }
 
-  function renderCoderMode() {
-    if (!refs.coderModeToggle) return;
-    const active = selectedModel === 'coder';
-    refs.coderModeToggle.classList.toggle('active', active);
-    refs.coderModeToggle.setAttribute('aria-pressed', String(active));
-  }
-
   function renderMode() {
     document.querySelectorAll('[data-mode]').forEach((button) => {
       const active = button.dataset.mode === currentMode;
@@ -5469,7 +5461,6 @@ body{display:grid;place-items:center;padding:24px}
     });
     refs.topModelPill.textContent = MODE_CONFIG[currentMode].label;
     renderSiteReader();
-    renderCoderMode();
     renderAmbientMode();
   }
 
@@ -5558,7 +5549,7 @@ body{display:grid;place-items:center;padding:24px}
       button.disabled = !authenticated || (!refs.messageInput.value.trim() && !pendingAttachments.length);
       button.innerHTML = `<i data-lucide="arrow-up"></i><span>${t('Отправить')}</span>`;
     }
-    document.querySelectorAll('[data-mode], [data-site-reader], [data-coder-mode]').forEach((modeButton) => {
+    document.querySelectorAll('[data-mode], [data-site-reader]').forEach((modeButton) => {
       modeButton.disabled = isGenerating || !authenticated;
     });
     refs.attachButton.disabled = isGenerating || !authenticated;
@@ -10864,9 +10855,14 @@ body{display:grid;place-items:center;padding:24px}
         }
         if (MODEL_CONFIG[model]) {
           selectedModel = model;
+          if (model === 'coder') {
+            currentMode = 'quick';
+            writeStorage(STORAGE.mode, currentMode);
+          }
           writeStorage(STORAGE.model, selectedModel);
           renderModelSelector();
           renderMode();
+          renderComposerState();
         }
         closeModelDropdown();
       });
@@ -12156,18 +12152,6 @@ body{display:grid;place-items:center;padding:24px}
     if (refs.sidebarHistoryButton) refs.sidebarHistoryButton.addEventListener('click', openHistoryWorkspace);
     if (refs.sidebarProjectsButton) refs.sidebarProjectsButton.addEventListener('click', () => openProjectsWorkspace());
     if (refs.sidebarFavoritesNav) refs.sidebarFavoritesNav.addEventListener('click', openFavorites);
-    if (refs.coderModeToggle) {
-      refs.coderModeToggle.addEventListener('click', () => {
-        if (isGenerating) return;
-        selectedModel = selectedModel === 'coder' ? 'v1' : 'coder';
-        currentMode = 'quick';
-        writeStorage(STORAGE.model, selectedModel);
-        writeStorage(STORAGE.mode, currentMode);
-        renderModelSelector();
-        renderMode();
-        renderComposerState();
-      });
-    }
     if (refs.topbarProfileButton) {
       refs.topbarProfileButton.addEventListener('click', () => {
         if (window.matchMedia('(max-width: 900px)').matches) {
