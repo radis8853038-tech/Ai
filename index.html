@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://myquasar.ru" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=71">
+  <link rel="stylesheet" href="style.css?v=72">
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css?v=2">
 </head>
@@ -195,6 +195,7 @@
               <button type="button" role="menuitem" data-profile-action="projects"><span aria-hidden="true">📁</span><span data-i18n="Проекты">Проекты</span></button>
               <button type="button" role="menuitem" data-profile-action="playground"><span aria-hidden="true">💻</span><span data-i18n="Песочница кода">Песочница кода</span></button>
               <button type="button" role="menuitem" data-profile-action="local-tools"><span aria-hidden="true">🧰</span><span data-i18n="Локальные инструменты">Локальные инструменты</span></button>
+              <button type="button" role="menuitem" data-profile-action="code-lab"><span aria-hidden="true">🧪</span><span data-i18n="Code Lab">Code Lab</span></button>
               <button type="button" role="menuitem" data-profile-action="limits"><span aria-hidden="true">📊</span><span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span></button>
               <button type="button" role="menuitem" data-profile-action="memory"><span aria-hidden="true">🧠</span><span id="profile-menu-memory-label">🧠 Память о пользователе (0)</span></button>
               <button type="button" role="menuitem" data-profile-action="custom-prompt"><span aria-hidden="true">📝</span><span id="profile-menu-prompt-label">Свой промпт для ИИ (до 1 000 симв.)</span></button>
@@ -888,6 +889,30 @@
     </section>
   </div>
 
+  <div class="modal" id="code-lab-modal" hidden>
+    <div class="modal-backdrop" data-close-modal="code-lab-modal"></div>
+    <section class="modal-card code-lab-card" role="dialog" aria-modal="true" aria-labelledby="code-lab-title-label">
+      <div class="modal-head">
+        <div><span class="modal-eyebrow">Quasar · Free</span><h2 id="code-lab-title-label">🧪 <span data-i18n="Code Lab">Code Lab</span></h2></div>
+        <button class="icon-button" type="button" data-close-modal="code-lab-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
+      </div>
+      <p class="modal-subtitle" data-i18n="25 инструментов для кода. Всё выполняется локально и не расходует лимиты Quasar.">25 инструментов для кода. Всё выполняется локально и не расходует лимиты Quasar.</p>
+      <div class="code-lab-layout">
+        <aside class="code-lab-sidebar">
+          <input id="code-lab-search" class="text-input" type="search" placeholder="Поиск инструментов..." data-i18n-placeholder="Поиск инструментов..." aria-label="Поиск инструментов">
+          <div id="code-lab-list" class="code-lab-list"></div>
+        </aside>
+        <div class="code-lab-workspace">
+          <h3 id="code-lab-title"></h3>
+          <p id="code-lab-description" class="modal-subtitle"></p>
+          <div id="code-lab-fields" class="code-lab-fields"></div>
+          <div id="code-lab-actions" class="code-lab-actions"></div>
+          <pre id="code-lab-output" class="code-lab-output" aria-live="polite"></pre>
+        </div>
+      </div>
+    </section>
+  </div>
+
   <div class="modal" id="hotkeys-modal" hidden>
     <div class="modal-backdrop" data-close-modal="hotkeys-modal"></div>
     <section class="modal-card small-modal-card" role="dialog" aria-modal="true" aria-labelledby="hotkeys-title">
@@ -958,6 +983,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=108"></script>
+  <script defer src="app.js?v=109"></script>
+  <script defer src="code-lab.js?v=1"></script>
 </body>
 </html>
