@@ -504,7 +504,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Локальные инструменты': 'Local tools',
     'Code Lab': 'Code Lab',
     'Поиск инструментов...': 'Search tools...',
-    '25 инструментов для кода. Всё выполняется локально и не расходует лимиты Quasar.': '25 code tools. Everything runs locally and does not use Quasar limits.',
+    '25 инструментов для кода. Вычисления выполняются в браузере, изменения сайта деплоятся на сервер.': '25 code tools. Computations run in the browser; site changes deploy to the server.',
     'JSON formatter': 'JSON formatter',
     'RegExp tester': 'RegExp tester',
     'Форматировать': 'Format',
@@ -513,7 +513,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Проверить': 'Test',
     'Введите JSON': 'Enter JSON',
     'Введите текст': 'Enter text',
-    'Инструменты работают только в вашем браузере и не расходуют лимиты Quasar.': 'Tools run only in your browser and do not use Quasar limits.',
+    'Инструменты выполняются в браузере. Изменения сайта деплоятся на сервер.': 'Tools run in your browser. Site changes deploy to the server.',
     'Запустить': 'Run',
     'Консоль': 'Console',
     'Поиск в чате...': 'Search in chat...',
@@ -1753,6 +1753,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       tab.tabIndex = active ? 0 : -1;
     });
     if (refs.authTitle) refs.authTitle.textContent = t(loginActive ? 'Вход в Quasar' : 'Создание аккаунта');
+    const authCard = refs.authModal?.querySelector('.auth-card');
+    if (authCard) authCard.scrollTop = 0;
     clearAuthErrors();
   }
 

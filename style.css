@@ -9559,6 +9559,14 @@ html.amoled-mode .composer-area {
     padding: 12px;
   }
 
+  .auth-modal .auth-card {
+    max-height: calc(100dvh - 24px);
+  }
+
+  .auth-card .text-input {
+    font-size: 16px;
+  }
+
   .auth-card {
     padding: 20px;
     border-radius: 22px;
@@ -11490,8 +11498,17 @@ html[data-theme="light"] .palette-card {
 
 .auth-card {
   position: relative;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   border-color: var(--glass-line-strong);
+}
+
+.auth-card .auth-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
 }
 
 .auth-card::before {
