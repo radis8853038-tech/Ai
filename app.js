@@ -506,19 +506,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     '📡 Серверная диктовка (ПЛАТНО)': '📡 Server dictation (paid)',
     'Работает в браузерах без Web Speech API. По умолчанию выключена': 'Works in browsers without Web Speech API. Disabled by default',
     'Песочница кода': 'Code playground',
-    'Локальные инструменты': 'Local tools',
     'Code Lab': 'Code Lab',
     'Поиск инструментов...': 'Search tools...',
-    '25 инструментов для кода. Вычисления выполняются в браузере, изменения сайта деплоятся на сервер.': '25 code tools. Computations run in the browser; site changes deploy to the server.',
-    'JSON formatter': 'JSON formatter',
-    'RegExp tester': 'RegExp tester',
+    '25 инструментов для кода. Все вычисления выполняются только в вашем браузере; код не отправляется на сервер.': '25 code tools. All computations run only in your browser; code is not sent to the server.',
     'Форматировать': 'Format',
     'Кодировать': 'Encode',
     'Декодировать': 'Decode',
     'Проверить': 'Test',
-    'Введите JSON': 'Enter JSON',
     'Введите текст': 'Enter text',
-    'Инструменты выполняются в браузере. Изменения сайта деплоятся на сервер.': 'Tools run in your browser. Site changes deploy to the server.',
     'Запустить': 'Run',
     'Консоль': 'Console',
     'Поиск в чате...': 'Search in chat...',
@@ -1191,19 +1186,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     playgroundOutput: $('playground-output'),
     playgroundRun: $('playground-run'),
     playgroundExamples: $('playground-examples'),
-    localToolsModal: $('local-tools-modal'),
-    jsonInput: $('json-input'),
-    jsonOutput: $('json-output'),
-    jsonFormat: $('json-format'),
-    base64Input: $('base64-input'),
-    base64Output: $('base64-output'),
-    base64Encode: $('base64-encode'),
-    base64Decode: $('base64-decode'),
-    regexPattern: $('regex-pattern'),
-    regexFlags: $('regex-flags'),
-    regexText: $('regex-text'),
-    regexOutput: $('regex-output'),
-    regexTest: $('regex-test'),
     chatSearchInput: $('chat-search-input'),
     chatSearchCounter: $('chat-search-counter'),
     previewReload: $('preview-reload'),
@@ -2560,7 +2542,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     premiumCommand('aurora', 'sparkles', 'Aurora-фон|Aurora background', 'Живое свечение фона|Live ambient glow', () => updateSetting('aurora', !appSettings.aurora), 'visual'),
     premiumCommand('compact-code', 'code', 'Компактный код|Compact code', 'Свернуть высокие блоки кода|Collapse tall code blocks', () => updateSetting('compactCode', !appSettings.compactCode), 'code'),
     premiumCommand('playground', 'terminal', 'Песочница кода|Code playground', 'Локальный запуск JavaScript с консолью|Run JavaScript locally with console', () => openPlayground(), 'code'),
-    premiumCommand('local-tools', 'wrench', 'Локальные инструменты|Local tools', 'JSON, Base64 и RegExp без лимитов|JSON, Base64 and RegExp without limits', () => openModal('local-tools-modal'), 'tools'),
     premiumCommand('code-lab', 'flask-conical', 'Code Lab|Code Lab', '25 инструментов для кода|25 code tools', () => openCodeLab(), 'code'),
     premiumCommand('code-studio', 'square-code', 'Code Studio|Code Studio', 'Редактор, сниппеты и черновики|Editor, snippets and local drafts', () => openCodeStudio(), 'code'),
     premiumCommand('code-expand-all', 'unfold-vertical', 'Развернуть все код-блоки|Expand all code blocks', 'Показать весь код|Show all code', () => toggleAllCodeBlocks(true), 'code'),
@@ -3727,79 +3708,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         stopPlayground();
       }
     });
-  }
-
-  function setLocalToolOutput(output, value, isError = false) {
-    if (!output) return;
-    output.textContent = value;
-    output.classList.toggle('local-tool-error', isError);
-  }
-
-  function formatJsonTool() {
-    if (!refs.jsonInput || !refs.jsonOutput) return;
-    const source = refs.jsonInput.value.trim();
-    if (!source) {
-      setLocalToolOutput(refs.jsonOutput, 'Введите JSON', true);
-      return;
-    }
-    try {
-      setLocalToolOutput(refs.jsonOutput, JSON.stringify(JSON.parse(source), null, 2));
-    } catch (error) {
-      setLocalToolOutput(refs.jsonOutput, `Ошибка JSON: ${error.message}`, true);
-    }
-  }
-
-  function encodeBase64Tool() {
-    if (!refs.base64Input || !refs.base64Output) return;
-    try {
-      const bytes = new TextEncoder().encode(refs.base64Input.value);
-      let binary = '';
-      bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
-      setLocalToolOutput(refs.base64Output, btoa(binary));
-    } catch (error) {
-      setLocalToolOutput(refs.base64Output, `Ошибка Base64: ${error.message}`, true);
-    }
-  }
-
-  function decodeBase64Tool() {
-    if (!refs.base64Input || !refs.base64Output) return;
-    try {
-      const binary = atob(refs.base64Input.value.replace(/\s/g, ''));
-      const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-      setLocalToolOutput(refs.base64Output, new TextDecoder().decode(bytes));
-    } catch (error) {
-      setLocalToolOutput(refs.base64Output, `Ошибка Base64: ${error.message}`, true);
-    }
-  }
-
-  function testRegExpTool() {
-    if (!refs.regexPattern || !refs.regexOutput) return;
-    try {
-      const flags = refs.regexFlags ? refs.regexFlags.value : '';
-      const regex = new RegExp(refs.regexPattern.value, flags);
-      const source = refs.regexText ? refs.regexText.value : '';
-      const matches = [];
-      if (flags.includes('g')) {
-        let match;
-        while ((match = regex.exec(source)) !== null && matches.length < 100) {
-          matches.push({ index: match.index, value: match[0], groups: match.slice(1) });
-          if (match[0] === '') regex.lastIndex += 1;
-        }
-      } else {
-        const match = regex.exec(source);
-        if (match) matches.push({ index: match.index, value: match[0], groups: match.slice(1) });
-      }
-      setLocalToolOutput(refs.regexOutput, matches.length ? JSON.stringify(matches, null, 2) : 'Совпадений не найдено');
-    } catch (error) {
-      setLocalToolOutput(refs.regexOutput, `Ошибка RegExp: ${error.message}`, true);
-    }
-  }
-
-  function initLocalTools() {
-    if (refs.jsonFormat) refs.jsonFormat.addEventListener('click', formatJsonTool);
-    if (refs.base64Encode) refs.base64Encode.addEventListener('click', encodeBase64Tool);
-    if (refs.base64Decode) refs.base64Decode.addEventListener('click', decodeBase64Tool);
-    if (refs.regexTest) refs.regexTest.addEventListener('click', testRegExpTool);
   }
 
   function runChatSearch(query) {
@@ -12305,7 +12213,6 @@ body{display:grid;place-items:center;padding:24px}
     if (action === 'history') openHistoryWorkspace();
     if (action === 'projects') openProjectsWorkspace();
     if (action === 'playground') openPlayground();
-    if (action === 'local-tools') openModal('local-tools-modal');
     if (action === 'code-lab') openCodeLab();
     if (action === 'code-studio') openCodeStudio();
     if (action === 'limits' || action === 'buy-plan') openFreeLimits();
@@ -12947,7 +12854,6 @@ body{display:grid;place-items:center;padding:24px}
     applyLanguage();
     setAuthMode(authMode);
     initPlayground();
-    initLocalTools();
     resetUsageIfNeeded();
     bindEvents();
     startRemindersChecker();
