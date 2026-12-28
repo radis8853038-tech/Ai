@@ -691,6 +691,17 @@ function robokassaSignature(value, algo) {
   return crypto.createHash(algo).update(value).digest('hex');
 }
 
+function robokassaClean(value) {
+  return String(value ?? '').trim().replace(/^["']|["']$/g, '').trim();
+}
+
+function robokassaShpEntries(params) {
+  return Object.keys(params)
+    .filter((key) => key.startsWith('Shp_'))
+    .sort()
+    .map((key) => [key, robokassaClean(params[key])]);
+}
+
 function robokassaParams(req) {
   const query = req.query && typeof req.query === 'object' ? req.query : {};
   const body = req.body && typeof req.body === 'object' ? req.body : {};
@@ -873,7 +884,7 @@ function getMemoryState(userId) {
 
 app.post('/api/pay/robokassa/create', requireAuth, (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
-  const plan = String(body.plan || '');
+  const plan = robokassaClean(body.plan);
   if (!Object.hasOwn(ROBOKASSA_PLANS, plan)) {
     throw httpError(400, 'VALIDATION_ERROR', 'Неизвестный тариф.');
   }
@@ -901,17 +912,24 @@ app.post('/api/pay/robokassa/create', requireAuth, (req, res) => {
     return Number(result.lastInsertRowid);
   })();
   const invId = String(paymentId);
-  const signatureSource = `${config.merchantLogin}:${planConfig.amount}:${invId}:${config.pass1}:Shp_plan=${plan}:Shp_user=${req.user.id}`;
+  const outSum = planConfig.amount;
+  const shpEntries = robokassaShpEntries({ Shp_plan: plan, Shp_user: String(req.user.id) });
+  const signatureSource = [
+    config.merchantLogin,
+    outSum,
+    invId,
+    config.pass1,
+    ...shpEntries.map(([key, value]) => `${key}=${value}`)
+  ].join(':');
   const params = new URLSearchParams({
     MerchantLogin: config.merchantLogin,
-    OutSum: planConfig.amount,
+    OutSum: outSum,
     InvId: invId,
     Description: planConfig.description,
     SignatureValue: robokassaSignature(signatureSource, config.algo),
-    Shp_plan: plan,
-    Shp_user: String(req.user.id),
     Culture: 'ru'
   });
+  for (const [key, value] of shpEntries) params.append(key, value);
   if (config.isTest) params.set('IsTest', '1');
   res.json({
     paymentUrl: `${ROBOKASSA_PAYMENT_URL}?${params.toString()}`,
@@ -926,11 +944,13 @@ function handleRobokassaResult(req, res) {
   const config = robokassaConfig();
   if (!config) return robokassaText(res, 503, 'error');
   const params = robokassaParams(req);
-  const outSum = String(params.OutSum || '');
-  const invId = String(params.InvId || '');
-  const signature = String(params.SignatureValue || '');
-  const plan = String(params.Shp_plan || '');
-  const userId = String(params.Shp_user || '');
+  const outSum = robokassaClean(params.OutSum);
+  const invId = robokassaClean(params.InvId);
+  const signature = robokassaClean(params.SignatureValue);
+  const shpEntries = robokassaShpEntries(params);
+  const shpValues = Object.fromEntries(shpEntries);
+  const plan = shpValues.Shp_plan || '';
+  const userId = shpValues.Shp_user || '';
   if (!outSum || !/^\d+$/.test(invId) || !signature || !Object.hasOwn(ROBOKASSA_PLANS, plan) || !/^\d+$/.test(userId)) {
     return robokassaText(res, 400, 'bad request');
   }
@@ -939,7 +959,12 @@ function handleRobokassaResult(req, res) {
   if (!Number.isSafeInteger(numericInvId) || !Number.isSafeInteger(numericUserId)) {
     return robokassaText(res, 400, 'bad request');
   }
-  const expected = robokassaSignature(`${outSum}:${invId}:${config.pass2}:Shp_plan=${plan}:Shp_user=${userId}`, config.algo);
+  const expected = robokassaSignature([
+    outSum,
+    invId,
+    config.pass2,
+    ...shpEntries.map(([key, value]) => `${key}=${value}`)
+  ].join(':'), config.algo);
   const expectedBuffer = Buffer.from(expected.toLowerCase());
   const providedBuffer = Buffer.from(signature.toLowerCase());
   if (expectedBuffer.length !== providedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, providedBuffer)) {
