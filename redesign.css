@@ -1538,3 +1538,120 @@
 :root[data-theme="light"] .prompt-card:hover {
   background: #E5E7EB !important;
 }
+
+:root[data-theme] body {
+  font-family: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-theme] .brand-copy strong,
+:root[data-theme] .current-chat-title-row h1,
+:root[data-theme] .welcome-subtitle {
+  letter-spacing: -0.035em !important;
+}
+
+:root[data-theme] .brand-copy strong,
+:root[data-theme] .current-chat-title-row h1 {
+  font-weight: 800 !important;
+}
+
+:root[data-theme] .welcome-subtitle {
+  font-weight: 750 !important;
+  text-wrap: balance !important;
+}
+
+:root[data-theme] .model-selector-button,
+:root[data-theme] .profile-card,
+:root[data-theme] .setting-row {
+  border: 1px solid var(--border) !important;
+  border-radius: 14px !important;
+  background: var(--card-bg) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06) !important;
+  transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+:root[data-theme] .model-selector-button:hover:not(:disabled),
+:root[data-theme] .profile-card:hover,
+:root[data-theme] .setting-row:hover {
+  border-color: var(--border-strong) !important;
+  background: var(--surface-hover) !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.12) !important;
+  transform: translateY(-1px) !important;
+}
+
+:root[data-theme="dark"]:not(.amoled-mode) .model-selector-button,
+:root[data-theme="dark"]:not(.amoled-mode) .profile-card,
+:root[data-theme="dark"]:not(.amoled-mode) .setting-row {
+  background: #20242A !important;
+}
+
+:root[data-theme="dark"]:not(.amoled-mode) .model-selector-button:hover:not(:disabled),
+:root[data-theme="dark"]:not(.amoled-mode) .profile-card:hover,
+:root[data-theme="dark"]:not(.amoled-mode) .setting-row:hover {
+  background: #2A2E35 !important;
+}
+
+:root[data-theme="light"] .model-selector-button,
+:root[data-theme="light"] .profile-card,
+:root[data-theme="light"] .setting-row {
+  background: #FFFFFF !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08) !important;
+}
+
+:root[data-theme="light"] .model-selector-button:hover:not(:disabled),
+:root[data-theme="light"] .profile-card:hover,
+:root[data-theme="light"] .setting-row:hover {
+  background: #F3F4F6 !important;
+}
+
+:root[data-theme] .profile-card.pro {
+  border-color: rgba(217, 119, 6, 0.35) !important;
+  box-shadow: 0 8px 24px rgba(217, 119, 6, 0.08) !important;
+}
+
+:root[data-theme] .plan-badge {
+  border-radius: 999px !important;
+  letter-spacing: 0.04em !important;
+}
+
+:root[data-theme] .welcome-hero-scene,
+:root[data-theme] .welcome-hero-logo {
+  filter: drop-shadow(0 18px 36px rgba(0, 0, 0, 0.18)) !important;
+}
+
+:root[data-theme] .prompt-card-copy strong {
+  font-weight: 750 !important;
+  letter-spacing: -0.02em !important;
+}
+
+:root[data-theme] .prompt-card-copy small {
+  color: var(--muted) !important;
+  line-height: 1.55 !important;
+}
+
+:root[data-theme] .sidebar-nav-button.active,
+:root[data-theme] .sidebar-nav-button[aria-current="page"] {
+  background: var(--accent-soft) !important;
+  color: var(--text) !important;
+  box-shadow: inset 3px 0 0 var(--accent) !important;
+}
+
+:root[data-theme] .mode-button[aria-pressed="true"],
+:root[data-theme] .mode-button.active {
+  background: var(--accent-soft) !important;
+  color: var(--text) !important;
+  box-shadow: inset 0 0 0 1px var(--border-strong) !important;
+}
+
+:root[data-theme] .message-action.active {
+  background: var(--accent-soft) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme] .attachment-menu button {
+  border-radius: 10px !important;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease !important;
+}
+
+:root[data-theme] .attachment-menu button:hover {
+  transform: translateX(2px) !important;
+}
