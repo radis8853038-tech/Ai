@@ -14287,6 +14287,13 @@ body{display:grid;place-items:center;padding:24px}
   const iosHintEn = 'Tap Share in Safari at the bottom of the screen → choose “Add to Home Screen”.';
   const genericHintEn = 'Open the browser menu → Install app.';
   let deferredInstallPrompt = null;
+  let packageDownloadPending = false;
+  const appPackageFiles = [
+    '/index.html', '/manifest.json', '/sw.js', '/app.js', '/style.css',
+    '/interface.css', '/legal.css', '/premium-dark.css', '/ui-polish.css',
+    '/redesign.css', '/pwa.css', '/code-tools.js', '/code-studio.js',
+    '/code-lab.js', '/icon.svg', '/icon-192.png', '/icon-512.png'
+  ];
 
   function isIOS() {
     return /iPad|iPhone|iPod/.test(navigator.userAgent)
@@ -14320,6 +14327,43 @@ body{display:grid;place-items:center;padding:24px}
     if (installButton) installButton.setAttribute('aria-expanded', 'true');
   }
 
+  function downloadBlob(blob) {
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'quasar-ai-app.zip';
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+  }
+
+  async function downloadAppPackage() {
+    if (packageDownloadPending) return;
+    if (!window.JSZip) {
+      openHint();
+      return;
+    }
+    packageDownloadPending = true;
+    if (installButton) installButton.disabled = true;
+    try {
+      const zip = new window.JSZip();
+      await Promise.all(appPackageFiles.map(async (path) => {
+        const response = await fetch(path, { credentials: 'same-origin' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        zip.file(path.slice(1), await response.blob());
+      }));
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+      downloadBlob(blob);
+    } catch (error) {
+      openHint();
+    } finally {
+      packageDownloadPending = false;
+      if (installButton) installButton.disabled = false;
+    }
+  }
+
   function updateInstallVisibility() {
     if (installButton) installButton.hidden = isStandalone();
     if (isStandalone()) closeHint();
@@ -14339,13 +14383,13 @@ body{display:grid;place-items:center;padding:24px}
           await prompt.prompt();
           await prompt.userChoice;
         } catch (error) {
-          openHint();
+          await downloadAppPackage();
         }
         updateInstallVisibility();
         return;
       }
-      if (installHint && !installHint.hidden) closeHint();
-      else openHint();
+      closeHint();
+      await downloadAppPackage();
     });
     updateInstallVisibility();
   }
