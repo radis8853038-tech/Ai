@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://myquasar.ru" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=78">
+  <link rel="stylesheet" href="style.css?v=79">
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css?v=2">
 </head>
@@ -207,25 +207,26 @@
             </div>
             <div class="usage-reset" id="usage-reset" hidden></div>
             <button class="share-button" id="share-button" type="button"><i data-lucide="share-2"></i><span data-i18n="Поделиться ссылкой">Поделиться ссылкой</span></button>
-            <div class="usage-block">
+            <div class="usage-block free-token-pool" id="usage-block">
+              <p class="free-usage-description" id="free-usage-description" data-i18n="Стартовый бесплатный пакет активируется сразу после регистрации и расходуется в зависимости от длины диалогов, прикреплённых файлов, изображений и сложности задач (включая код и глубокое мышление).">Стартовый бесплатный пакет активируется сразу после регистрации и расходуется в зависимости от длины диалогов, прикреплённых файлов, изображений и сложности задач (включая код и глубокое мышление).</p>
               <div class="usage-label">
-                <span id="quick-usage-label">Обычные (v1.0 + Flash): 100 / 100</span>
-                <span id="quick-usage-value">100</span>
+                <span id="quick-usage-label">Обычные (v1.0 + Flash)</span>
+                <span id="quick-usage-value">—</span>
               </div>
               <div class="progress-track"><div class="progress-fill quick-fill" id="quick-usage-bar"></div></div>
               <div class="usage-label">
-                <span id="coder-usage-label">Quasar Coder: 15 / 15</span>
-                <span id="coder-usage-value">15</span>
+                <span id="coder-usage-label">Quasar Coder</span>
+                <span id="coder-usage-value">—</span>
               </div>
               <div class="progress-track"><div class="progress-fill coder-fill" id="coder-usage-bar"></div></div>
               <div class="usage-label">
-                <span id="think-usage-label">DeepThink: 8 / 8</span>
-                <span id="think-usage-value">8</span>
+                <span id="think-usage-label">DeepThink</span>
+                <span id="think-usage-value">—</span>
               </div>
               <div class="progress-track"><div class="progress-fill think-fill" id="think-usage-bar"></div></div>
               <div class="usage-label">
-                <span id="upload-usage-label">Фото: 20 / 20</span>
-                <span id="upload-usage-value">20</span>
+                <span id="upload-usage-label">Фото</span>
+                <span id="upload-usage-value">—</span>
               </div>
               <div class="progress-track"><div class="progress-fill upload-fill" id="upload-usage-bar"></div></div>
             </div>
@@ -443,6 +444,10 @@
       </section>
 
       <div class="composer-area">
+        <div class="free-token-pool-notice" id="free-token-pool-notice" role="status" hidden>
+          <span data-i18n="Бесплатный стартовый пакет подходит к концу">Бесплатный стартовый пакет подходит к концу</span>
+          <button class="secondary-button" id="free-token-pool-plans" type="button" data-i18n="Тарифы">Тарифы</button>
+        </div>
         <button class="scroll-down-button scroll-up-button" id="scroll-up-button" type="button" aria-label="Прокрутить к началу диалога" data-i18n-aria-label="Прокрутить к началу диалога" data-i18n-title="Прокрутить к началу диалога" title="Прокрутить к началу диалога" hidden>
           <span class="scroll-nav-icon" aria-hidden="true">↑</span>
         </button>
@@ -577,8 +582,8 @@
       <div class="plan-comparison">
         <article class="plan-card active">
           <div class="plan-card-head"><strong>Free</strong><span>0 ₽</span></div>
-          <p>100 обычных запросов · 15 Quasar Coder · 8 DeepThink навсегда после регистрации</p>
-          <small>Свой промпт: 1 000 символов · Reader/поиск: 6 000 символов · Контекст: 16 000 токенов · Фото: 20 в день (60 в неделю, 200 в месяц)</small>
+          <p>Стартовый бесплатный пакет активируется сразу после регистрации и расходуется в зависимости от длины диалогов, прикреплённых файлов, изображений и сложности задач (включая код и глубокое мышление).</p>
+          <small>Reader/поиск: 6 000 символов · Контекст: 16 000 токенов</small>
           <em>Текущий тариф</em>
         </article>
         <article class="plan-card">
@@ -597,9 +602,9 @@
       <div class="legal-content">
         <h3>Правила Free</h3>
         <ul>
-          <li>Quasar Coder + DeepThink списывает оба лимита одновременно.</li>
+          <li>Стартовый бесплатный пакет активируется сразу после регистрации и расходуется в зависимости от длины диалогов, прикреплённых файлов, изображений и сложности задач (включая код и глубокое мышление).</li>
+          <li>Расход начинается с первого запроса; фактический объём зависит от контекста и выбранных режимов.</li>
           <li>Свой системный промпт: 0 / 1 000 символов.</li>
-          <li>Распознавание изображений: 20 фото в день; дополнительный лимит — 60 в неделю и 200 в месяц.</li>
           <li>Одновременный поток только один на браузерную сессию.</li>
         </ul>
         <h3>Защита от спама</h3>
@@ -624,7 +629,7 @@
     <div class="modal-backdrop" data-close-modal="limit-exhausted-modal"></div>
     <section class="modal-card paywall-card" role="dialog" aria-modal="true" aria-labelledby="limit-exhausted-title">
       <div class="modal-head">
-        <div><span class="modal-eyebrow" data-i18n="Лимит запросов исчерпан">Лимит запросов исчерпан</span><h2 id="limit-exhausted-title" data-i18n="Вы использовали все бесплатные запросы">Вы использовали все бесплатные запросы</h2></div>
+        <div><span class="modal-eyebrow" data-i18n="Лимит исчерпан">Лимит исчерпан</span><h2 id="limit-exhausted-title" data-i18n="Бесплатный стартовый пакет исчерпан">Бесплатный стартовый пакет исчерпан</h2></div>
         <button class="icon-button" type="button" data-close-modal="limit-exhausted-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть"><i data-lucide="x"></i></button>
       </div>
       <p class="modal-subtitle" data-i18n="Выберите удобный тариф, чтобы продолжить работу без пауз и очередей">Выберите удобный тариф, чтобы продолжить работу без пауз и очередей</p>
@@ -1050,7 +1055,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=118"></script>
+  <script defer src="app.js?v=119"></script>
   <script defer src="code-lab.js?v=2"></script>
   <script defer src="code-studio.js?v=2"></script>
 </body>

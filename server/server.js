@@ -48,6 +48,10 @@ const READER_MIN_TEXT_CHARACTERS = 250;
 const READER_RATE_WINDOW_MS = 60000;
 const READER_RATE_MAX_REQUESTS = 10;
 const READER_BUDGET_CHARACTERS = { free: 6000, day: 12000, pro: 16000 };
+const FREE_TOKEN_POOL_INITIAL = 200000;
+const FREE_TOKEN_POOL_LOW_THRESHOLD = 30000;
+const FREE_IMAGE_TOKEN_COST = 1500;
+const FREE_TOKEN_FALLBACK_CHARACTERS_PER_TOKEN = 3.5;
 const readerRequestLog = new Map();
 const PLANS = {
   free: {
@@ -198,6 +202,7 @@ db.exec(`
     coder_remaining INTEGER NOT NULL,
     think_remaining INTEGER NOT NULL,
     photo_remaining INTEGER NOT NULL,
+    free_token_pool INTEGER NOT NULL DEFAULT 200000,
     usage_date TEXT NOT NULL,
     reset_at INTEGER,
     updated_at INTEGER NOT NULL
@@ -310,6 +315,17 @@ addColumn('chats', 'favorite', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('chats', 'project_id', 'TEXT');
 addColumn('chats', 'mode', "TEXT NOT NULL DEFAULT 'quick'");
 addColumn('chats', 'selected_model', "TEXT NOT NULL DEFAULT 'v1'");
+
+const subscriptionLimitColumns = new Set(db.prepare('PRAGMA table_info(subscriptions_and_limits)').all().map((column) => column.name));
+const freeTokenPoolMigrationNeeded = !subscriptionLimitColumns.has('free_token_pool');
+addColumn('subscriptions_and_limits', 'free_token_pool', 'INTEGER NOT NULL DEFAULT 200000');
+if (freeTokenPoolMigrationNeeded) {
+  db.prepare("UPDATE subscriptions_and_limits SET free_token_pool = ? WHERE plan = 'free'").run(FREE_TOKEN_POOL_INITIAL);
+  db.prepare(`
+    UPDATE subscriptions_and_limits SET free_token_pool = 0
+    WHERE plan = 'free' AND user_id IN (SELECT id FROM users WHERE free_limit_blocked = 1)
+  `).run();
+}
 
 const consentColumns = db.prepare('PRAGMA table_info(consent_logs)').all();
 const consentColumnNames = new Set(consentColumns.map((column) => column.name));
@@ -679,6 +695,53 @@ function resolveUserPlan(user) {
   return { user, plan };
 }
 
+function getFreeTokenPool(userId) {
+  const row = db.prepare('SELECT free_token_pool FROM subscriptions_and_limits WHERE user_id = ?').get(userId);
+  return Math.max(0, Math.floor(Number(row && row.free_token_pool) || 0));
+}
+
+function getFreeTokenPoolStatus(userId, planId, freeLimitBlocked = false) {
+  if (planId !== 'free') return { freeTokenPoolLow: false, freeTokenPoolExhausted: false };
+  const pool = getFreeTokenPool(userId);
+  const exhausted = Boolean(freeLimitBlocked) || pool <= 0;
+  return {
+    freeTokenPoolLow: !exhausted && pool < FREE_TOKEN_POOL_LOW_THRESHOLD,
+    freeTokenPoolExhausted: exhausted
+  };
+}
+
+function nonNegativeNumber(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+function calculateFreeTokenPoolSpent(body) {
+  const usage = body.usage && typeof body.usage === 'object' ? body.usage : body;
+  const prompt = nonNegativeNumber(usage.promptTokens ?? usage.prompt_tokens);
+  const completion = nonNegativeNumber(usage.completionTokens ?? usage.completion_tokens);
+  const total = nonNegativeNumber(usage.totalTokens ?? usage.total_tokens);
+  const explicit = nonNegativeNumber(usage.tokens ?? usage.spentTokens ?? usage.spent_tokens);
+  const inputCharacters = nonNegativeNumber(body.inputCharacters ?? body.input_characters ?? usage.inputCharacters);
+  const outputCharacters = nonNegativeNumber(body.outputCharacters ?? body.output_characters ?? usage.outputCharacters);
+  let tokens = null;
+  if (prompt !== null && completion !== null) tokens = prompt + completion;
+  else if (total !== null) tokens = total;
+  else if (explicit !== null) tokens = explicit;
+  else if (prompt !== null || completion !== null) {
+    tokens = (prompt || 0) + (completion || 0);
+    if (prompt === null && inputCharacters !== null) tokens += Math.ceil(inputCharacters / FREE_TOKEN_FALLBACK_CHARACTERS_PER_TOKEN);
+    if (completion === null && outputCharacters !== null) tokens += Math.ceil(outputCharacters / FREE_TOKEN_FALLBACK_CHARACTERS_PER_TOKEN);
+  } else if (inputCharacters !== null || outputCharacters !== null) {
+    tokens = Math.ceil((inputCharacters || 0) / FREE_TOKEN_FALLBACK_CHARACTERS_PER_TOKEN)
+      + Math.ceil((outputCharacters || 0) / FREE_TOKEN_FALLBACK_CHARACTERS_PER_TOKEN);
+  }
+  const rawImages = body.images ?? body.imageCount ?? body.image_count ?? 0;
+  const images = Number(rawImages);
+  const imageCost = Number.isInteger(images) && images >= 0 ? Math.min(images, 10) * FREE_IMAGE_TOKEN_COST : 0;
+  return Math.max(0, Math.floor(tokens || 0)) + imageCost;
+}
+
 function syncSubscriptionLimit(context) {
   const used = Object.fromEntries(USAGE_KEYS.map((key) => [key, Math.max(0, Number(context.usage[key]) || 0)]));
   const remaining = Object.fromEntries(USAGE_KEYS.map((key) => [key, Math.max(0, context.plan.limits[key] - used[key])]));
@@ -688,8 +751,8 @@ function syncSubscriptionLimit(context) {
       general_limit, coder_limit, think_limit, photo_limit,
       general_used, coder_used, think_used, photo_used,
       general_remaining, coder_remaining, think_remaining, photo_remaining,
-      usage_date, reset_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      free_token_pool, usage_date, reset_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET
       plan = excluded.plan,
       plan_label = excluded.plan_label,
@@ -726,6 +789,7 @@ function syncSubscriptionLimit(context) {
     remaining.coder,
     remaining.think,
     remaining.uploads,
+    Number(context.user.free_limit_blocked) ? 0 : FREE_TOKEN_POOL_INITIAL,
     context.usage.usage_date,
     context.usage.reset_at || null,
     Date.now()
@@ -779,6 +843,8 @@ function getProfileData(user) {
   const remaining = Object.fromEntries(USAGE_KEYS.map((key) => [key, Math.max(0, plan.limits[key] - used[key])]));
   const limits = { ...plan.limits, photo: plan.limits.uploads };
   const remainingWithPhoto = { ...remaining, photo: remaining.uploads };
+  const freeLimitBlocked = Boolean(Number(context.user.free_limit_blocked));
+  const freeTokenPoolStatus = getFreeTokenPoolStatus(context.user.id, plan.id, freeLimitBlocked);
   const profile = {
     id: context.user.id,
     email: context.user.email,
@@ -788,7 +854,8 @@ function getProfileData(user) {
     planName: plan.name,
     subscriptionExpiresAt: Number(context.user.subscription_expires_at) || null,
     createdAt: context.user.created_at,
-    freeLimitBlocked: Boolean(Number(context.user.free_limit_blocked)),
+    freeLimitBlocked,
+    ...freeTokenPoolStatus,
     limits,
     usage: { ...used, date: usage.usage_date, resetAt: usage.reset_at || null },
     remaining: remainingWithPhoto,
@@ -814,7 +881,9 @@ function profilePayload(data, token) {
     limits: profile.remaining,
     remaining: profile.remaining,
     subscriptionExpiresAt: profile.subscriptionExpiresAt,
-    freeLimitBlocked: profile.freeLimitBlocked
+    freeLimitBlocked: profile.freeLimitBlocked,
+    freeTokenPoolLow: profile.freeTokenPoolLow,
+    freeTokenPoolExhausted: profile.freeTokenPoolExhausted
   };
   if (token) payload.token = token;
   return payload;
@@ -1271,6 +1340,7 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
         INSERT INTO usage (user_id, plan, general, coder, think, uploads, usage_date, reset_at)
         VALUES (?, 'free', 0, 0, 0, 0, ?, NULL)
       `).run(userId, todayKey());
+      ensureUsage(db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
       db.prepare(`
         INSERT INTO consent_logs (
           user_id, consent_date, consent_ip, consent_user_agent, consent_type,
@@ -1335,6 +1405,28 @@ app.post('/api/user/consume', requireAuth, (req, res) => {
   if (model !== 'coder' && mode !== 'think') increments.general += 1;
   const result = db.transaction(() => {
     const context = ensureUsage(req.user);
+    if (context.plan.id === 'free') {
+      const pool = getFreeTokenPool(req.user.id);
+      const blocked = Boolean(Number(context.user.free_limit_blocked));
+      const settlement = body.settle === true || body.tokenUsage === true
+        || body.usage !== undefined || body.tokens !== undefined || body.spentTokens !== undefined
+        || body.promptTokens !== undefined || body.prompt_tokens !== undefined
+        || body.completionTokens !== undefined || body.completion_tokens !== undefined
+        || body.totalTokens !== undefined || body.total_tokens !== undefined
+        || body.inputCharacters !== undefined || body.outputCharacters !== undefined
+        || body.images !== undefined || body.imageCount !== undefined;
+      if (settlement) {
+        const spent = calculateFreeTokenPoolSpent(body);
+        const nextPool = Math.max(0, pool - spent);
+        db.prepare('UPDATE subscriptions_and_limits SET free_token_pool = ?, updated_at = ? WHERE user_id = ?')
+          .run(nextPool, Date.now(), req.user.id);
+        return { context: ensureUsage(context.user), freeTokenSpent: spent };
+      }
+      if (blocked || pool <= 0) {
+        return { limitError: { code: 'FREE_TOKEN_POOL_EXHAUSTED', key: 'free_token_pool' } };
+      }
+      return { context };
+    }
     for (const key of USAGE_KEYS) {
       const amount = increments[key];
       if (!amount) continue;
@@ -1392,7 +1484,9 @@ app.post('/api/user/consume', requireAuth, (req, res) => {
         code: result.limitError.code || 'LIMIT_EXCEEDED',
         message: result.limitError.code === 'UPLOAD_CAP_EXCEEDED'
           ? 'Недельный или месячный лимит загрузок исчерпан.'
-          : 'Дневной лимит тарифа исчерпан.',
+          : result.limitError.code === 'FREE_TOKEN_POOL_EXHAUSTED'
+            ? 'Бесплатный стартовый пакет исчерпан.'
+            : 'Дневной лимит тарифа исчерпан.',
         details: result.limitError
       }
     });

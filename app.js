@@ -318,6 +318,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     unlimited: true
   };
   const ACTIVE_PLAN = 'free';
+  const FREE_STARTER_PACKAGE_MESSAGE = 'Стартовый бесплатный пакет активируется сразу после регистрации и расходуется в зависимости от длины диалогов, прикреплённых файлов, изображений и сложности задач (включая код и глубокое мышление).';
+  const FREE_TOKEN_POOL_LOW_MESSAGE = 'Бесплатный стартовый пакет подходит к концу';
   const FREE_BONUS_PERIOD_MS = 45 * 24 * 60 * 60 * 1000;
   const UPLOAD_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
   const UPLOAD_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
@@ -714,7 +716,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Проверяю полноту ответа...': 'Checking answer completeness...',
     'Завершаю рассуждение...': 'Completing reasoning...',
     'Формирую итог...': 'Forming the conclusion...',
-    'Бесплатный доступ с разовым стартовым пакетом навсегда.': 'Free access with a one-time lifetime starter pack.',
+    'Стартовый бесплатный пакет активируется сразу после регистрации и расходуется в зависимости от длины диалогов, прикреплённых файлов, изображений и сложности задач (включая код и глубокое мышление).': 'The starter free package activates immediately after registration and is consumed depending on dialogue length, attached files, images and task complexity (including code and deep thinking).',
+    'Бесплатный стартовый пакет подходит к концу': 'The free starter package is running low',
+    'Бесплатный стартовый пакет исчерпан': 'The free starter package has been exhausted',
+    'Лимит исчерпан': 'Limit exhausted',
+    'Тарифы': 'Plans',
     'Ежедневные запросы': 'Daily requests',
     'Quasar Coder + DeepThink списывает оба лимита одновременно.': 'Quasar Coder + DeepThink uses both limits at the same time.',
     'Защита от спама': 'Spam protection',
@@ -1085,6 +1091,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     welcomeGreeting: $('welcome-greeting'),
     welcomeAuthGate: $('welcome-auth-gate'),
     freeLimitNotice: $('free-limit-notice'),
+    freeTokenPoolNotice: $('free-token-pool-notice'),
+    freeTokenPoolPlansButton: $('free-token-pool-plans'),
     onboardingPanel: $('onboarding-panel'),
     onboardingClose: $('onboarding-close'),
     onboardingDone: $('onboarding-done'),
@@ -1123,6 +1131,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     uploadUsageLabel: $('upload-usage-label'),
     uploadUsageValue: $('upload-usage-value'),
     uploadUsageBar: $('upload-usage-bar'),
+    usageBlock: $('usage-block'),
+    freeUsageDescription: $('free-usage-description'),
     planBadge: $('plan-badge'),
     planExpiry: $('plan-expiry'),
     profileCard: $('profile-card'),
@@ -1383,6 +1393,18 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const freeLimitBlocked = planId === 'free' && (
       source.freeLimitBlocked === true || data.freeLimitBlocked === true || planSource.freeLimitBlocked === true
     );
+    const rawFreeTokenPool = source.freeTokenPool ?? data.freeTokenPool;
+    const parsedFreeTokenPool = rawFreeTokenPool === null || rawFreeTokenPool === undefined || rawFreeTokenPool === ''
+      ? null : Number(rawFreeTokenPool);
+    const hasFreeTokenPool = Number.isFinite(parsedFreeTokenPool) && parsedFreeTokenPool >= 0;
+    const freeTokenPoolLow = planId === 'free' && !freeLimitBlocked && (
+      source.freeTokenPoolLow === true || data.freeTokenPoolLow === true
+      || (hasFreeTokenPool && parsedFreeTokenPool > 0 && parsedFreeTokenPool < 30000)
+    );
+    const freeTokenPoolExhausted = planId === 'free' && (
+      freeLimitBlocked || source.freeTokenPoolExhausted === true || data.freeTokenPoolExhausted === true
+      || (hasFreeTokenPool && parsedFreeTokenPool === 0)
+    );
     const serverLimits = data.plan && typeof data.plan.limits === 'object'
       ? data.plan.limits
       : source.limits && typeof source.limits === 'object' ? source.limits : {};
@@ -1424,6 +1446,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       plan: planId,
       planId,
       freeLimitBlocked,
+      freeTokenPoolLow,
+      freeTokenPoolExhausted,
       limits: {
         general: limitFor('general'),
         coder: limitFor('coder'),
@@ -3153,6 +3177,15 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
     if (refs.welcomeGreeting) refs.welcomeGreeting.hidden = blocked;
     return blocked;
+  }
+
+  function renderFreeTokenPoolNotice() {
+    if (!refs.freeTokenPoolNotice) return;
+    const visible = Boolean(isServerAuthenticated() && getPlan().id === 'free'
+      && serverProfile && serverProfile.freeTokenPoolLow === true && serverProfile.freeTokenPoolExhausted !== true);
+    refs.freeTokenPoolNotice.hidden = !visible;
+    const label = refs.freeTokenPoolNotice.querySelector('span');
+    if (label) label.textContent = t(FREE_TOKEN_POOL_LOW_MESSAGE);
   }
 
   function renderWelcomeGreeting() {
@@ -5287,6 +5320,13 @@ body{display:grid;place-items:center;padding:24px}
     resetUsageIfNeeded();
     renderAuthState();
     const plan = getPlan();
+    const freePlan = plan.id === 'free';
+    if (refs.usageBlock) refs.usageBlock.classList.toggle('free-token-pool', freePlan);
+    if (refs.freeUsageDescription) {
+      refs.freeUsageDescription.hidden = !freePlan;
+      refs.freeUsageDescription.textContent = t(FREE_STARTER_PACKAGE_MESSAGE);
+    }
+    renderFreeTokenPoolNotice();
     refs.planBadge.textContent = plan.unlimited ? 'Quasar Pro · Promo' : plan.name;
     refs.planBadge.title = plan.label;
     refs.planExpiry.textContent = `Тариф: ${plan.label}`;
@@ -5316,10 +5356,12 @@ body{display:grid;place-items:center;padding:24px}
       valueElement.textContent = String(remaining);
       barElement.style.width = `${Math.max(0, Math.min(100, (remaining / limit) * 100))}%`;
     };
-    renderUsage('general', refs.quickUsageLabel, refs.quickUsageValue, refs.quickUsageBar, 'Обычные (v1.0 + Flash)', plan.quickLimit);
-    renderUsage('coder', refs.coderUsageLabel, refs.coderUsageValue, refs.coderUsageBar, 'Quasar Coder', plan.coderLimit);
-    renderUsage('think', refs.thinkUsageLabel, refs.thinkUsageValue, refs.thinkUsageBar, 'DeepThink', plan.thinkLimit);
-    renderUsage('uploads', refs.uploadUsageLabel, refs.uploadUsageValue, refs.uploadUsageBar, 'Фото', plan.uploadLimit);
+    if (!freePlan) {
+      renderUsage('general', refs.quickUsageLabel, refs.quickUsageValue, refs.quickUsageBar, 'Обычные (v1.0 + Flash)', plan.quickLimit);
+      renderUsage('coder', refs.coderUsageLabel, refs.coderUsageValue, refs.coderUsageBar, 'Quasar Coder', plan.coderLimit);
+      renderUsage('think', refs.thinkUsageLabel, refs.thinkUsageValue, refs.thinkUsageBar, 'DeepThink', plan.thinkLimit);
+      renderUsage('uploads', refs.uploadUsageLabel, refs.uploadUsageValue, refs.uploadUsageBar, 'Фото', plan.uploadLimit);
+    }
     updateUsageResetLabel();
     if (refs.profileMenuMemoryLabel) {
       refs.profileMenuMemoryLabel.textContent = `🧠 ${t('Память о пользователе')} (${userMemory.length})`;
@@ -7251,7 +7293,7 @@ body{display:grid;place-items:center;padding:24px}
         continue;
       }
       const imageCount = pendingAttachments.filter((item) => item.type === 'image').length;
-      if (isImage && !plan.unlimited && (Number(usage.uploads) || 0) + imageCount >= plan.uploadLimit) {
+      if (isImage && !plan.unlimited && !isFreeTokenPoolAccount() && (Number(usage.uploads) || 0) + imageCount >= plan.uploadLimit) {
         showUploadLimitExceeded();
         break;
       }
@@ -8358,8 +8400,12 @@ body{display:grid;place-items:center;padding:24px}
     refs.attachButton.setAttribute('aria-expanded', 'false');
   }
 
+  function isFreeTokenPoolAccount() {
+    return isServerAuthenticated() && getPlan().id === 'free';
+  }
+
   function getRequiredDailyLimits(mode = currentMode, model = selectedModel) {
-    if (getPlan().unlimited) return [];
+    if (getPlan().unlimited || isFreeTokenPoolAccount()) return [];
     const required = [];
     if (model === 'coder') {
       required.push({ key: 'coder', label: 'Quasar Coder', limit: getPlan().coderLimit });
@@ -8374,6 +8420,13 @@ body{display:grid;place-items:center;padding:24px}
 
   function checkDailyLimits(mode = currentMode, model = selectedModel) {
     if (getPlan().unlimited) return true;
+    if (isFreeTokenPoolAccount()) {
+      if (serverProfile && (serverProfile.freeLimitBlocked || serverProfile.freeTokenPoolExhausted)) {
+        openLimitExhausted();
+        return false;
+      }
+      return true;
+    }
     const exhausted = getRequiredDailyLimits(mode, model).filter((item) => (Number(usage[item.key]) || 0) >= item.limit);
     if (!exhausted.length) return true;
     openLimitExhausted();
@@ -8382,23 +8435,32 @@ body{display:grid;place-items:center;padding:24px}
 
   async function consumeDailyLimits(required = getRequiredDailyLimits(), { mode = currentMode, model = selectedModel, uploads = 0, uploadEventTimestamps = [] } = {}) {
     if (getPlan().unlimited) return true;
+    const freeTokenPool = isFreeTokenPoolAccount();
     if (isServerAuthenticated()) {
       try {
         const data = await apiRequest('/user/consume', {
           method: 'POST',
-          body: JSON.stringify({ mode, model, uploads })
+          body: JSON.stringify(freeTokenPool ? { mode, model, uploads, checkOnly: true } : { mode, model, uploads })
         });
         applyServerProfile(data);
         if (uploads > 0) markUploadEventsSynced(uploadEventTimestamps);
         renderProfile();
+        if (freeTokenPool && data.freeTokenPoolExhausted) {
+          openLimitExhausted();
+          return false;
+        }
         return true;
       } catch (error) {
         if (error.data) applyServerProfile(error.data);
+        if (freeTokenPool && isServerUnavailable(error)) {
+          showToast('Не удалось проверить бесплатный пакет. Проверьте соединение.', 'error');
+          return false;
+        }
         if (!isServerUnavailable(error)) {
           if (error.status === 401) {
             clearAuthSession();
             requireAuth('login');
-          } else if (error.code === 'LIMIT_EXCEEDED' || error.status === 429) {
+          } else if (error.code === 'LIMIT_EXCEEDED' || error.code === 'FREE_TOKEN_POOL_EXHAUSTED' || error.status === 429) {
             openLimitExhausted();
           } else {
             showToast(serverErrorMessage(error, 'Не удалось списать лимит. Попробуйте ещё раз.'), 'error');
@@ -8413,6 +8475,52 @@ body{display:grid;place-items:center;padding:24px}
     saveUsage();
     renderProfile();
     return true;
+  }
+
+  function getFreeTokenPoolInputCharacters(messages) {
+    return (Array.isArray(messages) ? messages : []).reduce((total, message) => total + apiMessageText(message).length, 0);
+  }
+
+  function countFreeTokenPoolImages(messages) {
+    return (Array.isArray(messages) ? messages : []).reduce((total, message) => {
+      if (!message || !Array.isArray(message.content)) return total;
+      return total + message.content.filter((part) => part && part.type === 'image_url').length;
+    }, 0);
+  }
+
+  async function settleFreeTokenPool(state) {
+    if (!isFreeTokenPoolAccount() || state.freePoolSettled) return;
+    state.freePoolSettled = true;
+    const requestMessages = Array.isArray(state.requestMessages) ? state.requestMessages : [];
+    const outputText = [state.reasoning, state.content].filter(Boolean).join('\n');
+    const apiUsage = state.apiUsage && typeof state.apiUsage === 'object' ? state.apiUsage : {};
+    try {
+      const data = await apiRequest('/user/consume', {
+        method: 'POST',
+        body: JSON.stringify({
+          settle: true,
+          usage: {
+            prompt_tokens: apiUsage.prompt_tokens,
+            completion_tokens: apiUsage.completion_tokens,
+            total_tokens: apiUsage.total_tokens
+          },
+          inputCharacters: getFreeTokenPoolInputCharacters(requestMessages),
+          outputCharacters: outputText.length,
+          images: countFreeTokenPoolImages(requestMessages)
+        })
+      });
+      applyServerProfile(data);
+      renderProfile();
+      if (data.freeTokenPoolExhausted) openLimitExhausted();
+    } catch (error) {
+      if (error.data) {
+        applyServerProfile(error.data);
+        renderProfile();
+      }
+      if (!isServerUnavailable(error)) {
+        showToast('Не удалось обновить бесплатный пакет. Проверьте соединение.', 'warning');
+      }
+    }
   }
 
   function acquireRequestLock() {
@@ -8716,6 +8824,7 @@ body{display:grid;place-items:center;padding:24px}
       requestStartedAt: null,
       requestMessages: [],
       apiUsage: null,
+      freePoolSettled: false,
       firstTokenPerf: null,
       reasoningStartedPerf: null,
       reasoningFinishedPerf: null,
@@ -9478,6 +9587,7 @@ body{display:grid;place-items:center;padding:24px}
     if (appSettings.smartScroll && !isContinuation) requestAnimationFrame(() => scrollToAnswer(assistantMessage.id));
     thinkingTimer = setInterval(updateThinkingTimers, 250);
     let aiRequestStarted = false;
+    let aiResponseStarted = false;
     try {
       let requestMessages = initialRequestMessages;
       if (shouldReadSites || shouldSearch) {
@@ -9594,8 +9704,10 @@ body{display:grid;place-items:center;padding:24px}
         renderDynamicIsland();
       }
       if (!response.ok) throw await createHttpError(response, controller);
+      aiResponseStarted = true;
       refreshGatewayIndicator();
       await consumeResponse(response, state, controller);
+      await settleFreeTokenPool(state);
       if (isRegeneration) {
         regenerationMessage.variants.push({
           content: state.content,
@@ -9619,6 +9731,7 @@ body{display:grid;place-items:center;padding:24px}
       saveChats();
     } catch (error) {
       finalizeStream(state);
+      if (aiResponseStarted) await settleFreeTokenPool(state);
       const hasNewResponse = state.content !== initialContent || state.reasoning !== initialReasoning;
       const errorCode = getErrorCode(error);
       if (errorCode === 'NETWORK_ERROR') updateGatewayIndicator('error');
@@ -9815,7 +9928,7 @@ body{display:grid;place-items:center;padding:24px}
     resetUsageIfNeeded();
     if (!checkDailyLimits() || !checkRequestRateLimits()) return;
     const plan = getPlan();
-    if (imageAttachments.length && !isRegeneration && !plan.unlimited
+    if (imageAttachments.length && !isRegeneration && !plan.unlimited && !isFreeTokenPoolAccount()
       && ((Number(usage.uploads) || 0) + imageAttachments.length > plan.uploadLimit || isFreeUploadCapsExceeded(imageAttachments.length))) {
       releaseRequestLock();
       showUploadLimitExceeded();
@@ -11247,6 +11360,7 @@ body{display:grid;place-items:center;padding:24px}
       addManualMemoryFact();
     });
     refs.limitsButton.addEventListener('click', openFreeLimits);
+    if (refs.freeTokenPoolPlansButton) refs.freeTokenPoolPlansButton.addEventListener('click', openFreeLimits);
     if (refs.limitsModal) refs.limitsModal.addEventListener('click', (event) => {
       const button = event.target.closest('[data-plan-info]');
       if (button) requestPayment(button.dataset.planInfo);
