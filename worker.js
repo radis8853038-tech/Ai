@@ -20,6 +20,8 @@ const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фот
 const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
 const FAST_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
 const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, DEFAULT_MODEL];
+const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
+const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
 const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
 const CLIENT_MODE_PRO = 'pro';
 const CLIENT_MODE_VISION = 'vision';
@@ -1391,6 +1393,15 @@ function trimMessages(messages, limits) {
   return result;
 }
 
+function ensureCoderDiffRule(payload) {
+  if (!Array.isArray(payload.messages)) return;
+  const systemMessage = payload.messages.find((message) => message && message.role === 'system');
+  if (!systemMessage || typeof systemMessage.content !== 'string') return;
+  if (systemMessage.content.includes('80 строк') || systemMessage.content.includes('longer than 80 lines')) return;
+  const rule = /You are Quasar AI/i.test(systemMessage.content) ? CODER_DIFF_RULE_EN : CODER_DIFF_RULE_RU;
+  systemMessage.content = `${systemMessage.content}\n\n${rule}`.trim();
+}
+
 function applyTierLimits(payload, limits, clientMode = payload.model) {
   const isDeepThinkRequest = payload.deep_thinking === true
     || payload.thinking === 'enabled'
@@ -1400,6 +1411,7 @@ function applyTierLimits(payload, limits, clientMode = payload.model) {
     || payload.selectedModel === 'coder'
     || ['coder', 'quasar-coder'].includes(clientMode)
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
+  if (isCoderRequest) ensureCoderDiffRule(payload);
   const modelChain = isDeepThinkRequest ? THINK_MODEL_CHAIN : isCoderRequest ? CODER_MODEL_CHAIN : FAST_MODEL_CHAIN;
   payload.model = modelChain[0];
   const tokenLimit = isDeepThinkRequest

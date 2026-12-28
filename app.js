@@ -882,11 +882,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Введите имя.': 'Enter your name.',
     'Введите пароль.': 'Enter your password.',
     'Введите корректный email.': 'Enter a valid email address.',
-    'Регистрация доступна только с популярных почтовых сервисов (Gmail, Яндекс, Mail.ru, VK и др.)': 'Registration is available only with popular email services (Gmail, Yandex, Mail.ru, VK, etc.)',
+    'Пожалуйста, используйте основной почтовый ящик (Яндекс, Mail.ru, Gmail, VK, Rambler, iCloud, Outlook и др.). Временные почты не поддерживаются.': 'Please use your primary email account (Yandex, Mail.ru, Gmail, VK, Rambler, iCloud, Outlook, etc.). Temporary emails are not supported.',
     'Бесплатный стартовый пакет для этого устройства уже был использован. Выберите подходящий тариф для продолжения работы': 'The free starter package for this device has already been used. Choose a suitable plan to continue.',
     'Пароль должен содержать не менее 8 символов.': 'Password must contain at least 8 characters.',
     'Пароли не совпадают.': 'Passwords do not match.',
-    'Аккаунт с этой почтой уже существует.': 'An account with this email already exists.',
+    'Аккаунт с этим почтовым ящиком уже существует. Войдите в него или восстановите доступ.': 'An account with this email already exists. Sign in or recover access.',
     'Неверная почта или пароль.': 'Incorrect email or password.',
     'Не удалось создать локальный аккаунт. Попробуйте ещё раз.': 'Could not create the local account. Please try again.',
     'Не удалось выполнить вход. Попробуйте ещё раз.': 'Could not sign in. Please try again.',
@@ -1284,17 +1284,21 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   const ALLOWED_EMAIL_DOMAINS = [
-    'gmail.com', 'yandex.ru', 'ya.ru', 'yandex.by', 'yandex.kz',
-    'mail.ru', 'bk.ru', 'inbox.ru', 'list.ru', 'vk.com', 'rambler.ru',
-    'icloud.com', 'me.com', 'outlook.com', 'hotmail.com', 'yahoo.com',
-    'proton.me', 'protonmail.com'
+    'yandex.ru', 'ya.ru', 'yandex.by', 'yandex.kz', 'yandex.ua', 'yandex.com',
+    'mail.ru', 'bk.ru', 'inbox.ru', 'list.ru', 'internet.ru', 'vk.com',
+    'rambler.ru', 'lenta.ru', 'autorambler.ru', 'myrambler.ru', 'ro.ru', 'ukr.net',
+    'gmail.com', 'googlemail.com', 'icloud.com', 'me.com', 'mac.com',
+    'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com',
+    'proton.me', 'protonmail.com', 'tuta.com', 'tutanota.com', 'gmx.com', 'gmx.de'
   ];
   const ALLOWED_EMAIL_DOMAIN_SET = new Set(ALLOWED_EMAIL_DOMAINS);
-  const DOTLESS_EMAIL_DOMAINS = new Set(['gmail.com', 'yandex.ru', 'ya.ru']);
+  const GMAIL_EMAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
+  const YANDEX_EMAIL_DOMAINS = new Set(['yandex.ru', 'ya.ru', 'yandex.by', 'yandex.kz', 'yandex.ua', 'yandex.com']);
+  const ICLOUD_EMAIL_DOMAINS = new Set(['icloud.com', 'me.com', 'mac.com']);
   const FREE_LIMIT_BLOCKED_MESSAGE = 'Бесплатный стартовый пакет для этого устройства уже был использован. Выберите подходящий тариф для продолжения работы';
 
   function normalizeEmail(value) {
-    return String(value || '').replace(/\s+/g, '').toLowerCase();
+    return String(value || '').trim().toLowerCase();
   }
 
   function normalizeEmailIdentity(value) {
@@ -1302,9 +1306,20 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const at = email.lastIndexOf('@');
     if (at <= 0) return email;
     const domain = email.slice(at + 1);
-    let local = email.slice(0, at).split('+')[0];
-    if (DOTLESS_EMAIL_DOMAINS.has(domain)) local = local.replace(/\./g, '');
-    return `${local}@${domain}`;
+    let localPart = email.slice(0, at).split('+')[0];
+    let normalizedDomain = domain;
+    if (GMAIL_EMAIL_DOMAINS.has(domain)) {
+      localPart = localPart.replace(/\./g, '');
+      normalizedDomain = 'gmail.com';
+    } else if (YANDEX_EMAIL_DOMAINS.has(domain)) {
+      localPart = localPart.replace(/\./g, '-');
+      normalizedDomain = 'yandex.ru';
+    } else if (ICLOUD_EMAIL_DOMAINS.has(domain)) {
+      normalizedDomain = 'icloud.com';
+    } else if (domain === 'protonmail.com') {
+      normalizedDomain = 'proton.me';
+    }
+    return `${localPart}@${normalizedDomain}`;
   }
 
   function isAllowedEmailDomain(value) {
@@ -1320,7 +1335,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function serverErrorMessage(error, fallback) {
     if (error && error.serverMessage) return error.serverMessage;
     if (error && error.status === 401) return 'Неверная почта или пароль.';
-    if (error && error.status === 409) return 'Аккаунт с этой почтой уже существует.';
+    if (error && error.status === 409) return 'Аккаунт с этим почтовым ящиком уже существует. Войдите в него или восстановите доступ.';
     return fallback;
   }
 
@@ -1637,72 +1652,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return btoa(String.fromCharCode(...bytes));
   }
 
-  let deviceHashPromise = null;
-
-  function getCanvasFingerprint() {
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = 240;
-      canvas.height = 60;
-      const context = canvas.getContext('2d');
-      if (!context) return '';
-      context.textBaseline = 'top';
-      context.font = '16px Arial';
-      context.fillStyle = '#f60';
-      context.fillRect(0, 0, 100, 20);
-      context.fillStyle = '#069';
-      context.fillText('Quasar device', 4, 28);
-      return canvas.toDataURL();
-    } catch (error) {
-      return '';
-    }
-  }
-
-  function getWebGLRenderer() {
-    try {
-      const canvas = document.createElement('canvas');
-      const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-      if (!gl) return '';
-      const extension = gl.getExtension('WEBGL_debug_renderer_info');
-      const renderer = extension
-        ? gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)
-        : gl.getParameter(gl.RENDERER);
-      const loseContext = gl.getExtension('WEBGL_lose_context');
-      if (loseContext) loseContext.loseContext();
-      return renderer;
-    } catch (error) {
-      return '';
-    }
-  }
-
-  function collectDeviceHash() {
-    if (deviceHashPromise) return deviceHashPromise;
-    deviceHashPromise = (async () => {
-      if (!globalThis.crypto || !globalThis.crypto.subtle) return '';
-      try {
-        let timezone = '';
-        try {
-          timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-        } catch (error) {}
-        const screenInfo = window.screen || {};
-        const payload = JSON.stringify({
-          canvas: getCanvasFingerprint(),
-          webgl: getWebGLRenderer(),
-          userAgent: navigator.userAgent || '',
-          screen: `${screenInfo.width || 0}x${screenInfo.height || 0}x${window.devicePixelRatio || 1}`,
-          timezone,
-          language: navigator.language || '',
-          hardwareConcurrency: navigator.hardwareConcurrency || 0
-        });
-        const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
-        return bytesToBase64(new Uint8Array(digest));
-      } catch (error) {
-        return '';
-      }
-    })();
-    return deviceHashPromise;
-  }
-
   function base64ToBytes(value) {
     const binary = atob(value);
     return Uint8Array.from(binary, (character) => character.charCodeAt(0));
@@ -1913,7 +1862,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       return;
     }
     if (!isAllowedEmailDomain(email)) {
-      setAuthError('register', 'Регистрация доступна только с популярных почтовых сервисов (Gmail, Яндекс, Mail.ru, VK и др.)');
+      setAuthError('register', 'Пожалуйста, используйте основной почтовый ящик (Яндекс, Mail.ru, Gmail, VK, Rambler, iCloud, Outlook и др.). Временные почты не поддерживаются.');
       return;
     }
     if (password.length < 8) {
@@ -1924,7 +1873,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       setAuthError('register', 'Пароли не совпадают.');
       return;
     }
-    const deviceHash = await collectDeviceHash();
     setAuthBusy(true);
     try {
       let displayName = '';
@@ -1932,7 +1880,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       try {
         const data = await apiRequest('/auth/register', {
           method: 'POST',
-          body: JSON.stringify({ email, password, name, website, device_hash: deviceHash, consent: true, offerVersion: 'v1.0', policyVersion: 'v1.0', consentType: 'registration', consentText }),
+          body: JSON.stringify({ email, password, name, website, consent: true, offerVersion: 'v1.0', policyVersion: 'v1.0', consentType: 'registration', consentText }),
           auth: false
         });
         const profile = setServerAuthSession(data && data.token, data);
@@ -1949,7 +1897,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         }
         const existing = getAuthAccount();
         if (existing && (existing.email === email || normalizeEmailIdentity(existing.email) === normalizeEmailIdentity(email))) {
-          setAuthError('register', 'Аккаунт с этой почтой уже существует.');
+          setAuthError('register', 'Аккаунт с этим почтовым ящиком уже существует. Войдите в него или восстановите доступ.');
           return;
         }
         const salt = bytesToBase64(globalThis.crypto.getRandomValues(new Uint8Array(16)));
@@ -10225,7 +10173,7 @@ body{display:grid;place-items:center;padding:24px}
     const userMessage = {
       id: createId(),
       role: 'user',
-      content: quote ? `> ${quote}\n\n${text}` : (text || 'Проанализируй локальный проект'),
+      content: quote ? `${quote.split('\n').map((line) => `> ${line}`).join('\n')}\n\n${text}` : (text || 'Проанализируй локальный проект'),
       createdAt: Date.now(),
       attachment,
       attachments
