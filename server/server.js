@@ -30,16 +30,17 @@ const MAX_CHATS_PER_SYNC = 500;
 const MAX_CHAT_JSON_BYTES = 10 * 1024 * 1024;
 const USAGE_KEYS = ['general', 'coder', 'think', 'uploads'];
 const ALLOWED_EMAIL_DOMAINS = [
-  'gmail.com', 'yandex.ru', 'ya.ru', 'yandex.by', 'yandex.kz',
-  'mail.ru', 'bk.ru', 'inbox.ru', 'list.ru', 'vk.com', 'rambler.ru',
-  'icloud.com', 'me.com', 'outlook.com', 'hotmail.com', 'yahoo.com',
-  'proton.me', 'protonmail.com'
+  'yandex.ru', 'ya.ru', 'yandex.by', 'yandex.kz', 'yandex.ua', 'yandex.com',
+  'mail.ru', 'bk.ru', 'inbox.ru', 'list.ru', 'internet.ru', 'vk.com',
+  'rambler.ru', 'lenta.ru', 'autorambler.ru', 'myrambler.ru', 'ro.ru', 'ukr.net',
+  'gmail.com', 'googlemail.com', 'icloud.com', 'me.com', 'mac.com',
+  'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com',
+  'proton.me', 'protonmail.com', 'tuta.com', 'tutanota.com', 'gmx.com', 'gmx.de'
 ];
 const ALLOWED_EMAIL_DOMAIN_SET = new Set(ALLOWED_EMAIL_DOMAINS);
-const DOTLESS_EMAIL_DOMAINS = new Set(['gmail.com', 'yandex.ru', 'ya.ru']);
-const REGISTRATION_RATE_WINDOW_MS = 10 * 60 * 1000;
-const REGISTRATION_RATE_MAX_ATTEMPTS = 3;
-const FREE_LIMIT_BLOCK_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const GMAIL_EMAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
+const YANDEX_EMAIL_DOMAINS = new Set(['yandex.ru', 'ya.ru', 'yandex.by', 'yandex.kz', 'yandex.ua', 'yandex.com']);
+const ICLOUD_EMAIL_DOMAINS = new Set(['icloud.com', 'me.com', 'mac.com']);
 const READER_TIMEOUT_MS = 8000;
 const READER_MAX_REDIRECTS = 5;
 const READER_MAX_HTML_BYTES = 5242880;
@@ -117,12 +118,6 @@ db.exec(`
     paid_at TEXT
   );
   CREATE INDEX IF NOT EXISTS idx_payments_user_created ON payments(user_id, created_at);
-  CREATE TABLE IF NOT EXISTS registration_attempts (
-    ip TEXT PRIMARY KEY,
-    window_started_at INTEGER NOT NULL,
-    attempts INTEGER NOT NULL DEFAULT 0,
-    updated_at INTEGER NOT NULL
-  );
   CREATE TABLE IF NOT EXISTS consent_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
@@ -264,29 +259,25 @@ addUserColumn('registration_ip_subnet', 'TEXT');
 addUserColumn('free_limit_blocked', 'INTEGER NOT NULL DEFAULT 0');
 
 const normalizedEmailRows = db.prepare('SELECT id, email, normalized_email FROM users ORDER BY id').all();
-const normalizedEmailSeen = new Set();
-let normalizedEmailMigrationNeeded = normalizedEmailRows.some((row) => !row.normalized_email);
+const normalizedEmailUsed = new Set();
+const normalizedEmailUpdates = [];
 normalizedEmailRows.forEach((row) => {
-  const candidate = row.normalized_email || normalizeEmailIdentity(row.email);
-  if (normalizedEmailSeen.has(candidate)) normalizedEmailMigrationNeeded = true;
-  normalizedEmailSeen.add(candidate);
+  const base = normalizeEmail(row.email);
+  let candidate = base || `legacy_${row.id}`;
+  if (normalizedEmailUsed.has(candidate)) candidate = `${base || 'legacy'}_legacy_${row.id}`;
+  let suffix = 1;
+  while (normalizedEmailUsed.has(candidate)) candidate = `${base || 'legacy'}_legacy_${row.id}_${suffix++}`;
+  normalizedEmailUsed.add(candidate);
+  if (row.normalized_email !== candidate) normalizedEmailUpdates.push({ id: row.id, candidate });
 });
-if (normalizedEmailMigrationNeeded) {
+if (normalizedEmailUpdates.length) {
   const migrationPrefix = `__quasar_${crypto.randomUUID()}__`;
   db.transaction(() => {
     normalizedEmailRows.forEach((row) => {
       db.prepare('UPDATE users SET normalized_email = ? WHERE id = ?').run(`${migrationPrefix}${row.id}`, row.id);
     });
-    const used = new Set();
-    normalizedEmailRows.forEach((row) => {
-      let candidate = row.normalized_email && !used.has(row.normalized_email)
-        ? row.normalized_email
-        : normalizeEmailIdentity(row.email);
-      if (!candidate || used.has(candidate)) candidate = `legacy:${row.id}`;
-      let suffix = 1;
-      while (used.has(candidate)) candidate = `legacy:${row.id}:${suffix++}`;
-      db.prepare('UPDATE users SET normalized_email = ? WHERE id = ?').run(candidate, row.id);
-      used.add(candidate);
+    normalizedEmailUpdates.forEach((update) => {
+      db.prepare('UPDATE users SET normalized_email = ? WHERE id = ?').run(update.candidate, update.id);
     });
   })();
 }
@@ -570,22 +561,33 @@ function consumeReaderRateLimit(userId) {
   if (readerRequestLog.size > 1000) readerRequestLog.delete(readerRequestLog.keys().next().value);
 }
 
-function normalizeEmail(value) {
-  return String(value || '').replace(/\s+/g, '').toLowerCase();
+function normalizeEmailInput(value) {
+  return String(value || '').trim().toLowerCase();
 }
 
-function normalizeEmailIdentity(value) {
-  const email = normalizeEmail(value);
+function normalizeEmail(value) {
+  const email = normalizeEmailInput(value);
   const at = email.lastIndexOf('@');
   if (at <= 0) return email;
   const domain = email.slice(at + 1);
-  let local = email.slice(0, at).split('+')[0];
-  if (DOTLESS_EMAIL_DOMAINS.has(domain)) local = local.replace(/\./g, '');
-  return `${local}@${domain}`;
+  let localPart = email.slice(0, at).split('+')[0];
+  let normalizedDomain = domain;
+  if (GMAIL_EMAIL_DOMAINS.has(domain)) {
+    localPart = localPart.replace(/\./g, '');
+    normalizedDomain = 'gmail.com';
+  } else if (YANDEX_EMAIL_DOMAINS.has(domain)) {
+    localPart = localPart.replace(/\./g, '-');
+    normalizedDomain = 'yandex.ru';
+  } else if (ICLOUD_EMAIL_DOMAINS.has(domain)) {
+    normalizedDomain = 'icloud.com';
+  } else if (domain === 'protonmail.com') {
+    normalizedDomain = 'proton.me';
+  }
+  return `${localPart}@${normalizedDomain}`;
 }
 
 function emailDomain(value) {
-  const email = normalizeEmail(value);
+  const email = normalizeEmailInput(value);
   const at = email.lastIndexOf('@');
   return at > 0 ? email.slice(at + 1) : '';
 }
@@ -606,53 +608,6 @@ function getRegistrationIpSubnet(ip) {
     return `${parts[0]}.${parts[1]}.${parts[2]}.0`;
   }
   return ip || 'unknown';
-}
-
-function consumeRegistrationAttempt(ip) {
-  const now = Date.now();
-  const key = ip || 'unknown';
-  db.prepare('DELETE FROM registration_attempts WHERE window_started_at <= ?')
-    .run(now - REGISTRATION_RATE_WINDOW_MS);
-  const row = db.prepare('SELECT * FROM registration_attempts WHERE ip = ?').get(key);
-  if (!row || Number(row.window_started_at) <= now - REGISTRATION_RATE_WINDOW_MS) {
-    db.prepare(`
-      INSERT INTO registration_attempts (ip, window_started_at, attempts, updated_at)
-      VALUES (?, ?, 1, ?)
-      ON CONFLICT(ip) DO UPDATE SET
-        window_started_at = excluded.window_started_at,
-        attempts = 1,
-        updated_at = excluded.updated_at
-    `).run(key, now, now);
-    return true;
-  }
-  if (Number(row.attempts) >= REGISTRATION_RATE_MAX_ATTEMPTS) return false;
-  db.prepare('UPDATE registration_attempts SET attempts = attempts + 1, updated_at = ? WHERE ip = ?')
-    .run(now, key);
-  return true;
-}
-
-function shouldBlockFreeLimits(deviceHash, registrationIp, registrationIpSubnet) {
-  const cutoff = new Date(Date.now() - FREE_LIMIT_BLOCK_WINDOW_MS).toISOString();
-  const conditions = [];
-  const params = [cutoff];
-  if (deviceHash) {
-    conditions.push('device_hash = ?');
-    params.push(deviceHash);
-  }
-  if (registrationIp && registrationIp !== 'unknown') {
-    conditions.push('registration_ip = ?');
-    params.push(registrationIp);
-  }
-  if (registrationIpSubnet && registrationIpSubnet !== 'unknown') {
-    conditions.push('registration_ip_subnet = ?');
-    params.push(registrationIpSubnet);
-  }
-  if (!conditions.length) return false;
-  const row = db.prepare(`
-    SELECT COUNT(*) AS count FROM users
-    WHERE created_at >= ? AND (${conditions.join(' OR ')})
-  `).get(...params);
-  return Number(row.count) >= 2;
 }
 
 function todayKey(date = new Date()) {
@@ -1269,13 +1224,10 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const ip = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 255);
   const registrationIp = normalizeRegistrationIp(ip);
-  if (!consumeRegistrationAttempt(registrationIp)) {
-    throw httpError(429, 'REGISTRATION_RATE_LIMITED', 'Слишком много попыток регистрации. Попробуйте через 10 минут.');
-  }
   const website = String(body.website || body.company_name || '').trim();
   if (website) throw httpError(400, 'SPAM_DETECTED', 'Не удалось создать аккаунт. Попробуйте ещё раз.');
-  const email = normalizeEmail(body.email);
-  const normalizedEmail = normalizeEmailIdentity(email);
+  const email = normalizeEmailInput(body.email);
+  const normalizedEmail = normalizeEmail(body.email);
   const name = String(body.name || '').replace(/\s+/g, ' ').trim();
   const password = String(body.password || '');
   const consentAccepted = body.consent === true || body.consentAccepted === true;
@@ -1283,7 +1235,7 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
     throw httpError(400, 'VALIDATION_ERROR', 'Введите корректный email.');
   }
   if (!ALLOWED_EMAIL_DOMAIN_SET.has(emailDomain(email))) {
-    throw httpError(400, 'EMAIL_DOMAIN_NOT_ALLOWED', 'Регистрация доступна только с популярных почтовых сервисов (Gmail, Яндекс, Mail.ru, VK и др.)');
+    throw httpError(400, 'EMAIL_DOMAIN_NOT_ALLOWED', 'Пожалуйста, используйте основной почтовый ящик (Яндекс, Mail.ru, Gmail, VK, Rambler, iCloud, Outlook и др.). Временные почты не поддерживаются.');
   }
   if (!name || name.length > 40) throw httpError(400, 'VALIDATION_ERROR', 'Введите имя длиной от 1 до 40 символов.');
   if (password.length < 8 || password.length > 256) {
@@ -1293,7 +1245,7 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
     throw httpError(400, 'CONSENT_REQUIRED', 'Подтвердите согласие на обработку персональных данных.');
   }
   if (db.prepare('SELECT id FROM users WHERE normalized_email = ? OR email = ? LIMIT 1').get(normalizedEmail, email)) {
-    throw httpError(409, 'EMAIL_EXISTS', 'Аккаунт с этой почтой уже существует.');
+    throw httpError(409, 'EMAIL_EXISTS', 'Аккаунт с этим почтовым ящиком уже существует. Войдите в него или восстановите доступ.');
   }
   const passwordHash = await bcrypt.hash(password, 12);
   const now = new Date().toISOString();
@@ -1307,7 +1259,7 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
   let user;
   try {
     user = db.transaction(() => {
-      const freeLimitBlocked = shouldBlockFreeLimits(deviceHash, registrationIp, registrationIpSubnet) ? 1 : 0;
+      const freeLimitBlocked = 0;
       const result = db.prepare(`
         INSERT INTO users (
           email, normalized_email, name, password_hash, plan, subscription_expires_at,
@@ -1351,7 +1303,7 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
     })();
   } catch (error) {
     if (String(error && error.code || '').includes('SQLITE_CONSTRAINT_UNIQUE')) {
-      throw httpError(409, 'EMAIL_EXISTS', 'Аккаунт с этой почтой уже существует.');
+      throw httpError(409, 'EMAIL_EXISTS', 'Аккаунт с этим почтовым ящиком уже существует. Войдите в него или восстановите доступ.');
     }
     throw error;
   }
@@ -1360,8 +1312,8 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
 
 app.post('/api/auth/login', asyncRoute(async (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
-  const email = normalizeEmail(body.email);
-  const normalizedEmail = normalizeEmailIdentity(email);
+  const email = normalizeEmailInput(body.email);
+  const normalizedEmail = normalizeEmail(body.email);
   const password = String(body.password || '');
   if (!validEmail(email) || !password) {
     throw httpError(400, 'VALIDATION_ERROR', 'Введите email и пароль.');
