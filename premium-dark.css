@@ -1,0 +1,106 @@
+html[data-theme="dark"] {
+  --bg: #000000;
+  --bg-soft: #05070d;
+  --panel: rgba(8, 12, 22, 0.78);
+  --panel-solid: #080c16;
+  --panel-raised: rgba(15, 23, 42, 0.92);
+  --panel-hover: rgba(22, 32, 52, 0.94);
+  --border: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(165, 180, 252, 0.28);
+  --text: #f8fafc;
+  --text-soft: #e2e8f0;
+  --muted: #a7b2c7;
+  --faint: #7c899e;
+  --accent: #a5b4fc;
+  --cyan: #67e8f9;
+  --code-bg: #05070d;
+  --code-head: rgba(8, 12, 22, 0.96);
+}
+
+html[data-theme="dark"] body {
+  background: #000000;
+}
+
+html[data-theme="dark"] .app-shell {
+  background:
+    radial-gradient(ellipse at 50% -18%, rgba(99, 102, 241, 0.2), transparent 54%),
+    radial-gradient(ellipse at 94% 4%, rgba(34, 211, 238, 0.12), transparent 44%),
+    radial-gradient(ellipse at 4% 100%, rgba(124, 58, 237, 0.12), transparent 48%),
+    var(--bg) !important;
+}
+
+html[data-theme="dark"] .ambient-grid {
+  opacity: 0.1;
+}
+
+html[data-theme="dark"] .ambient-orb-indigo {
+  opacity: 0.16 !important;
+}
+
+html[data-theme="dark"] .ambient-orb-blue {
+  opacity: 0.13 !important;
+}
+
+html[data-theme="dark"] .ambient-orb-violet {
+  opacity: 0.12 !important;
+}
+
+html[data-theme="dark"] .topbar,
+html[data-theme="dark"] .sidebar {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.94), rgba(5, 7, 13, 0.88)) !important;
+}
+
+html[data-theme="dark"] .assistant-content,
+html[data-theme="dark"] .assistant-message .markdown-body,
+html[data-theme="dark"] .markdown-body {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .markdown-body strong,
+html[data-theme="dark"] .markdown-body h1,
+html[data-theme="dark"] .markdown-body h2,
+html[data-theme="dark"] .markdown-body h3,
+html[data-theme="dark"] .markdown-body h4,
+html[data-theme="dark"] .markdown-body h5,
+html[data-theme="dark"] .markdown-body h6 {
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .markdown-body a {
+  color: #67e8f9;
+}
+
+html[data-theme="dark"] .markdown-body a:hover {
+  color: #a5f3fc;
+}
+
+html[data-theme="dark"] .message-avatar.assistant {
+  border-color: rgba(103, 232, 249, 0.48);
+  background: linear-gradient(135deg, #101827, #000000);
+  color: #a5f3fc;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] .user-bubble {
+  border-color: rgba(165, 180, 252, 0.38) !important;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(129, 140, 248, 0.18)) !important;
+  color: #f8fafc;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35), 0 0 24px rgba(99, 102, 241, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+html[data-theme="dark"] .composer-box {
+  border-color: rgba(103, 232, 249, 0.36) !important;
+  background:
+    radial-gradient(circle at var(--glass-x, 50%) var(--glass-y, 0%), rgba(103, 232, 249, 0.12), transparent 44%),
+    linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(0, 0, 0, 0.92)) !important;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.5), 0 0 32px rgba(99, 102, 241, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+html[data-theme="dark"] .message-actions {
+  border-color: var(--border);
+  background: rgba(8, 12, 22, 0.82);
+}
+
+html[data-theme="dark"] .composer-area {
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.9) 24%, #000000);
+}

@@ -116,7 +116,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     answerLength: 'balanced',
     creativity: 'balanced',
     autoStructure: true,
-    themeMode: 'auto',
+    themeMode: 'dark',
     amoled: false,
     accentColor: 'indigo',
     fontSize: 'normal',
@@ -11690,13 +11690,13 @@ body{display:grid;place-items:center;padding:24px}
       const storedTheme = localStorage.getItem(STORAGE.theme);
       if (storedTheme === 'light' || storedTheme === 'dark') return storedTheme;
     } catch (error) {}
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return 'dark';
   }
 
   function syncThemeColor(theme) {
     const meta = document.querySelector('meta[name="theme-color"]');
     const amoled = document.documentElement.classList.contains('amoled-mode');
-    if (meta) meta.setAttribute('content', amoled ? '#000000' : theme === 'light' ? '#f5f7fb' : '#05060a');
+    if (meta) meta.setAttribute('content', amoled || theme !== 'light' ? '#000000' : '#f5f7fb');
   }
 
   function renderThemeControls() {
