@@ -15837,3 +15837,7 @@ html[data-theme="light"] .toast.reminder {
 .chat-list {
   display: none !important;
 }
+
+.sidebar .search-field {
+  display: none !important;
+}
