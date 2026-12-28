@@ -3811,6 +3811,17 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function renderChatMoreMenu() {
     if (!refs.chatMoreMenu) return;
     refs.chatMoreMenu.replaceChildren();
+    const appendZipItem = () => {
+      const zip = document.createElement('button');
+      zip.type = 'button';
+      zip.setAttribute('role', 'menuitem');
+      zip.textContent = `📁 ${t('Импорт ZIP-проекта локально')}`;
+      zip.addEventListener('click', () => {
+        closeChatMoreMenu();
+        if (refs.projectZipInput && !refs.projectZipInput.disabled) refs.projectZipInput.click();
+      });
+      refs.chatMoreMenu.append(zip);
+    };
     if (!githubStatus.connected) {
       const connect = document.createElement('button');
       connect.type = 'button';
@@ -3821,6 +3832,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         connectGitHub();
       });
       refs.chatMoreMenu.append(connect);
+      appendZipItem();
       return;
     }
     const account = document.createElement('div');
@@ -3862,6 +3874,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       disconnectGitHub();
     });
     refs.chatMoreMenu.append(disconnect);
+    appendZipItem();
   }
 
   function renderGithubAgentState() {
@@ -5126,8 +5139,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const prefix = currentLanguage === 'en' ? 'en' : 'ru';
     const candidates = window.speechSynthesis.getVoices().filter((voice) => String(voice.lang || '').toLowerCase().startsWith(prefix));
     const maleKeywords = currentLanguage === 'ru'
-      ? ['pavel', 'dmitry', 'maxim', 'male', 'мужской']
-      : ['male', 'david', 'mark', 'george'];
+      ? ['pavel', 'dmitry', 'maxim', 'ivan', 'alex', 'alexander', 'male', 'мужской']
+      : ['male', 'david', 'mark', 'george', 'ryan', 'arthur'];
     return candidates.find((voice) => {
       const name = String(voice.name || '').toLowerCase();
       return !name.includes('female') && maleKeywords.some((keyword) => name.includes(keyword));
@@ -6149,10 +6162,12 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function updateConnectionStatus() {
-    const online = navigator.onLine !== false;
-    refs.brandStatus.textContent = `${APP_NAME} · ${t(online ? 'онлайн' : 'офлайн')}`;
-    const statusCopy = refs.brandStatus.closest('p');
-    if (statusCopy) statusCopy.classList.toggle('offline', !online);
+    if (refs.brandStatus) {
+      const online = navigator.onLine !== false;
+      refs.brandStatus.textContent = `${APP_NAME} · ${t(online ? 'онлайн' : 'офлайн')}`;
+      const statusCopy = refs.brandStatus.closest('p');
+      if (statusCopy) statusCopy.classList.toggle('offline', !online);
+    }
     refreshGatewayIndicator();
   }
 
@@ -7804,6 +7819,7 @@ body{display:grid;place-items:center;padding:24px}
       }
       const hasContent = !streaming && displayContent.trim();
       addAction('copy-message', 'copy', 'Копировать ответ');
+      if (hasContent) addAction('tts-message', 'volume-2', 'Озвучить текст');
       const statsButton = addAction('stats-message', 'bar-chart-3', 'Статистика ответа');
       statsButton.setAttribute('aria-haspopup', 'dialog');
       statsButton.setAttribute('aria-controls', 'answer-stats-modal');

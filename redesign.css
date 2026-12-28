@@ -1114,3 +1114,59 @@
 :root.amoled-mode .code-block code {
   background: #000000 !important;
 }
+
+:root[data-theme] .composer-actions {
+  gap: 6px !important;
+}
+
+:root[data-theme] .composer-actions .attach-button {
+  width: 36px !important;
+  min-width: 36px !important;
+  height: 36px !important;
+  border-radius: 10px !important;
+}
+
+:root[data-theme] .composer-input-row .send-button {
+  width: 40px !important;
+  min-width: 40px !important;
+  height: 40px !important;
+}
+
+:root[data-theme] .mode-button {
+  min-height: 32px !important;
+  height: 32px !important;
+}
+
+:root[data-theme] .user-message-actions {
+  gap: 4px !important;
+  margin-top: 4px !important;
+}
+
+:root[data-theme] .user-message-action {
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--muted) !important;
+}
+
+:root[data-theme] .user-message-action:hover,
+:root[data-theme] .user-message-action:focus-visible {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text) !important;
+  transform: none !important;
+}
+
+@media (max-width: 360px) {
+  :root[data-theme] .composer-actions .attach-button {
+    width: 32px !important;
+    min-width: 32px !important;
+    height: 32px !important;
+  }
+}
