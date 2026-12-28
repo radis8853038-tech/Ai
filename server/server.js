@@ -867,18 +867,18 @@ function cleanEnv(value) {
 }
 
 function robokassaConfig() {
-  const merchantLogin = cleanEnv(process.env.ROBOKASSA_LOGIN) || cleanEnv(process.env.ROBOKASSA_MERCHANT_LOGIN);
+  const login = cleanEnv(process.env.ROBOKASSA_MERCHANT_LOGIN || process.env.ROBOKASSA_LOGIN);
   const pass1 = cleanEnv(process.env.ROBOKASSA_PASS1);
   const pass2 = cleanEnv(process.env.ROBOKASSA_PASS2);
   const algo = (cleanEnv(process.env.ROBOKASSA_HASH_ALGO) || 'md5').toLowerCase();
   const isTest = cleanEnv(process.env.ROBOKASSA_IS_TEST) === '1';
-  if (!merchantLogin || !pass1 || !pass2 || !algo) return null;
+  if (!login || !pass1 || !pass2 || !algo) return null;
   try {
     crypto.createHash(algo);
   } catch {
     return null;
   }
-  return { merchantLogin, pass1, pass2, algo, isTest };
+  return { merchantLogin: login, pass1, pass2, algo, isTest };
 }
 
 function robokassaSignature(value, algo = 'md5') {
