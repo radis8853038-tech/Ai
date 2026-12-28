@@ -2555,6 +2555,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     premiumCommand('playground', 'terminal', 'Песочница кода|Code playground', 'Локальный запуск JavaScript с консолью|Run JavaScript locally with console', () => openPlayground(), 'code'),
     premiumCommand('local-tools', 'wrench', 'Локальные инструменты|Local tools', 'JSON, Base64 и RegExp без лимитов|JSON, Base64 and RegExp without limits', () => openModal('local-tools-modal'), 'tools'),
     premiumCommand('code-lab', 'flask-conical', 'Code Lab|Code Lab', '25 инструментов для кода|25 code tools', () => openCodeLab(), 'code'),
+    premiumCommand('code-studio', 'square-code', 'Code Studio|Code Studio', 'Редактор, сниппеты и черновики|Editor, snippets and local drafts', () => openCodeStudio(), 'code'),
     premiumCommand('code-expand-all', 'unfold-vertical', 'Развернуть все код-блоки|Expand all code blocks', 'Показать весь код|Show all code', () => toggleAllCodeBlocks(true), 'code'),
     premiumCommand('code-collapse-all', 'fold-vertical', 'Свернуть все код-блоки|Collapse all code blocks', 'Скрыть лишний код|Hide extra code', () => toggleAllCodeBlocks(false), 'code'),
     premiumCommand('message-time', 'clock', 'Время сообщений|Message time', 'Показать или скрыть время|Show or hide timestamps', () => updateSetting('showTime', !appSettings.showTime), 'time'),
@@ -3635,6 +3636,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     window.dispatchEvent(new CustomEvent('quasar:open-code-lab', { detail: { toolId } }));
   }
 
+  function openCodeStudio() {
+    openModal('code-studio-modal');
+    window.dispatchEvent(new CustomEvent('quasar:open-code-studio'));
+  }
+
   function openPlayground(code = '') {
     if (!refs.playgroundCode) return;
     stopPlayground();
@@ -3682,6 +3688,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function initPlayground() {
+    window.addEventListener('quasar:open-playground', (event) => openPlayground(event.detail && event.detail.code ? event.detail.code : ''));
     if (refs.playgroundRun) refs.playgroundRun.addEventListener('click', runPlaygroundCode);
     if (refs.playgroundExamples) {
       const examples = [
@@ -5155,6 +5162,7 @@ body{display:grid;place-items:center;padding:24px}
       updatePreviewFullscreenButton();
     }
     if (id === 'playground-modal') stopPlayground();
+    if (id === 'code-studio-modal' && window.QuasarCodeStudio) window.QuasarCodeStudio.close();
     if (id === 'payment-consent-modal') {
       pendingPaymentPlan = null;
       paymentBusy = false;
@@ -12243,6 +12251,7 @@ body{display:grid;place-items:center;padding:24px}
     if (action === 'playground') openPlayground();
     if (action === 'local-tools') openModal('local-tools-modal');
     if (action === 'code-lab') openCodeLab();
+    if (action === 'code-studio') openCodeStudio();
     if (action === 'limits' || action === 'buy-plan') openFreeLimits();
     if (action === 'memory') {
       renderMemory();
