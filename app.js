@@ -604,15 +604,15 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Страница открылась, но не содержала доступного текста.': 'The page opened but contained no readable text.',
     'Бюджет чтения источников исчерпан, поэтому текст этой страницы не включён в контекст.': 'The source reading budget is exhausted, so the text of this page was not included in the context.',
     'Поиск не вернул доступных результатов.': 'The search returned no readable results.',
-    'Шлюз вернул некорректный ответ.': 'The gateway returned an invalid response.',
+    'Сервис вернул некорректный ответ.': 'The service returned an invalid response.',
     'Загрузка отменена.': 'Loading was cancelled.',
-    'Не удалось загрузить источник через все доступные шлюзы.': 'Could not load the source through any available gateway.',
+    'Не удалось загрузить источник через доступные каналы.': 'Could not load the source through available channels.',
     'Не удалось выполнить поиск через все доступные каналы.': 'Could not perform the search through any available channel.',
     'Сайт отклонил запрос (HTTP 403). Возможно, автоматическое чтение запрещено.': 'The site rejected the request (HTTP 403). Automated reading may be forbidden.',
     'Страница не найдена (HTTP 404).': 'Page not found (HTTP 404).',
     'Сервис чтения перегружен (HTTP 429). Попробуйте позже.': 'The reading service is overloaded (HTTP 429). Try again later.',
-    'Сайт или шлюз вернул HTTP {status}.': 'The site or gateway returned HTTP {status}.',
-    'Неизвестная ошибка шлюза.': 'Unknown gateway error.',
+    'Сайт или сервис вернул HTTP {status}.': 'The site or service returned HTTP {status}.',
+    'Неизвестная ошибка сервиса.': 'Unknown service error.',
     'Контекст источника недоступен. Повторите ответ, чтобы загрузить его заново.': 'The source context is unavailable. Regenerate the answer to load it again.',
     'Не удалось прочитать источник: {reason}': 'Could not read the source: {reason}',
     'Не удалось выполнить поиск: {reason}': 'Search failed: {reason}',
@@ -776,7 +776,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Оплата пока не подключена. Кнопки откроют условия выбранного тарифа.': 'Payments are not connected yet. The buttons will open the selected plan terms.',
     'Оплата пока не подключена. Условия выбранного тарифа открыты.': 'Payments are not connected yet. The selected plan terms are open.',
     'Превышен мягкий лимит: не более 40 запросов в минуту на аккаунт.': 'Soft rate limit exceeded: no more than 40 requests per minute per account.',
-    'Доступ по этому домену запрещён сервером. Проверьте адрес Worker или настройки доступа.': 'Access to this domain is forbidden by the server. Check the Worker URL or access settings.',
+    'Доступ по этому домену запрещён сервером. Проверьте адрес сервиса или настройки доступа.': 'Access to this domain is forbidden by the server. Check the service URL or access settings.',
     'Все потоки сейчас заняты. Попробуйте снова чуть позже.': 'All streams are busy. Try again a little later.',
     'Не удалось получить ответ. Попробуйте ещё раз немного позже.': 'Could not get an answer. Try again a little later.',
     'HTTP {status}: {message}': 'HTTP {status}: {message}',
@@ -5290,9 +5290,9 @@ body{display:grid;place-items:center;padding:24px}
     if (!refs.gatewayStatus) return;
     const normalized = ['online', 'degraded', 'error'].includes(status) ? status : 'online';
     const labels = {
-      online: 'Шлюз онлайн',
-      degraded: 'Шлюз работает медленно или через 4G',
-      error: 'Шлюз недоступен'
+      online: 'Сервис онлайн',
+      degraded: 'Сервис работает медленно или через 4G',
+      error: 'Сервис недоступен'
     };
     refs.gatewayStatus.dataset.status = normalized;
     refs.gatewayStatus.setAttribute('aria-label', labels[normalized]);
@@ -7476,7 +7476,7 @@ body{display:grid;place-items:center;padding:24px}
       : NaN;
     if (Number.isFinite(waitSeconds) && waitSeconds >= 0) parts.push(`Ожидание: ${Math.round(waitSeconds * 10) / 10} с`);
     const workerUrl = error && (error.workerUrl || error.url);
-    if (workerUrl) parts.push(`Worker: ${String(workerUrl).slice(0, 2048)}`);
+    if (workerUrl) parts.push(`Сервис: ${String(workerUrl).slice(0, 2048)}`);
     return parts.join(' · ');
   }
 
@@ -7491,9 +7491,9 @@ body{display:grid;place-items:center;padding:24px}
     if (code === 'FIRST_BYTE_TIMEOUT' || code === 'UPSTREAM_TIMEOUT') return t('Сервер не начал отвечать вовремя. Проверьте соединение и повторите запрос.');
     if (code === 'STREAM_TIMEOUT') return t('Соединение прервалось во время ответа. Повторите запрос.');
     if (code === 'INTERRUPTED') return t('Запрос к ИИ-сервису прерван из-за перезагрузки страницы.');
-    if (code === 'HTTP_403') return t('Доступ по этому домену запрещён сервером. Проверьте адрес Worker или настройки доступа.');
+    if (code === 'HTTP_403') return t('Доступ по этому домену запрещён сервером. Проверьте адрес сервиса или настройки доступа.');
     if (code === 'HTTP_429' || code === 'UPSTREAM_RATE_LIMITED') return t('Все потоки сейчас заняты. Попробуйте снова чуть позже.');
-    if (code === 'UPSTREAM_UNAVAILABLE') return t('Не удалось подключиться к upstream. Попробуйте ещё раз немного позже.');
+    if (code === 'UPSTREAM_UNAVAILABLE') return t('Не удалось подключиться к ИИ-сервису');
     if (/^HTTP_\d{3}$/.test(code)) return t('ИИ-сервис вернул HTTP {status}.', { status });
     if (code === 'EMPTY_RESPONSE') return t('Сервер вернул пустой ответ. Попробуйте отправить сообщение ещё раз.');
     if (code === 'NO_STREAM') return t('Сервер не передал поток ответа. Попробуйте ещё раз немного позже.');
@@ -7509,18 +7509,18 @@ body{display:grid;place-items:center;padding:24px}
     if (code === 'EMPTY_SITE' || code === 'EMPTY_RESPONSE') return t('Страница открылась, но не содержала доступного текста.');
     if (code === 'SITE_BUDGET_EXCEEDED') return t('Бюджет чтения источников исчерпан, поэтому текст этой страницы не включён в контекст.');
     if (code === 'EMPTY_SEARCH_RESULTS') return t('Поиск не вернул доступных результатов.');
-    if (code === 'INVALID_RESPONSE') return t('Шлюз вернул некорректный ответ.');
+    if (code === 'INVALID_RESPONSE') return t('Сервис вернул некорректный ответ.');
     if (code === 'ABORTED') return t('Загрузка отменена.');
     if (code === 'INTERRUPTED') return t('Загрузка прервана из-за перезагрузки страницы.');
-    if (code === 'SITE_READ_FAILED') return t('Не удалось загрузить источник через все доступные шлюзы.');
+    if (code === 'SITE_READ_FAILED') return t('Не удалось загрузить источник через доступные каналы.');
     if (code === 'SEARCH_FAILED') return t('Не удалось выполнить поиск через все доступные каналы.');
     if (/^HTTP_\d{3}$/.test(code)) {
       if (status === '403') return t('Сайт отклонил запрос (HTTP 403). Возможно, автоматическое чтение запрещено.');
       if (status === '404') return t('Страница не найдена (HTTP 404).');
       if (status === '429') return t('Сервис чтения перегружен (HTTP 429). Попробуйте позже.');
-      return t('Сайт или шлюз вернул HTTP {status}.', { status });
+      return t('Сайт или сервис вернул HTTP {status}.', { status });
     }
-    return t('Неизвестная ошибка шлюза.');
+    return t('Неизвестная ошибка сервиса.');
   }
 
   async function fetchPublicGatewayText(url, controller) {
@@ -8752,7 +8752,7 @@ body{display:grid;place-items:center;padding:24px}
   function showRequestError(error) {
     if (error.status) {
       const fallbackMessage = error.status === 403
-        ? 'Доступ по этому домену запрещён сервером. Проверьте адрес Worker или настройки доступа.'
+        ? 'Доступ по этому домену запрещён сервером. Проверьте адрес сервиса или настройки доступа.'
         : error.status === 429
           ? 'Все потоки сейчас заняты. Попробуйте снова чуть позже.'
           : 'Не удалось получить ответ. Попробуйте ещё раз немного позже.';

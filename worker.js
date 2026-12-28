@@ -671,7 +671,7 @@ function extractCurrentVision(messages) {
 }
 
 function filterThirdPartyAiBrands(value) {
-  return String(value ?? '').replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}Quasar AI`);
+  return String(value ?? '').replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}AI`);
 }
 
 async function captureUpstreamFailure(response, timeoutMs = UPSTREAM_ERROR_BODY_TIMEOUT_MS) {
@@ -712,7 +712,7 @@ async function captureUpstreamFailure(response, timeoutMs = UPSTREAM_ERROR_BODY_
   }
   return {
     status: response.status,
-    message: filterThirdPartyAiBrands(String(reason || response.statusText || 'Upstream request failed').trim()).slice(0, 600),
+    message: filterThirdPartyAiBrands(String(reason || response.statusText || 'AI service request failed').trim()).slice(0, 600),
     retryAfter: response.headers.get('retry-after'),
     html: isHtmlUpstreamResponse(response)
   };
@@ -875,7 +875,7 @@ function filterBrandFields(target, allowReasoning = true) {
 
 function filterStreamPayloadBrands(payload, allowReasoning = true) {
   if (!payload || typeof payload !== 'object') return payload;
-  if (typeof payload.model === 'string') payload.model = 'quasar';
+  delete payload.model;
   filterBrandFields(payload, allowReasoning);
   return payload;
 }
@@ -1197,10 +1197,10 @@ export default {
     }
 
     if (!env.NEURALDEEP_API_KEY) {
-      return jsonResponse({ error: 'Missing NEURALDEEP_API_KEY' }, 500);
+      return jsonResponse({ error: 'AI service is not configured' }, 500);
     }
     if (!rawUpstreamBase) {
-      return jsonResponse({ error: 'Missing UPSTREAM_API_URL' }, 500);
+      return jsonResponse({ error: 'AI service is not configured' }, 500);
     }
 
     if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) {
@@ -1340,7 +1340,7 @@ export default {
       lastFailure = attempt.timedOut
         ? {
             status: 504,
-            message: 'Upstream attempt timed out',
+            message: 'AI service request timed out',
             code: 'UPSTREAM_TIMEOUT',
             name: 'AbortError',
             retryAfter: null,
@@ -1432,8 +1432,8 @@ export default {
     const createUpstreamError = (failure) => {
       const status = failure && failure.status >= 400 ? failure.status : 502;
       const timedOut = status === 504 || Boolean(failure && failure.code === 'UPSTREAM_TIMEOUT');
-      const reason = failure && failure.message ? failure.message : 'Upstream request failed';
-      const error = new Error(`Upstream HTTP ${status}: ${reason}`);
+      const reason = failure && failure.message ? failure.message : 'AI service request failed';
+      const error = new Error(`AI service HTTP ${status}: ${reason}`);
       error.status = status;
       error.code = status === 429
         ? 'UPSTREAM_RATE_LIMITED'
@@ -1459,7 +1459,7 @@ export default {
       const rawMessage = error && (error.serverMessage || error.message);
       const payload = {
         error: {
-          message: filterThirdPartyAiBrands(String(rawMessage || 'Upstream request failed')).slice(0, 600),
+          message: filterThirdPartyAiBrands(String(rawMessage || 'AI service request failed')).slice(0, 600),
           code: error && error.code ? error.code : 'UPSTREAM_ERROR',
           ...(error && error.status ? { status: error.status } : {}),
           ...(error && error.name ? { name: error.name } : {}),
