@@ -15822,3 +15822,12 @@ html[data-theme="light"] .toast.reminder {
 .usage-block.free-token-pool {
   display: none;
 }
+
+.chat-list {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.sidebar-bottom {
+  flex-shrink: 0;
+}
