@@ -2065,3 +2065,57 @@
     height: 480px;
   }
 }
+
+.free-starter-offer {
+  width: 100%;
+  max-width: 900px;
+  margin: 10px auto 0;
+  padding: 0 12px;
+  color: var(--text);
+  font-size: clamp(16px, 2.2vw, 20px);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.free-starter-offer[hidden] {
+  display: none;
+}
+
+:root[data-theme="light"] .free-starter-offer {
+  color: #18181B;
+}
+
+:root[data-theme="dark"] .free-starter-offer {
+  color: #F3F4F6;
+}
+
+.auth-register-submit {
+  display: grid;
+  min-height: 56px;
+  gap: 3px;
+  align-content: center;
+  text-align: center;
+}
+
+.auth-submit-offer {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  opacity: 0.9;
+}
+
+@media (max-width: 600px) {
+  .free-starter-offer {
+    margin-top: 8px;
+    font-size: 16px;
+  }
+
+  .auth-submit-offer {
+    font-size: 12px;
+  }
+}
