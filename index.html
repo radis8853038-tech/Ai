@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://myquasar.ru" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=84">
+  <link rel="stylesheet" href="style.css?v=85">
   <link rel="stylesheet" href="interface.css?v=5">
   <link rel="stylesheet" href="legal.css?v=2">
 </head>
@@ -462,6 +462,11 @@
               <button type="button" id="clear-prompt-role" aria-label="Сбросить роль" data-i18n-aria-label="Сбросить роль"><i data-lucide="x"></i></button>
             </div>
             <div class="attachment-preview" id="attachment-preview" hidden></div>
+            <div class="local-project-notice" id="local-project-notice" hidden>
+              <i data-lucide="shield-check"></i>
+              <span id="local-project-notice-text" data-i18n="Архив обрабатывается локально в вашем браузере и не сохраняется на сервере.">Архив обрабатывается локально в вашем браузере и не сохраняется на сервере.</span>
+              <button type="button" id="local-project-clear" aria-label="Убрать локальный контекст проекта" data-i18n-aria-label="Убрать локальный контекст проекта" title="Убрать локальный контекст проекта" data-i18n-title="Убрать локальный контекст проекта"><i data-lucide="x"></i></button>
+            </div>
             <div class="composer-input-row">
               <textarea id="message-input" rows="1" placeholder="Спросите Quasar о чём угодно..." data-i18n-placeholder="Спросите Quasar о чём угодно..." aria-label="Сообщение для нейросети" data-i18n-aria-label="Сообщение для нейросети" aria-describedby="composer-disclaimer" enterkeyhint="send" spellcheck="true"></textarea>
               <button class="send-button" id="send-button" type="submit" aria-label="Отправить сообщение" data-i18n-aria-label="Отправить сообщение">
@@ -469,6 +474,7 @@
               </button>
             </div>
             <input id="file-input" type="file" accept="image/*,text/*,.md,.markdown,.json,.js,.jsx,.ts,.tsx,.py,.css,.html,.htm,.xml,.yaml,.yml,.sql,.csv,.log,.txt" multiple hidden>
+            <input id="project-zip-input" type="file" accept=".zip,application/zip" hidden>
             <input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
             <div class="composer-toolbar">
               <div class="mode-switch composer-modes" role="group" aria-label="Режимы интеллекта" data-i18n-aria-label="Режимы интеллекта">
@@ -480,6 +486,9 @@
                 </button>
               </div>
               <div class="composer-actions">
+                <button class="attach-button project-zip-button" id="project-zip-button" type="button" aria-label="Импорт ZIP-проекта локально" data-i18n-aria-label="Импорт ZIP-проекта локально" title="Импорт ZIP-проекта локально" data-i18n-title="Импорт ZIP-проекта локально">
+                  <i data-lucide="folder-input"></i>
+                </button>
                 <div class="attachment-picker">
                   <button class="attach-button" id="attach-button" type="button" aria-label="Прикрепить фото или файл" data-i18n-aria-label="Прикрепить фото или файл" title="Прикрепить фото или файл" data-i18n-title="Прикрепить фото или файл">
                     <i data-lucide="paperclip"></i>
@@ -519,7 +528,12 @@
         </div>
         <button class="icon-button preview-close-button" type="button" data-close-modal="quasar-preview-modal" aria-label="Закрыть" data-i18n-aria-label="Закрыть" title="Закрыть"><span aria-hidden="true">×</span></button>
       </div>
-      <div class="preview-stage"><iframe id="quasar-preview-frame" sandbox="allow-scripts" title="Quasar Preview"></iframe></div>
+      <div class="preview-stage"><iframe id="quasar-preview-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Quasar Preview"></iframe></div>
+      <div class="preview-error-bar" id="preview-error-bar" role="alert" hidden>
+        <span class="preview-error-text" id="preview-error-text"></span>
+        <button class="preview-error-fix" id="preview-error-fix" type="button" data-i18n="Исправить в Quasar">Исправить в Quasar</button>
+        <button class="preview-error-dismiss" id="preview-error-dismiss" type="button" aria-label="Скрыть ошибку" data-i18n-aria-label="Скрыть ошибку" title="Скрыть ошибку" data-i18n-title="Скрыть ошибку">×</button>
+      </div>
     </section>
   </div>
 
@@ -1050,7 +1064,9 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-  <script defer src="app.js?v=121"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'"></script>
+  <script defer src="code-tools.js?v=1"></script>
+  <script defer src="app.js?v=122"></script>
   <script defer src="code-lab.js?v=2"></script>
   <script defer src="code-studio.js?v=2"></script>
 </body>

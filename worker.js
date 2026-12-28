@@ -114,6 +114,7 @@ const READER_SERVER_TIMEOUT_MS = 8000;
 const READER_DNS_TIMEOUT_MS = 5000;
 const READER_DNS_CACHE_TTL_MS = 300000;
 const MESSAGE_INPUT_CHARACTERS = 44800;
+const LOCAL_PROJECT_CONTEXT_MARKER = '[QUASAR_LOCAL_PROJECT_CONTEXT]';
 const SITE_READER_MAX_REDIRECTS = 5;
 const SITE_READER_MAX_HTML_BYTES = 5242880;
 const SITE_READER_MAX_URL_LENGTH = 2048;
@@ -741,7 +742,7 @@ function formatAutoSearchContext(result, limits) {
 async function maybeAutoSearch(messages, request, env, limits) {
   const currentUser = [...messages].reverse().find((message) => message && message.role === 'user');
   if (!currentUser) return null;
-  const text = messageContentText(currentUser.content);
+  const text = messageContentText(currentUser.content).split(LOCAL_PROJECT_CONTEXT_MARKER)[0];
   if (!text || text.length >= MESSAGE_INPUT_CHARACTERS) return null;
   if (messages.some((message) => messageContentText(message && message.content).includes(SOURCE_CONTEXT_MARKER))) return null;
   const directUrls = (text.match(/https?:\/\/[^\s<>"']+/gi) || [])
