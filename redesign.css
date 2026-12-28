@@ -350,11 +350,12 @@
 }
 
 :root[data-theme] .user-bubble {
-  border: 1px solid var(--border) !important;
-  border-radius: 20px 20px 6px 20px !important;
-  background: var(--user-bubble) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
   color: var(--text) !important;
-  box-shadow: var(--shadow-card) !important;
+  box-shadow: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -364,8 +365,9 @@
 }
 
 :root[data-theme] .user-bubble:hover {
-  border-color: var(--border-strong) !important;
-  box-shadow: var(--shadow-card) !important;
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
   transform: none !important;
 }
 
@@ -860,8 +862,8 @@
 }
 
 :root[data-theme="dark"] .user-bubble {
-  border-color: rgba(255, 255, 255, 0.08) !important;
-  background: #22252A !important;
+  border-color: transparent !important;
+  background: transparent !important;
   color: #F3F4F6 !important;
 }
 
@@ -926,8 +928,8 @@
 }
 
 :root[data-theme="light"] .user-bubble {
-  border-color: rgba(0, 0, 0, 0.07) !important;
-  background: #F3F4F6 !important;
+  border-color: transparent !important;
+  background: transparent !important;
   color: #111827 !important;
 }
 
@@ -1103,7 +1105,7 @@
 }
 
 :root.amoled-mode .user-bubble {
-  background: #121212 !important;
+  background: transparent !important;
 }
 
 :root.amoled-mode .code-block,
