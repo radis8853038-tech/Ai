@@ -6,7 +6,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   'use strict';
 
   const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола. Отвечай кратко, по делу, на языке пользователя. Не повторяйся. Поддержка: support@myquasar.ru.`;
-  const SYSTEM_PROMPT_CODER = `${SYSTEM_PROMPT_GENERAL} Пиши рабочий код без заглушек.`;
+  const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
+  const SYSTEM_PROMPT_CODER = `${SYSTEM_PROMPT_GENERAL} Пиши рабочий код без заглушек. ${CODER_DIFF_RULE_RU}`;
 
   const LANGUAGE_RULES = {
     ru: 'Отвечай на грамматичном русском без случайных английских слов, кроме терминов и кода.',
@@ -22,7 +23,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     en: 'Continue without repetition.'
   };
   const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male. Be concise and clear, reply in the user's language. Do not repeat yourself. Support: support@myquasar.ru.`;
-  const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} Write working code without placeholders.`;
+  const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
+  const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} Write working code without placeholders. ${CODER_DIFF_RULE_EN}`;
   const CHAT_TITLE_TAG = '[[TITLE:';
   const CHAT_TITLE_INSTRUCTION = 'Прочитай сообщение пользователя. В первом сообщении нового чата выдай первую строку [[TITLE: Название чата]] для названия чата. В следующих сообщениях тег не повторяй.';
   const STORAGE = {
@@ -473,6 +475,15 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   };
 
   const I18N_EN = {
+    'Скачать весь проект (.zip)': 'Download project (.zip)',
+    'Найти баги': 'Find bugs',
+    'Оптимизировать': 'Optimize',
+    'Объяснить': 'Explain',
+    'Исправить в Quasar': 'Fix in Quasar',
+    'Импорт ZIP-проекта локально': 'Import ZIP project locally',
+    'Убрать локальный контекст проекта': 'Remove local project context',
+    'Скрыть ошибку': 'Hide error',
+    'Архив обрабатывается локально в вашем браузере и не сохраняется на сервере.': 'The archive is processed locally in your browser and is not saved on the server.',
     'Российская ИИ-платформа': 'Russian AI platform',
     'Новый чат': 'New chat',
     'Поиск по диалогам': 'Search chats',
@@ -1035,6 +1046,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   const $ = (id) => document.getElementById(id);
+  const codeTools = window.QuasarCodeTools || null;
   const refs = {
     appShell: $('app-shell'),
     sidebar: $('sidebar'),
@@ -1110,9 +1122,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     attachButton: $('attach-button'),
     attachmentMenu: $('attachment-menu'),
     fileInput: $('file-input'),
+    projectZipInput: $('project-zip-input'),
+    projectZipButton: $('project-zip-button'),
     cameraInput: $('camera-input'),
     siteReaderToggle: $('site-reader-toggle'),
     attachmentPreview: $('attachment-preview'),
+    localProjectNotice: $('local-project-notice'),
+    localProjectNoticeText: $('local-project-notice-text'),
+    localProjectClear: $('local-project-clear'),
     quickUsageLabel: $('quick-usage-label'),
     quickUsageValue: $('quick-usage-value'),
     quickUsageBar: $('quick-usage-bar'),
@@ -1185,6 +1202,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     previewModal: $('quasar-preview-modal'),
     previewCard: $('preview-card'),
     previewFrame: $('quasar-preview-frame'),
+    previewErrorBar: $('preview-error-bar'),
+    previewErrorText: $('preview-error-text'),
+    previewErrorFix: $('preview-error-fix'),
+    previewErrorDismiss: $('preview-error-dismiss'),
     playgroundCode: $('playground-code'),
     playgroundOutput: $('playground-output'),
     playgroundRun: $('playground-run'),
@@ -2434,6 +2455,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let sidebarTouchStart = null;
   let scrollbarTimer = null;
   let pendingAttachments = [];
+  let pendingLocalProject = null;
+  let localProjectImportBusy = false;
   let lastFocusedElement = null;
   let requestErrorToast = null;
   let messageElementCache = new WeakMap();
@@ -2459,6 +2482,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let previewObjectUrl = '';
   let previewReloadCounter = 0;
   let previewDevice = 'desktop';
+  let previewMessageId = '';
+  let previewRunId = 0;
+  let previewError = null;
   let playgroundFrame = null;
   let playgroundTimer = null;
   let playgroundRunId = 0;
@@ -4996,21 +5022,60 @@ body{display:grid;place-items:center;padding:24px}
     }
   }
 
+  function hidePreviewError() {
+    previewError = null;
+    if (refs.previewErrorBar) refs.previewErrorBar.hidden = true;
+    if (refs.previewErrorText) refs.previewErrorText.textContent = '';
+  }
+
+  function showPreviewError(error) {
+    const message = String(error && error.message || error || 'Неизвестная ошибка').slice(0, 4000);
+    previewError = { ...((error && typeof error === 'object') ? error : {}), message };
+    if (refs.previewErrorText) refs.previewErrorText.textContent = message;
+    if (refs.previewErrorBar) refs.previewErrorBar.hidden = false;
+  }
+
+  async function fixPreviewError() {
+    if (!previewError || !previewError.message) return;
+    if (isGenerating) {
+      showToast('Дождитесь завершения текущего ответа.', 'warning');
+      return;
+    }
+    const message = `Исправь код из Live Preview. Текст ошибки: ${previewError.message}\nВерни исправленный код и кратко объясни изменение.`;
+    hidePreviewError();
+    closeModal('quasar-preview-modal');
+    await sendMessage(message, { attachment: null, attachments: [] });
+  }
+
+  function handlePreviewMessage(event) {
+    if (!refs.previewFrame || event.source !== refs.previewFrame.contentWindow) return;
+    const data = event.data;
+    if (!data || data.source !== 'quasar-preview-error') return;
+    if (String(data.messageId || '') !== String(previewMessageId) || Number(data.runId) !== Number(previewRunId)) return;
+    showPreviewError(data.error);
+  }
+
   function setQuasarPreviewFrameDocument(documentHtml) {
     if (!refs.previewFrame || !documentHtml) return;
+    const hookedDocument = codeTools
+      ? codeTools.injectPreviewErrorHook(documentHtml, { messageId: previewMessageId, runId: previewRunId })
+      : documentHtml;
     releasePreviewObjectUrl();
     refs.previewFrame.removeAttribute('src');
     refs.previewFrame.removeAttribute('srcdoc');
-    if (loadQuasarPreviewBlob(documentHtml)) return;
+    if (loadQuasarPreviewBlob(hookedDocument)) return;
     refs.previewFrame.removeAttribute('src');
     if ('srcdoc' in refs.previewFrame) {
-      refs.previewFrame.srcdoc = documentHtml;
+      refs.previewFrame.srcdoc = hookedDocument;
       if (refs.previewFrame.srcdoc) return;
     }
-    loadQuasarPreviewBlob(documentHtml);
+    loadQuasarPreviewBlob(hookedDocument);
   }
 
   function clearQuasarPreviewFrame() {
+    previewRunId += 1;
+    previewMessageId = '';
+    hidePreviewError();
     releasePreviewObjectUrl();
     if (!refs.previewFrame) return;
     refs.previewFrame.removeAttribute('src');
@@ -5019,6 +5084,9 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function openQuasarPreview(messageId, selectedBlock = null) {
+    previewMessageId = String(messageId || '');
+    previewRunId += 1;
+    hidePreviewError();
     const documentHtml = buildQuasarPreviewDocument(messageId, selectedBlock);
     if (!documentHtml) {
       showToast('Предпросмотр не найден', 'warning');
@@ -5041,6 +5109,8 @@ body{display:grid;place-items:center;padding:24px}
       return;
     }
     previewReloadCounter += 1;
+    previewRunId += 1;
+    hidePreviewError();
     setQuasarPreviewFrameDocument(`${previewDocument}\n<!-- quasar-reload-${previewReloadCounter} -->`);
     showToast('Превью перезагружено', 'success');
   }
@@ -5478,7 +5548,7 @@ body{display:grid;place-items:center;padding:24px}
       button.innerHTML = `<i data-lucide="square"></i><span>${t('Остановить')}</span>`;
     } else {
       button.classList.remove('stop');
-      button.disabled = !authenticated || (!refs.messageInput.value.trim() && !pendingAttachments.length);
+      button.disabled = !authenticated || (!refs.messageInput.value.trim() && !pendingAttachments.length && !pendingLocalProject);
       button.innerHTML = `<i data-lucide="arrow-up"></i><span>${t('Отправить')}</span>`;
     }
     document.querySelectorAll('[data-mode], [data-site-reader]').forEach((modeButton) => {
@@ -5487,6 +5557,9 @@ body{display:grid;place-items:center;padding:24px}
     refs.attachButton.disabled = isGenerating || !authenticated;
     refs.fileInput.disabled = isGenerating || !authenticated;
     refs.cameraInput.disabled = isGenerating || !authenticated;
+    if (refs.projectZipButton) refs.projectZipButton.disabled = isGenerating || !authenticated || localProjectImportBusy;
+    if (refs.projectZipInput) refs.projectZipInput.disabled = isGenerating || !authenticated || localProjectImportBusy;
+    renderLocalProjectNotice();
     if (isGenerating) {
       closeAttachmentMenu();
     }
@@ -5800,6 +5873,109 @@ body{display:grid;place-items:center;padding:24px}
     showToast('Код подготовлен к скачиванию.', 'success');
   }
 
+  function getCodeBlockFileName(block, index) {
+    const content = getPreviewBlockContent(block);
+    const previous = block.previousElementSibling ? block.previousElementSibling.textContent || '' : '';
+    const header = block.querySelector('.code-head') ? block.querySelector('.code-head').textContent || '' : '';
+    const sample = `${previous}\n${header}\n${content.split('\n').slice(0, 8).join('\n')}`;
+    const explicit = String(block.dataset.codeFileName || block.dataset.fileName || '').trim();
+    const patterns = [
+      /(?:file|filename|файл)\s*[:=]\s*["'`]?([a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+|[a-zA-Z0-9_.-]+\.[a-zA-Z0-9]+)/i,
+      /\b((?:src|components|pages|scripts|styles)\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+)\b/i,
+      /\b([a-zA-Z0-9_.-]+\.(?:html|css|js|jsx|ts|tsx|py|json|sql|sh|yaml|yml|md))\b/i
+    ];
+    let name = explicit;
+    if (!name) {
+      for (const pattern of patterns) {
+        const match = sample.match(pattern);
+        if (match && match[1]) {
+          name = match[1];
+          break;
+        }
+      }
+    }
+    const language = getPreviewBlockLanguage(block, content) || 'code';
+    const fallback = codeTools ? codeTools.defaultProjectFileName(language, index) : `snippet-${index + 1}.txt`;
+    return codeTools ? codeTools.sanitizeProjectFileName(name, fallback) : (name || fallback).replace(/^\/+/, '');
+  }
+
+  function getProjectFilesFromArticle(article) {
+    if (!article) return [];
+    const blocks = Array.from(article.querySelectorAll('.code-block'));
+    if (blocks.length < 2) return [];
+    const used = new Set();
+    return blocks.map((block, index) => {
+      const content = getPreviewBlockContent(block);
+      let name = getCodeBlockFileName(block, index);
+      if (used.has(name)) {
+        const dot = name.lastIndexOf('.');
+        name = dot > 0 ? `${name.slice(0, dot)}-${index + 1}${name.slice(dot)}` : `${name}-${index + 1}`;
+      }
+      used.add(name);
+      return { name, content, language: getPreviewBlockLanguage(block, content) || 'code' };
+    }).filter((file) => file.content.trim());
+  }
+
+  function createProjectDownloadButton(container, messageId) {
+    if (!container || getProjectFilesFromArticle(container).length < 2) return null;
+    const button = document.createElement('button');
+    button.className = 'project-download-button';
+    button.type = 'button';
+    button.dataset.action = 'download-project-zip';
+    button.dataset.messageId = String(messageId || '');
+    button.innerHTML = '<i data-lucide="folder-down"></i><span></span>';
+    button.querySelector('span').textContent = t('Скачать весь проект (.zip)');
+    return button;
+  }
+
+  async function downloadProjectZip(message) {
+    const article = Array.from(refs.messageList.querySelectorAll('.message'))
+      .find((element) => String(element.dataset.messageId) === String(message && message.id));
+    const files = getProjectFilesFromArticle(article);
+    if (files.length < 2) {
+      showToast('В этом ответе нет достаточно файлов для проекта.', 'warning');
+      return;
+    }
+    if (!codeTools || !window.JSZip) {
+      showToast('ZIP-библиотека ещё загружается. Попробуйте немного позже.', 'error');
+      return;
+    }
+    try {
+      const zip = new window.JSZip();
+      files.forEach((file) => zip.file(file.name, file.content));
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+      const id = String(message.id || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'answer';
+      downloadFile(`quasar-project-${id}.zip`, blob, 'application/zip');
+      showToast(`Проект из ${files.length} файлов подготовлен локально.`, 'success');
+    } catch (error) {
+      showToast('Не удалось собрать ZIP в браузере.', 'error');
+    }
+  }
+
+  function insertCodeBlockPrompt(action, block) {
+    if (!block || !refs.messageInput) return;
+    const labels = {
+      bugs: 'Найди баги, уязвимости, утечки и логические ошибки в этом коде:',
+      optimize: 'Оптимизируй и рефакторингуй этот код, сохранив его поведение:',
+      explain: 'Объясни этот код понятным построчным разбором логики:'
+    };
+    const label = labels[action];
+    if (!label) return;
+    const code = getPreviewBlockContent(block);
+    const language = getPreviewBlockLanguage(block, code) || 'text';
+    const fence = code.includes('```') ? '````' : '```';
+    const quote = `${fence}${language}\n${code}\n${fence}`;
+    const current = refs.messageInput.value;
+    if (!current.trim() || Object.values(labels).includes(current.trim())) refs.messageInput.value = label;
+    showQuoteBar(quote);
+    autoResizeInput();
+    renderComposerState();
+    saveInputDraft();
+    refs.messageInput.focus();
+    refs.messageInput.setSelectionRange(refs.messageInput.value.length, refs.messageInput.value.length);
+    showToast('Код добавлен в цитату, инструкция — в сообщение.', 'success');
+  }
+
   function enhanceCodeBlocks(container, cleanFences = false, messageId = '', streaming = false) {
     container.querySelectorAll('pre').forEach((pre, index) => {
       if (pre.parentElement && pre.parentElement.classList.contains('code-block')) return;
@@ -5870,6 +6046,23 @@ body{display:grid;place-items:center;padding:24px}
       downloadButton.setAttribute('aria-label', t('Скачать код'));
       downloadButton.innerHTML = `<i data-lucide="download"></i><span>${t('Скачать')}</span>`;
       header.append(downloadButton);
+      const quickActions = document.createElement('div');
+      quickActions.className = 'code-quick-actions';
+      [
+        { action: 'bugs', icon: 'bug', label: 'Найти баги' },
+        { action: 'optimize', icon: 'wand-2', label: 'Оптимизировать' },
+        { action: 'explain', icon: 'message-circle-question', label: 'Объяснить' }
+      ].forEach((item) => {
+        const button = document.createElement('button');
+        button.className = 'code-quick-action';
+        button.type = 'button';
+        button.dataset.codeQuickAction = item.action;
+        button.title = t(item.label);
+        button.setAttribute('aria-label', t(item.label));
+        button.innerHTML = `<i data-lucide="${item.icon}"></i><span>${t(item.label)}</span>`;
+        quickActions.append(button);
+      });
+      header.append(quickActions);
       pre.replaceWith(wrapper);
       wrapper.append(header, pre);
       setCodeBlockExpanded(wrapper, state.expanded === true);
@@ -6739,6 +6932,10 @@ body{display:grid;place-items:center;padding:24px}
         appendTypingIndicator(markdown);
       }
       content.append(markdown);
+      if (!streaming) {
+        const projectDownload = createProjectDownloadButton(markdown, message.id);
+        if (projectDownload) content.insertBefore(projectDownload, markdown);
+      }
       const actions = document.createElement('div');
       actions.className = 'message-actions';
       const addAction = (action, icon, label) => {
@@ -7113,6 +7310,57 @@ body{display:grid;place-items:center;padding:24px}
     closeAttachmentMenu();
     renderAttachmentPreview();
     renderComposerState();
+  }
+
+  function renderLocalProjectNotice() {
+    if (!refs.localProjectNotice) return;
+    refs.localProjectNotice.hidden = !pendingLocalProject;
+    if (refs.localProjectNoticeText) {
+      refs.localProjectNoticeText.textContent = pendingLocalProject
+        ? `${pendingLocalProject.fileCount} ${t('файлов')}: Архив обрабатывается локально в вашем браузере и не сохраняется на сервере.`
+        : 'Архив обрабатывается локально в вашем браузере и не сохраняется на сервере.';
+    }
+  }
+
+  function clearLocalProject() {
+    pendingLocalProject = null;
+    if (refs.projectZipInput) refs.projectZipInput.value = '';
+    renderLocalProjectNotice();
+    renderComposerState();
+  }
+
+  async function importLocalProject(file) {
+    if (!file || localProjectImportBusy) return;
+    if (!codeTools || !window.JSZip) {
+      showToast('ZIP-библиотека ещё загружается. Попробуйте немного позже.', 'error');
+      return;
+    }
+    localProjectImportBusy = true;
+    renderComposerState();
+    try {
+      const result = await codeTools.readProjectArchive(file, window.JSZip);
+      if (!result.files.length) throw new Error('EMPTY_PROJECT');
+      const maximumCharacters = Math.floor(MESSAGE_INPUT_TOKEN_BUDGET * ANSWER_STATS_CHARACTERS_PER_TOKEN);
+      pendingLocalProject = {
+        name: file.name || 'project.zip',
+        context: compressTextToCharacterBudget(result.context, maximumCharacters),
+        fileCount: result.files.length,
+        skipped: result.skipped
+      };
+      renderLocalProjectNotice();
+      showToast(`Локальный проект готов: ${result.files.length} текстовых файлов.`, 'success');
+    } catch (error) {
+      const messages = {
+        JSZIP_UNAVAILABLE: 'ZIP-библиотека недоступна.',
+        ARCHIVE_TOO_LARGE: 'Архив слишком большой. Максимум 50 МБ.',
+        EMPTY_PROJECT: 'В архиве не найдено поддерживаемых текстовых файлов.'
+      };
+      showToast(messages[error.message] || 'Не удалось прочитать архив локально. Попробуйте другой ZIP.', 'error');
+    } finally {
+      localProjectImportBusy = false;
+      if (refs.projectZipInput) refs.projectZipInput.value = '';
+      renderComposerState();
+    }
   }
 
   function renderAttachmentPreview() {
@@ -8267,6 +8515,41 @@ body{display:grid;place-items:center;padding:24px}
     return '';
   }
 
+  function appendLocalProjectToApiMessage(message, addition) {
+    if (Array.isArray(message.content)) {
+      const textPart = message.content.find((part) => part && part.type === 'text');
+      if (textPart) textPart.text = `${String(textPart.text || '')}${addition}`;
+      else message.content.unshift({ type: 'text', text: addition });
+      return;
+    }
+    message.content = `${apiMessageText(message)}${addition}`;
+  }
+
+  function addLocalProjectContext(messages, localProject) {
+    if (!Array.isArray(messages) || !messages.length || !localProject || !String(localProject.context || '').trim()) return messages;
+    const currentIndex = [...messages].reverse().findIndex((message) => message && message.role === 'user');
+    if (currentIndex < 0) return messages;
+    const normalizedIndex = messages.length - 1 - currentIndex;
+    const marker = codeTools ? codeTools.LOCAL_PROJECT_CONTEXT_MARKER : '[QUASAR_LOCAL_PROJECT_CONTEXT]';
+    const source = String(localProject.context || '');
+    const cleanSource = source.startsWith(marker) ? source.slice(marker.length).replace(/^\s+/, '') : source;
+    const header = `\n\n${marker}\nЛокальный проект «${String(localProject.name || 'project.zip').replace(/[\r\n]/g, ' ')}»:\n`;
+    const baseCurrent = cloneApiMessage(messages[normalizedIndex]);
+    const remainingTokens = MESSAGE_INPUT_TOKEN_BUDGET - estimateRequestTokens([baseCurrent], ANSWER_STATS_CHARACTERS_PER_TOKEN);
+    if (remainingTokens < 80) return null;
+    let allowance = Math.max(0, Math.floor((remainingTokens - estimateTextTokens(header, ANSWER_STATS_CHARACTERS_PER_TOKEN)) * ANSWER_STATS_CHARACTERS_PER_TOKEN));
+    for (let attempt = 0; attempt < 6 && allowance >= 80; attempt += 1) {
+      const fitted = compressTextToCharacterBudget(cleanSource, allowance);
+      if (!fitted) return null;
+      const candidate = messages.map(cloneApiMessage);
+      appendLocalProjectToApiMessage(candidate[normalizedIndex], `${header}${fitted}`);
+      const tokens = estimateRequestTokens([candidate[normalizedIndex]], ANSWER_STATS_CHARACTERS_PER_TOKEN);
+      if (tokens <= MESSAGE_INPUT_TOKEN_BUDGET) return candidate;
+      allowance -= Math.ceil((tokens - MESSAGE_INPUT_TOKEN_BUDGET) * ANSWER_STATS_CHARACTERS_PER_TOKEN) + 32;
+    }
+    return null;
+  }
+
   function compressOutgoingText(text) {
     const original = String(text || '');
     const targetLength = Math.min(
@@ -9401,7 +9684,8 @@ body{display:grid;place-items:center;padding:24px}
     requestStartedAt = Date.now(),
     titleInstruction = false,
     uploadsToConsume = 0,
-    uploadEventTimestamps = []
+    uploadEventTimestamps = [],
+    localProjectContext = null
   } = {}) {
     if (!requireAuth()) return;
     if (!acquireRequestLock()) return;
@@ -9631,6 +9915,11 @@ body{display:grid;place-items:center;padding:24px}
         }
         saveChats();
         renderAll();
+      }
+      if (localProjectContext) {
+        const withLocalProject = addLocalProjectContext(requestMessages, localProjectContext);
+        if (withLocalProject) requestMessages = withLocalProject;
+        else showToast('Локальный контекст не поместился в оставшийся бюджет 14 000 токенов и не был отправлен.', 'warning');
       }
       if (!checkDailyLimits(requestMode, requestSelectedModel)) {
         const error = new Error('DAILY_LIMIT_EXCEEDED');
@@ -9882,13 +10171,14 @@ body{display:grid;place-items:center;padding:24px}
     }
     if (!requireAuth()) return;
     const hasOverride = typeof textOverride === 'string';
+    const localProjectContext = hasOverride ? (options.localProjectContext || null) : pendingLocalProject;
     const text = (hasOverride ? textOverride : refs.messageInput.value).trim();
     const quote = !hasOverride ? pendingQuote : '';
     const attachments = normalizeAttachments(options.attachments !== undefined ? options.attachments : (options.attachment !== undefined ? options.attachment : pendingAttachments));
     const attachment = attachments[0] || null;
     const imageAttachments = attachments.filter((item) => item && item.type === 'image');
     const isRegeneration = Boolean(options.regeneration);
-    if (!text && !attachments.length) {
+    if (!text && !attachments.length && !localProjectContext) {
       if (!hasOverride) showToast('Введите сообщение.', 'warning');
       return;
     }
@@ -9935,7 +10225,7 @@ body{display:grid;place-items:center;padding:24px}
     const userMessage = {
       id: createId(),
       role: 'user',
-      content: quote ? `> ${quote}\n\n${text}` : text,
+      content: quote ? `> ${quote}\n\n${text}` : (text || 'Проанализируй локальный проект'),
       createdAt: Date.now(),
       attachment,
       attachments
@@ -9951,7 +10241,11 @@ body{display:grid;place-items:center;padding:24px}
       && !chat.titleManual
       && isDefaultChatTitle(chat.title)
       && !chat.messages.some((message) => message.role === 'assistant');
-    if (firstUserMessage && !chat.titleManual && isDefaultChatTitle(chat.title)) chat.title = makeTitle(text, attachment);
+    if (firstUserMessage && !chat.titleManual && isDefaultChatTitle(chat.title)) chat.title = makeTitle(text || 'Локальный проект', attachment);
+    if (!hasOverride && pendingLocalProject === localProjectContext) {
+      pendingLocalProject = null;
+      renderLocalProjectNotice();
+    }
     chat.updatedAt = Date.now();
     if (!hasOverride) {
       refs.messageInput.value = '';
@@ -9969,7 +10263,8 @@ body{display:grid;place-items:center;padding:24px}
       requestStartedAt,
       titleInstruction,
       uploadsToConsume: isRegeneration ? 0 : imageAttachments.length,
-      uploadEventTimestamps
+      uploadEventTimestamps,
+      localProjectContext
     });
   }
 
@@ -10897,6 +11192,9 @@ body{display:grid;place-items:center;padding:24px}
     if (refs.previewDownload) refs.previewDownload.addEventListener('click', downloadQuasarPreview);
     if (refs.previewReload) refs.previewReload.addEventListener('click', reloadQuasarPreview);
     if (refs.previewFullscreen) refs.previewFullscreen.addEventListener('click', togglePreviewFullscreen);
+    if (refs.previewErrorFix) refs.previewErrorFix.addEventListener('click', fixPreviewError);
+    if (refs.previewErrorDismiss) refs.previewErrorDismiss.addEventListener('click', hidePreviewError);
+    window.addEventListener('message', handlePreviewMessage);
     document.addEventListener('fullscreenchange', updatePreviewFullscreenButton);
     refs.themeToggle.addEventListener('click', toggleTheme);
     refs.sidebarThemeToggle.addEventListener('click', toggleTheme);
@@ -10987,6 +11285,18 @@ body{display:grid;place-items:center;padding:24px}
       if (!refs.fileInput.disabled) refs.fileInput.click();
     });
     refs.fileInput.addEventListener('change', () => handleFileSelection(Array.from(refs.fileInput.files || [])));
+    if (refs.projectZipButton) {
+      refs.projectZipButton.addEventListener('click', () => {
+        if (refs.projectZipInput && !refs.projectZipInput.disabled) refs.projectZipInput.click();
+      });
+    }
+    if (refs.projectZipInput) {
+      refs.projectZipInput.addEventListener('change', () => {
+        const file = refs.projectZipInput.files && refs.projectZipInput.files[0];
+        importLocalProject(file);
+      });
+    }
+    if (refs.localProjectClear) refs.localProjectClear.addEventListener('click', clearLocalProject);
     refs.cameraInput.addEventListener('change', () => handleFileSelection(refs.cameraInput.files[0]));
     refs.attachmentPreview.addEventListener('click', (event) => {
       const removeButton = event.target.closest('[data-remove-attachment]');
@@ -11163,6 +11473,11 @@ body{display:grid;place-items:center;padding:24px}
         }
         return;
       }
+      const codeQuickAction = event.target.closest('[data-code-quick-action]');
+      if (codeQuickAction) {
+        insertCodeBlockPrompt(codeQuickAction.dataset.codeQuickAction, codeQuickAction.closest('.code-block'));
+        return;
+      }
       const codePreview = event.target.closest('[data-code-preview]');
       if (codePreview) {
         openQuasarPreview(codePreview.dataset.messageId, codePreview.closest('.code-block'));
@@ -11210,6 +11525,10 @@ body{display:grid;place-items:center;padding:24px}
       const message = chat && chat.messages.find((item) => item.id === actionButton.dataset.messageId);
       if (!message) return;
       const action = actionButton.dataset.action;
+      if (action === 'download-project-zip') {
+        await downloadProjectZip(message);
+        return;
+      }
       if (action === 'stats-message') {
         openAnswerStatsModal(message);
         return;
