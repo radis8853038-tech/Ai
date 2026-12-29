@@ -33,6 +33,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     theme: 'quasar_theme_v1',
     usage: 'quasar_usage_v1',
     mode: 'quasar_mode_v1',
+    reasoningLevel: 'quasar_reasoning_level_v1',
     model: 'quasar_model_v1',
     rate: 'quasar_rate_v1',
     language: 'quasar_language_v1',
@@ -66,6 +67,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     STORAGE.settings,
     STORAGE.theme,
     STORAGE.mode,
+    STORAGE.reasoningLevel,
     STORAGE.model,
     STORAGE.language,
     STORAGE.siteReader,
@@ -203,7 +205,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const ANSWER_STATS_CONTEXT_WINDOW_TOKENS = 16000;
   const ANSWER_STATS_CHARACTERS_PER_TOKEN = 3.2;
   const NORMAL_MAX_TOKENS = 8000;
-  const DEEP_THINK_MAX_TOKENS = 6000;
   const MESSAGE_INPUT_TOKEN_BUDGET = 14000;
   const FIRST_BYTE_TIMEOUT_MS = 60000;
   const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 60000;
@@ -238,6 +239,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       label: '🧠 Quasar DeepThink',
       model: QUASAR_MODEL_PRO
     }
+  };
+  const REASONING_LEVEL_CONFIG = {
+    fast: { label: '⚡ Быстрый' },
+    smart: { label: '🧠 Умный' },
+    diamond: { label: '💎 Бриллиант' }
   };
   const MODEL_CONFIG = {
     v1: {
@@ -605,6 +611,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Микрофон недоступен. Проверьте подключение и настройки браузера': 'Microphone is unavailable. Check your connection and browser settings',
     'Не удалось запустить голосовой ввод. Проверьте интернет-соединение': 'Could not start voice input. Check your internet connection',
     'Глубокое мышление': 'DeepThink',
+    'Глубина интеллекта': 'Intelligence depth',
+    'Быстрый': 'Fast',
+    'Умный': 'Smart',
+    'Бриллиант': 'Diamond',
     'Поиск': 'Search',
     'Чтение сайтов': 'Read websites',
     'Режимы интеллекта': 'Intelligence modes',
@@ -2334,6 +2344,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
             compressedContent: String(message.compressedContent || ''),
             finishReason: typeof message.finishReason === 'string' && message.finishReason ? message.finishReason : null,
             mode: message.mode === 'think' || (!message.mode && message.finishReason === 'length') ? 'think' : 'quick',
+            reasoningLevel: REASONING_LEVEL_CONFIG[message.reasoningLevel]
+              ? message.reasoningLevel
+              : message.mode === 'think' || (!message.mode && message.finishReason === 'length') ? 'diamond' : 'fast',
             selectedModel: message.selectedModel === 'coder' ? 'coder' : 'v1',
             language: message.language === 'en' ? 'en' : 'ru',
             model: String(message.model || ''),
@@ -2354,6 +2367,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     activeChatId = null;
   }
   let currentMode = readStorage(STORAGE.mode, 'quick') === 'think' ? 'think' : 'quick';
+  let reasoningLevel = readStorage(STORAGE.reasoningLevel, currentMode === 'think' ? 'diamond' : 'fast');
+  if (!REASONING_LEVEL_CONFIG[reasoningLevel]) reasoningLevel = currentMode === 'think' ? 'diamond' : 'fast';
   let siteReaderEnabled = WEB_SEARCH_ENABLED && readStorage(STORAGE.siteReader, false) === true;
   let currentLanguage = readStorage(STORAGE.language, 'ru') === 'en' ? 'en' : 'ru';
   let selectedModel = readStorage(STORAGE.model, 'v1') === 'coder' ? 'coder' : 'v1';
@@ -2788,6 +2803,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function workspacePreferences() {
     return {
       mode: currentMode,
+      reasoningLevel,
       model: selectedModel,
       language: currentLanguage,
       siteReader: siteReaderEnabled,
@@ -2802,7 +2818,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function workspacePayload() {
     const reminders = readStorage(STORAGE.reminders, []);
     return {
-      settings: { ...appSettings, defaultModel: selectedModel, defaultMode: currentMode },
+      settings: { ...appSettings, defaultModel: selectedModel, defaultMode: currentMode, defaultReasoningLevel: reasoningLevel },
       projects,
       scratchpad: scratchpadItems,
       drafts: inputDrafts,
@@ -2841,6 +2857,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         });
         if (settingsData.settings.defaultModel === 'v1' || settingsData.settings.defaultModel === 'coder') selectedModel = settingsData.settings.defaultModel;
         if (settingsData.settings.defaultMode === 'quick' || settingsData.settings.defaultMode === 'think') currentMode = settingsData.settings.defaultMode;
+        if (REASONING_LEVEL_CONFIG[settingsData.settings.defaultReasoningLevel]) reasoningLevel = settingsData.settings.defaultReasoningLevel;
+        else if (settingsData.settings.defaultMode === 'think') reasoningLevel = 'diamond';
+        else if (settingsData.settings.defaultMode === 'quick' && reasoningLevel === 'diamond') reasoningLevel = 'fast';
         appSettings = base;
       } else if (ownerChanged) {
         appSettings = { ...DEFAULT_SETTINGS };
@@ -2858,6 +2877,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       const preferences = ownerChanged ? remotePreferences : { ...localPreferences, ...remotePreferences };
       if (preferences.mode === 'quick' || preferences.mode === 'think') currentMode = preferences.mode;
       else if (ownerChanged) currentMode = 'quick';
+      if (REASONING_LEVEL_CONFIG[preferences.reasoningLevel]) reasoningLevel = preferences.reasoningLevel;
+      else if (preferences.mode === 'think') reasoningLevel = 'diamond';
+      else if (preferences.mode === 'quick' && reasoningLevel === 'diamond') reasoningLevel = 'fast';
+      else if (ownerChanged) reasoningLevel = currentMode === 'think' ? 'diamond' : 'fast';
       if (preferences.model === 'v1' || preferences.model === 'coder') selectedModel = preferences.model;
       else if (ownerChanged) selectedModel = 'v1';
       if (preferences.language === 'ru' || preferences.language === 'en') currentLanguage = preferences.language;
@@ -2887,6 +2910,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       writeStorage(STORAGE.drafts, inputDrafts);
       writeStorage(STORAGE.reminders, Array.isArray(reminders) ? reminders : []);
       writeStorage(STORAGE.mode, currentMode);
+      writeStorage(STORAGE.reasoningLevel, reasoningLevel);
       writeStorage(STORAGE.model, selectedModel);
       writeStorage(STORAGE.language, currentLanguage);
       writeStorage(STORAGE.siteReader, siteReaderEnabled);
@@ -4050,6 +4074,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       feedback: null,
       finishReason: null,
       mode: 'quick',
+      reasoningLevel: 'fast',
       selectedModel: 'v1',
       language: currentLanguage,
       model: QUASAR_MODEL_PRO,
@@ -5472,7 +5497,16 @@ body{display:grid;place-items:center;padding:24px}
     refs.siteReaderToggle.title = t(label);
   }
 
+  function renderReasoningLevel() {
+    document.querySelectorAll('[data-reasoning-level]').forEach((button) => {
+      const active = button.dataset.reasoningLevel === reasoningLevel;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
+
   function renderMode() {
+    renderReasoningLevel();
     document.querySelectorAll('[data-mode]').forEach((button) => {
       const active = button.dataset.mode === currentMode;
       button.classList.toggle('active', active);
@@ -5573,7 +5607,7 @@ body{display:grid;place-items:center;padding:24px}
       button.disabled = !authenticated || (!refs.messageInput.value.trim() && !pendingAttachments.length && !pendingLocalProject);
       button.innerHTML = `<i data-lucide="arrow-up"></i><span>${t('Отправить')}</span>`;
     }
-    document.querySelectorAll('[data-mode], [data-site-reader]').forEach((modeButton) => {
+    document.querySelectorAll('[data-mode], [data-reasoning-level], [data-site-reader]').forEach((modeButton) => {
       modeButton.disabled = generationActive || !authenticated;
     });
     refs.attachButton.disabled = generationActive || !authenticated;
@@ -8794,7 +8828,23 @@ body{display:grid;place-items:center;padding:24px}
   function setMode(mode) {
     if (isGenerating || !MODE_CONFIG[mode]) return;
     currentMode = mode;
+    if (mode === 'think') reasoningLevel = 'diamond';
+    else if (reasoningLevel === 'diamond') reasoningLevel = 'fast';
     writeStorage(STORAGE.mode, currentMode);
+    writeStorage(STORAGE.reasoningLevel, reasoningLevel);
+    renderMode();
+    renderComposerState();
+  }
+
+  function setReasoningLevel(level) {
+    if (isGenerating || !REASONING_LEVEL_CONFIG[level]) return;
+    reasoningLevel = level;
+    writeStorage(STORAGE.reasoningLevel, reasoningLevel);
+    const mode = level === 'diamond' ? 'think' : 'quick';
+    if (currentMode !== mode) {
+      currentMode = mode;
+      writeStorage(STORAGE.mode, currentMode);
+    }
     renderMode();
     renderComposerState();
   }
@@ -8817,13 +8867,13 @@ body{display:grid;place-items:center;padding:24px}
     return isServerAuthenticated() && getPlan().id === 'free';
   }
 
-  function getRequiredDailyLimits(mode = currentMode, model = selectedModel) {
+  function getRequiredDailyLimits(mode = currentMode, model = selectedModel, level = reasoningLevel) {
     if (getPlan().unlimited || isFreeTokenPoolAccount()) return [];
     const required = [];
     if (model === 'coder') {
       required.push({ key: 'coder', label: 'Quasar Coder', limit: getPlan().coderLimit });
     }
-    if (mode === 'think') {
+    if (level === 'diamond') {
       required.push({ key: 'think', label: 'DeepThink', limit: getPlan().thinkLimit });
     } else if (model === 'v1') {
       required.push({ key: 'general', label: 'Обычные запросы Quasar v1.0 + Flash', limit: getPlan().quickLimit });
@@ -8831,7 +8881,7 @@ body{display:grid;place-items:center;padding:24px}
     return required;
   }
 
-  function checkDailyLimits(mode = currentMode, model = selectedModel) {
+  function checkDailyLimits(mode = currentMode, model = selectedModel, level = reasoningLevel) {
     if (getPlan().unlimited) return true;
     if (isFreeTokenPoolAccount()) {
       if (serverProfile && (serverProfile.freeLimitBlocked || serverProfile.freeTokenPoolExhausted)) {
@@ -8840,20 +8890,20 @@ body{display:grid;place-items:center;padding:24px}
       }
       return true;
     }
-    const exhausted = getRequiredDailyLimits(mode, model).filter((item) => (Number(usage[item.key]) || 0) >= item.limit);
+    const exhausted = getRequiredDailyLimits(mode, model, level).filter((item) => (Number(usage[item.key]) || 0) >= item.limit);
     if (!exhausted.length) return true;
     openLimitExhausted();
     return false;
   }
 
-  async function consumeDailyLimits(required = getRequiredDailyLimits(), { mode = currentMode, model = selectedModel, uploads = 0, uploadEventTimestamps = [] } = {}) {
+  async function consumeDailyLimits(required = getRequiredDailyLimits(), { mode = currentMode, model = selectedModel, reasoningLevel: level = reasoningLevel, uploads = 0, uploadEventTimestamps = [] } = {}) {
     if (getPlan().unlimited) return true;
     const freeTokenPool = isFreeTokenPoolAccount();
     if (isServerAuthenticated()) {
       try {
         const data = await apiRequest('/user/consume', {
           method: 'POST',
-          body: JSON.stringify(freeTokenPool ? { mode, model, uploads, checkOnly: true } : { mode, model, uploads })
+          body: JSON.stringify(freeTokenPool ? { mode, model, reasoningLevel: level, uploads, checkOnly: true } : { mode, model, reasoningLevel: level, uploads })
         });
         applyServerProfile(data);
         if (uploads > 0) markUploadEventsSynced(uploadEventTimestamps);
@@ -8907,6 +8957,8 @@ body{display:grid;place-items:center;padding:24px}
     const requestMessages = Array.isArray(state.requestMessages) ? state.requestMessages : [];
     const outputText = [state.reasoning, state.content].filter(Boolean).join('\n');
     const apiUsage = state.apiUsage && typeof state.apiUsage === 'object' ? state.apiUsage : {};
+    const reasoningTokens = apiUsage.reasoning_tokens ?? apiUsage.reasoningTokens
+      ?? estimateTextTokens(state.reasoning, ANSWER_STATS_CHARACTERS_PER_TOKEN);
     try {
       const data = await apiRequest('/user/consume', {
         method: 'POST',
@@ -8915,7 +8967,8 @@ body{display:grid;place-items:center;padding:24px}
           usage: {
             prompt_tokens: apiUsage.prompt_tokens,
             completion_tokens: apiUsage.completion_tokens,
-            total_tokens: apiUsage.total_tokens
+            total_tokens: apiUsage.total_tokens,
+            reasoning_tokens: reasoningTokens
           },
           inputCharacters: getFreeTokenPoolInputCharacters(requestMessages),
           outputCharacters: outputText.length,
@@ -9847,10 +9900,19 @@ body{display:grid;place-items:center;padding:24px}
       : isRegeneration
         ? regenerationMessage.selectedModel || 'v1'
         : selectedModel;
+    const requestReasoningLevel = isContinuation
+      ? REASONING_LEVEL_CONFIG[continuationMessage.reasoningLevel]
+        ? continuationMessage.reasoningLevel
+        : continuationMessage.mode === 'think' ? 'diamond' : 'fast'
+      : isRegeneration
+        ? REASONING_LEVEL_CONFIG[regenerationMessage.reasoningLevel]
+          ? regenerationMessage.reasoningLevel
+          : regenerationMessage.mode === 'think' ? 'diamond' : 'fast'
+        : reasoningLevel;
     const requestLanguage = isContinuation || isRegeneration
       ? (continuationMessage || regenerationMessage).language || currentLanguage
       : currentLanguage;
-    const requiredLimits = getRequiredDailyLimits(requestMode, requestSelectedModel);
+    const requiredLimits = getRequiredDailyLimits(requestMode, requestSelectedModel, requestReasoningLevel);
     if (requestErrorToast) {
       requestErrorToast();
       requestErrorToast = null;
@@ -9888,6 +9950,7 @@ body{display:grid;place-items:center;padding:24px}
             feedback: null,
             finishReason: null,
             mode: requestMode,
+            reasoningLevel: requestReasoningLevel,
             selectedModel: requestSelectedModel,
             language: currentLanguage,
             model: QUASAR_MODEL_PRO,
@@ -9901,19 +9964,20 @@ body{display:grid;place-items:center;padding:24px}
             variants: [],
             activeVariantIndex: 0
           };
-    assistantMessage.model = requestMode === 'think' || requestSelectedModel === 'coder' ? QUASAR_MODEL_PRO : QUASAR_MODEL_FLASH;
-    assistantMessage.generationMode = requestMode === 'think' ? 'DeepThink' : requestSelectedModel === 'coder' ? 'Coder' : assistantMessage.model === QUASAR_MODEL_PRO ? 'Quasar Pro' : 'Quasar Flash';
+    assistantMessage.model = requestReasoningLevel === 'diamond' || requestSelectedModel === 'coder' ? QUASAR_MODEL_PRO : QUASAR_MODEL_FLASH;
+    assistantMessage.reasoningLevel = requestReasoningLevel;
+    assistantMessage.generationMode = requestReasoningLevel === 'diamond' ? 'DeepThink' : requestSelectedModel === 'coder' ? 'Coder' : assistantMessage.model === QUASAR_MODEL_PRO ? 'Quasar Pro' : 'Quasar Flash';
     assistantMessage.generationDuration = 0;
     assistantMessage.connectionError = null;
     assistantMessage.errorText = '';
     if (!isContinuation && !isRegeneration) chat.messages.push(assistantMessage);
     chat.updatedAt = Date.now();
     if (!isContinuation) assistantMessage.stats = null;
-    const state = createStreamState(chat, assistantMessage, isContinuation, requestMode === 'think');
+    const state = createStreamState(chat, assistantMessage, isContinuation, requestReasoningLevel === 'diamond');
     state.requestStartedPerf = requestStartedPerf;
     state.requestStartedAt = requestStartedAt;
     state.titleTagPending = titleInstruction === true;
-    const isComplexRequest = requestMode === 'think' || requestSelectedModel === 'coder';
+    const isComplexRequest = requestReasoningLevel === 'diamond' || requestMode === 'think' || requestSelectedModel === 'coder';
     state.streamStallTimeoutMs = isComplexRequest ? COMPLEX_STREAM_STALL_TIMEOUT_MS : STREAM_STALL_TIMEOUT_MS;
     state.initialStreamStallTimeoutMs = isComplexRequest ? COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS : INITIAL_STREAM_STALL_TIMEOUT_MS;
     const initialContent = state.content;
@@ -10068,7 +10132,7 @@ body{display:grid;place-items:center;padding:24px}
         if (withLocalProject) requestMessages = withLocalProject;
         else showToast('Локальный контекст не поместился в оставшийся бюджет 14 000 токенов и не был отправлен.', 'warning');
       }
-      if (!checkDailyLimits(requestMode, requestSelectedModel)) {
+      if (!checkDailyLimits(requestMode, requestSelectedModel, requestReasoningLevel)) {
         const error = new Error('DAILY_LIMIT_EXCEEDED');
         error.code = 'DAILY_LIMIT_EXCEEDED';
         throw error;
@@ -10076,6 +10140,7 @@ body{display:grid;place-items:center;padding:24px}
       const consumed = await consumeDailyLimits(requiredLimits, {
         mode: requestMode,
         model: requestSelectedModel,
+        reasoningLevel: requestReasoningLevel,
         uploads: uploadsToConsume,
         uploadEventTimestamps
       });
@@ -10094,14 +10159,15 @@ body{display:grid;place-items:center;padding:24px}
         headers: { 'Content-Type': 'application/json', ...workerRateLimitHeaders },
         body: JSON.stringify({
           model: requestModel,
+          reasoningLevel: requestReasoningLevel,
           tier: getPlan().id === 'day' ? 'day' : getPlan().id === 'free' ? 'free' : 'pro',
           messages: requestMessages,
           stream: true,
-          max_tokens: requestMode === 'think' ? DEEP_THINK_MAX_TOKENS : NORMAL_MAX_TOKENS,
-          thinking: { type: requestMode === 'think' ? 'enabled' : 'disabled' },
+          max_tokens: NORMAL_MAX_TOKENS,
+          thinking: { type: requestReasoningLevel === 'diamond' ? 'enabled' : 'disabled' },
           temperature: getRequestTemperature(requestMode, requestSelectedModel),
           ...(requestSelectedModel === 'coder' ? { coder: true } : {}),
-          ...(requestMode === 'think' ? { deep_thinking: true } : {})
+          ...(requestReasoningLevel === 'diamond' ? { deep_thinking: true } : {})
         }),
         signal: controller.signal,
         credentials: 'omit',
@@ -11637,7 +11703,7 @@ body{display:grid;place-items:center;padding:24px}
         if (MODEL_CONFIG[model]) {
           selectedModel = model;
           if (model === 'coder') {
-            currentMode = 'quick';
+            currentMode = reasoningLevel === 'diamond' ? 'think' : 'quick';
             writeStorage(STORAGE.mode, currentMode);
           }
           writeStorage(STORAGE.model, selectedModel);
@@ -11871,12 +11937,14 @@ body{display:grid;place-items:center;padding:24px}
         const promptMode = card.dataset.promptMode;
         if (promptMode === 'coder') {
           selectedModel = 'coder';
-          currentMode = 'quick';
+          currentMode = reasoningLevel === 'diamond' ? 'think' : 'quick';
           writeStorage(STORAGE.model, selectedModel);
           writeStorage(STORAGE.mode, currentMode);
         } else if (promptMode === 'think') {
           selectedModel = 'v1';
+          reasoningLevel = 'diamond';
           currentMode = 'think';
+          writeStorage(STORAGE.reasoningLevel, reasoningLevel);
           writeStorage(STORAGE.model, selectedModel);
           writeStorage(STORAGE.mode, currentMode);
         }
@@ -11953,6 +12021,9 @@ body{display:grid;place-items:center;padding:24px}
       }
       event.preventDefault();
       handleFileSelection(file, true);
+    });
+    document.querySelectorAll('[data-reasoning-level]').forEach((button) => {
+      button.addEventListener('click', () => setReasoningLevel(button.dataset.reasoningLevel));
     });
     document.querySelectorAll('[data-mode]').forEach((button) => {
       button.addEventListener('click', () => {

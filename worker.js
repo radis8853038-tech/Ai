@@ -23,6 +23,23 @@ const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, DEFAULT_MODEL];
 const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
 const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
 const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
+const REASONING_LEVEL_CONFIG = {
+  fast: {
+    effort: 'low',
+    ru: 'Режим «⚡ Быстрый»: отвечай чётко, лаконично и по существу. Минимальный объём ответа — не менее 30 токенов, без лишней воды.',
+    en: 'Mode “⚡ Fast”: answer clearly, concisely, and to the point. The answer must be at least 30 tokens long, without filler.'
+  },
+  smart: {
+    effort: 'medium',
+    ru: 'Режим «🧠 Умный»: дай структурированный, аргументированный ответ с проверкой логики и деталей. Минимальный объём ответа — не менее 80 токенов.',
+    en: 'Mode “🧠 Smart”: provide a structured, well-reasoned answer with logic and detail checks. The answer must be at least 80 tokens long.'
+  },
+  diamond: {
+    effort: 'high',
+    ru: 'Режим «💎 Бриллиант»: проведи исчерпывающий глубокий анализ задачи, проверь все граничные случаи и многошаговые рассуждения. Минимальный бюджет рассуждений — не менее 200 токенов; выведи цепочку мыслей в блоке рассуждений перед итоговым ответом.',
+    en: 'Mode “💎 Diamond”: perform an exhaustive deep analysis of the task, check all edge cases, and reason step by step. The reasoning budget must be at least 200 tokens; output the chain of thought in the reasoning block before the final answer.'
+  }
+};
 const CLIENT_MODE_PRO = 'pro';
 const CLIENT_MODE_VISION = 'vision';
 const NORMAL_MAX_TOKENS = 8000;
@@ -1561,21 +1578,42 @@ function ensureCoderDiffRule(payload) {
   systemMessage.content = `${systemMessage.content}\n\n${rule}`.trim();
 }
 
+function ensureReasoningLevelInstruction(payload, reasoningLevel) {
+  const config = REASONING_LEVEL_CONFIG[reasoningLevel];
+  if (!config || !Array.isArray(payload.messages)) return;
+  const systemMessage = payload.messages.find((message) => message && message.role === 'system');
+  const english = Boolean(systemMessage && /You are Quasar AI/i.test(systemMessage.content));
+  const instruction = english ? config.en : config.ru;
+  if (systemMessage && typeof systemMessage.content === 'string') {
+    if (!systemMessage.content.includes(instruction)) {
+      systemMessage.content = `${systemMessage.content}\n\n${instruction}`.trim();
+    }
+    return;
+  }
+  payload.messages.unshift({ role: 'system', content: instruction });
+}
+
 function applyTierLimits(payload, limits, clientMode = payload.model) {
-  const isDeepThinkRequest = payload.deep_thinking === true
+  const hasReasoningLevel = ['fast', 'smart', 'diamond'].includes(payload.reasoningLevel);
+  const reasoningLevel = hasReasoningLevel ? payload.reasoningLevel : null;
+  const isLegacyDeepThinkRequest = payload.deep_thinking === true
     || payload.thinking === 'enabled'
     || Boolean(payload.thinking && typeof payload.thinking === 'object' && payload.thinking.type === 'enabled')
     || ['think', 'deepthink', 'quasar-deepthink'].includes(clientMode);
+  const isDeepThinkRequest = hasReasoningLevel ? reasoningLevel === 'diamond' : isLegacyDeepThinkRequest;
   const isCoderRequest = payload.coder === true
     || payload.selectedModel === 'coder'
     || ['coder', 'quasar-coder'].includes(clientMode)
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
   if (isCoderRequest) ensureCoderDiffRule(payload);
+  if (hasReasoningLevel) ensureReasoningLevelInstruction(payload, reasoningLevel);
   const modelChain = isDeepThinkRequest ? THINK_MODEL_CHAIN : isCoderRequest ? CODER_MODEL_CHAIN : FAST_MODEL_CHAIN;
   payload.model = modelChain[0];
-  const tokenLimit = isDeepThinkRequest
-    ? limits.deepThinkMaxTokens || DEEP_THINK_MAX_TOKENS
-    : limits.maxTokens || NORMAL_MAX_TOKENS;
+  const tokenLimit = reasoningLevel === 'diamond'
+    ? limits.maxTokens || NORMAL_MAX_TOKENS
+    : isDeepThinkRequest
+      ? limits.deepThinkMaxTokens || DEEP_THINK_MAX_TOKENS
+      : limits.maxTokens || NORMAL_MAX_TOKENS;
   payload.max_tokens = tokenLimit;
   payload.thinking = { type: isDeepThinkRequest ? 'enabled' : 'disabled' };
   payload.stream_options = { include_usage: true };
@@ -1583,12 +1621,15 @@ function applyTierLimits(payload, limits, clientMode = payload.model) {
   delete payload.selectedModel;
   delete payload.deep_thinking;
   delete payload.tier;
+  delete payload.reasoningLevel;
   delete payload.max_completion_tokens;
   delete payload.repetition_penalty;
   delete payload.max_output_tokens;
   delete payload.reasoning_max_tokens;
-  payload.reasoning_effort = isDeepThinkRequest ? 'high' : 'none';
-  return { isDeepThinkRequest, isCoderRequest, modelChain };
+  payload.reasoning_effort = hasReasoningLevel
+    ? REASONING_LEVEL_CONFIG[reasoningLevel].effort
+    : isDeepThinkRequest ? 'high' : 'none';
+  return { isDeepThinkRequest, isCoderRequest, modelChain, reasoningLevel };
 }
 
 function createUpstreamPayload(payload, { isDeepThinkRequest = false } = {}) {
@@ -1856,7 +1897,7 @@ export default {
     const fetchAttempt = async (chatUrl, model, requestPayload = upstreamPayload) => {
       const attempt = startUpstreamAttempt(getAttemptTimeout(model));
       const attemptPayload = { ...requestPayload, model };
-      if (!String(model).startsWith('deepseek')) delete attemptPayload.thinking;
+      if (!String(model).startsWith('deepseek') && tierResult.reasoningLevel !== 'diamond') delete attemptPayload.thinking;
       let response = null;
       try {
         response = await Promise.race([
