@@ -1811,6 +1811,7 @@ export default {
         return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
       }
     }
+    const sandboxReasoningLevel = sandboxRequest && typeof payload.reasoningLevel === 'string' ? payload.reasoningLevel : null;
     const sandboxReasoningEnabled = sandboxRequest && (
       payload.thinking === 'enabled'
       || (payload.thinking && typeof payload.thinking === 'object' && payload.thinking.type === 'enabled')
@@ -1821,14 +1822,15 @@ export default {
       isDeepThinkRequest: false,
       isCoderRequest: false,
       modelChain: [sandboxModelId],
-      reasoningLevel: null,
+      reasoningLevel: sandboxReasoningLevel,
       reasoningEnabled: sandboxReasoningEnabled
     } : applyTierLimits(payload, limits, clientMode);
     if (sandboxRequest) {
       payload.model = sandboxModelId;
-      payload.max_tokens = NORMAL_MAX_TOKENS;
-      payload.thinking = { type: sandboxReasoningEnabled ? 'enabled' : 'disabled' };
-      payload.stream_options = { include_usage: true };
+      const requestedMaxTokens = Number(payload.max_tokens);
+      payload.max_tokens = Number.isFinite(requestedMaxTokens) && requestedMaxTokens > 0
+        ? Math.min(NORMAL_MAX_TOKENS, Math.max(1, Math.floor(requestedMaxTokens)))
+        : NORMAL_MAX_TOKENS;
     }
     if (!sandboxRequest) payload.messages = trimMessages(payload.messages, limits, true);
     const { isDeepThinkRequest, isCoderRequest, reasoningEnabled: tierReasoningEnabled } = tierResult;
@@ -1857,6 +1859,11 @@ export default {
     }
 
     const upstreamPayload = createUpstreamPayload(payload, tierResult);
+    if (sandboxRequest) {
+      delete upstreamPayload.thinking;
+      delete upstreamPayload.stream_options;
+      if (!sandboxReasoningEnabled) delete upstreamPayload.reasoning_effort;
+    }
     let omitStreamOptions = false;
     const primaryChatUrl = buildUpstreamChatUrl(rawUpstreamBase);
     const apiChatUrl = withApiSubdomain(primaryChatUrl);
@@ -1992,8 +1999,19 @@ export default {
       const attempt = startUpstreamAttempt(getAttemptTimeout(model));
       const attemptPayload = { ...requestPayload, model };
       if (omitStreamOptions) delete attemptPayload.stream_options;
-      if (!String(model).startsWith('deepseek') && !reasoningEnabled) delete attemptPayload.thinking;
-      if (!reasoningEnabled || !REASONING_EFFORT_MODEL_IDS.has(model)) delete attemptPayload.reasoning_effort;
+      if (sandboxRequest) {
+        delete attemptPayload.thinking;
+        if (!sandboxReasoningEnabled) {
+          delete attemptPayload.reasoning_effort;
+        } else if (!attemptPayload.reasoning_effort) {
+          attemptPayload.reasoning_effort = sandboxReasoningLevel === 'smart'
+            ? 'medium'
+            : sandboxReasoningLevel === 'diamond' ? 'high' : 'low';
+        }
+      } else {
+        if (!String(model).startsWith('deepseek') && !reasoningEnabled) delete attemptPayload.thinking;
+        if (!reasoningEnabled || !REASONING_EFFORT_MODEL_IDS.has(model)) delete attemptPayload.reasoning_effort;
+      }
       let response = null;
       try {
         response = await Promise.race([
