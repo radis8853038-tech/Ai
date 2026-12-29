@@ -446,9 +446,8 @@
           sandboxModelId: model.id,
           messages: apiMessages,
           stream: true,
-          max_tokens: 8000,
-          thinking: { type: 'disabled' },
-          temperature: 0.65
+          max_tokens: 1000,
+          temperature: 0.2
         }),
         signal: controller.signal,
         credentials: 'omit',
@@ -483,8 +482,10 @@
         renderNow();
         return;
       }
-      assistantEntry.error = error.message || 'Не удалось получить ответ';
-      setStatus(assistantEntry.error, 'error');
+      assistantEntry.error = error.status === 503
+        ? 'Модель временно недоступна. Выберите другую модель или повторите позже.'
+        : error.message || 'Не удалось получить ответ';
+      setStatus('', '');
       saveState();
       renderNow();
     } finally {
