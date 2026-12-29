@@ -716,15 +716,16 @@ function calculateFreeTokenPoolSpent(body) {
   const prompt = nonNegativeNumber(usage.promptTokens ?? usage.prompt_tokens);
   const completion = nonNegativeNumber(usage.completionTokens ?? usage.completion_tokens);
   const total = nonNegativeNumber(usage.totalTokens ?? usage.total_tokens);
+  const reasoning = nonNegativeNumber(usage.reasoningTokens ?? usage.reasoning_tokens);
   const explicit = nonNegativeNumber(usage.tokens ?? usage.spentTokens ?? usage.spent_tokens);
   const inputCharacters = nonNegativeNumber(body.inputCharacters ?? body.input_characters ?? usage.inputCharacters);
   const outputCharacters = nonNegativeNumber(body.outputCharacters ?? body.output_characters ?? usage.outputCharacters);
   let tokens = null;
-  if (prompt !== null && completion !== null) tokens = prompt + completion;
-  else if (total !== null) tokens = total;
+  if (total !== null) tokens = total;
+  else if (prompt !== null && completion !== null) tokens = prompt + completion + (reasoning || 0);
   else if (explicit !== null) tokens = explicit;
   else if (prompt !== null || completion !== null) {
-    tokens = (prompt || 0) + (completion || 0);
+    tokens = (prompt || 0) + (completion || 0) + (reasoning || 0);
     if (prompt === null && inputCharacters !== null) tokens += Math.ceil(inputCharacters / FREE_TOKEN_FALLBACK_CHARACTERS_PER_TOKEN);
     if (completion === null && outputCharacters !== null) tokens += Math.ceil(outputCharacters / FREE_TOKEN_FALLBACK_CHARACTERS_PER_TOKEN);
   } else if (inputCharacters !== null || outputCharacters !== null) {
@@ -1382,17 +1383,22 @@ app.post('/api/user/consume', requireAuth, (req, res) => {
   if (body.model !== undefined && !['v1', 'coder'].includes(body.model)) {
     throw httpError(400, 'VALIDATION_ERROR', 'Неизвестная модель запроса.');
   }
+  if (body.reasoningLevel !== undefined && !['fast', 'smart', 'diamond'].includes(body.reasoningLevel)) {
+    throw httpError(400, 'VALIDATION_ERROR', 'Неизвестный уровень интеллекта.');
+  }
   const mode = body.mode || 'quick';
   const model = body.model || 'v1';
+  const reasoningLevel = body.reasoningLevel || null;
   const rawUploads = Array.isArray(body.attachments) ? body.attachments.length : body.uploads ?? body.attachments ?? 0;
   const uploads = Number(rawUploads) || 0;
   if (!Number.isInteger(uploads) || uploads < 0 || uploads > 10) {
     throw httpError(400, 'VALIDATION_ERROR', 'Некорректное количество вложений.');
   }
   const increments = { general: 0, coder: 0, think: 0, uploads };
+  const deepThink = reasoningLevel ? reasoningLevel === 'diamond' : mode === 'think';
   if (model === 'coder') increments.coder += 1;
-  if (mode === 'think') increments.think += 1;
-  if (model !== 'coder' && mode !== 'think') increments.general += 1;
+  if (deepThink) increments.think += 1;
+  if (model !== 'coder' && !deepThink) increments.general += 1;
   const result = db.transaction(() => {
     const context = ensureUsage(req.user);
     if (context.plan.id === 'free') {
