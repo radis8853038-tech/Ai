@@ -2322,3 +2322,26 @@ html[data-theme="light"] {
 .markdown-body .code-block .code-body pre code {
   white-space: pre;
 }
+
+.markdown-body .code-block .code-body {
+  max-height: min(360px, 50vh);
+}
+
+.markdown-body .code-block .code-body pre {
+  max-height: min(360px, 50vh) !important;
+  overflow: auto !important;
+  overscroll-behavior: contain;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.markdown-body .code-block .code-line-numbers {
+  max-height: min(360px, 50vh) !important;
+  overflow: hidden;
+}
+
+.markdown-body .code-block .code-body pre code {
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: pre;
+}
