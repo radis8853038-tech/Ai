@@ -9313,18 +9313,31 @@ body{display:grid;place-items:center;padding:24px}
     if (finishReason) state.finishReason = finishReason;
     let delta = choice && choice.delta ? choice.delta : payload.delta ? payload.delta : choice && choice.message ? choice.message : {};
     if (typeof delta !== 'object' || delta === null) delta = {};
-    const reasoning = state.allowReasoning !== false
-      ? delta.reasoning_content ?? delta.reasoning
-        ?? choice?.reasoning_content ?? choice?.reasoning
-        ?? choice?.message?.reasoning_content ?? choice?.message?.reasoning
-        ?? payload.reasoning_content ?? payload.reasoning
+    const reasoningValue = state.allowReasoning !== false
+      ? delta.reasoning_content ?? delta.reasoning ?? delta.thought ?? delta.thinking ?? delta.reasoningText
+        ?? choice?.reasoning_content ?? choice?.reasoning ?? choice?.thought ?? choice?.thinking ?? choice?.reasoningText
+        ?? choice?.message?.reasoning_content ?? choice?.message?.reasoning ?? choice?.message?.thought ?? choice?.message?.thinking ?? choice?.message?.reasoningText
+        ?? payload.reasoning_content ?? payload.reasoning ?? payload.thought ?? payload.thinking ?? payload.reasoningText
       : undefined;
+    const reasoning = reasoningValue === undefined || reasoningValue === null ? '' : normalizeReasoningValue(reasoningValue);
     const content = delta.content ?? delta.text ?? (choice && choice.text) ?? payload.content;
-    if (reasoning !== undefined && reasoning !== null) {
+    if (reasoning) {
       if (state.continuation) state.inThink = false;
-      appendReasoning(state, String(reasoning));
+      appendReasoning(state, reasoning);
     }
     if (content !== undefined && content !== null) processContent(state, String(content));
+  }
+
+  function normalizeReasoningValue(value) {
+    if (typeof value === 'string') return value;
+    if (Array.isArray(value)) return value.map(normalizeReasoningValue).filter(Boolean).join('');
+    if (value && typeof value === 'object') {
+      return ['text', 'content', 'reasoning', 'reasoning_content', 'thought', 'thinking', 'reasoningText']
+        .map((field) => normalizeReasoningValue(value[field]))
+        .filter(Boolean)
+        .join('');
+    }
+    return '';
   }
 
   function createSseParser(state) {
