@@ -23,27 +23,6 @@ const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'glm-5-3-flash', DEFAU
 const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
 const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
 const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
-const FREE_TEST_1_MODEL = 'nemotron-3-5-lightning';
-const FREE_TEST_2_MODEL = 'nemotron-3-nano-omni';
-const FREE_TEST_3_MODEL = 'laguna-xs-2-1';
-const FREE_TEST_ROUTES = {
-  free_test_1: {
-    chain: [FREE_TEST_1_MODEL, ...FAST_MODEL_CHAIN],
-    visionChain: VISION_MODEL_CHAIN
-  },
-  free_test_2: {
-    chain: [FREE_TEST_2_MODEL, VISION_MODEL, ...FAST_MODEL_CHAIN],
-    visionChain: [FREE_TEST_2_MODEL, VISION_MODEL, ...VISION_MODEL_CHAIN]
-  },
-  free_test_3: {
-    chain: [FREE_TEST_3_MODEL, FALLBACK_MODEL, ...FAST_MODEL_CHAIN],
-    visionChain: [FREE_TEST_2_MODEL, FALLBACK_MODEL, ...VISION_MODEL_CHAIN]
-  }
-};
-function getFreeTestModelChain(route, hasVision) {
-  const models = hasVision && route.visionChain ? route.visionChain : route.chain;
-  return [...new Set(models)];
-}
 const REASONING_LEVEL_CONFIG = {
   off: {
     effort: 'none',
@@ -79,7 +58,7 @@ const RATE_LIMIT_MAX_REQUESTS = 40;
 const MAX_RATE_LIMIT_CLIENTS = 1000;
 const MAX_REQUEST_BODY_BYTES = 15728640;
 const ALLOWED_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'thinking', 'reasoning_effort', 'stream_options'];
-const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|nemotron(?:[-_][a-z0-9.]+)*|laguna(?:[-_][a-z0-9.]+)*|nvidia|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
+const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
 function buildUpstreamChatUrl(rawUrl) {
   const base = String(rawUrl || '').replace(/\s+/g, '').replace(/\/+$/, '');
   if (!base) return '';
@@ -1619,21 +1598,21 @@ function ensureReasoningLevelInstruction(payload, reasoningLevel) {
   payload.messages.unshift({ role: 'system', content: instruction });
 }
 
-function applyTierLimits(payload, limits, clientMode = payload.model, forceReasoningOff = false) {
+function applyTierLimits(payload, limits, clientMode = payload.model) {
   const hasReasoningLevel = ['off', 'fast', 'smart', 'diamond'].includes(payload.reasoningLevel);
   const reasoningLevel = hasReasoningLevel ? payload.reasoningLevel : null;
   const isLegacyDeepThinkRequest = payload.deep_thinking === true
     || payload.thinking === 'enabled'
     || Boolean(payload.thinking && typeof payload.thinking === 'object' && payload.thinking.type === 'enabled')
     || ['think', 'deepthink', 'quasar-deepthink'].includes(clientMode);
-  const reasoningEnabled = forceReasoningOff ? false : hasReasoningLevel ? reasoningLevel !== 'off' : isLegacyDeepThinkRequest;
-  const isDeepThinkRequest = forceReasoningOff ? false : hasReasoningLevel ? reasoningLevel === 'diamond' : isLegacyDeepThinkRequest;
+  const reasoningEnabled = hasReasoningLevel ? reasoningLevel !== 'off' : isLegacyDeepThinkRequest;
+  const isDeepThinkRequest = hasReasoningLevel ? reasoningLevel === 'diamond' : isLegacyDeepThinkRequest;
   const isCoderRequest = payload.coder === true
     || payload.selectedModel === 'coder'
     || ['coder', 'quasar-coder'].includes(clientMode)
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
   if (isCoderRequest) ensureCoderDiffRule(payload);
-  if (hasReasoningLevel && !forceReasoningOff) ensureReasoningLevelInstruction(payload, reasoningLevel);
+  if (hasReasoningLevel) ensureReasoningLevelInstruction(payload, reasoningLevel);
   const modelChain = isDeepThinkRequest
     ? THINK_MODEL_CHAIN
     : isCoderRequest
@@ -1657,11 +1636,9 @@ function applyTierLimits(payload, limits, clientMode = payload.model, forceReaso
   delete payload.repetition_penalty;
   delete payload.max_output_tokens;
   delete payload.reasoning_max_tokens;
-  payload.reasoning_effort = forceReasoningOff
-    ? 'none'
-    : hasReasoningLevel
-      ? reasoningEnabled ? REASONING_LEVEL_CONFIG[reasoningLevel].effort : 'none'
-      : isDeepThinkRequest ? 'high' : 'none';
+  payload.reasoning_effort = hasReasoningLevel
+    ? reasoningEnabled ? REASONING_LEVEL_CONFIG[reasoningLevel].effort : 'none'
+    : isDeepThinkRequest ? 'high' : 'none';
   return { isDeepThinkRequest, isCoderRequest, modelChain, reasoningLevel, reasoningEnabled };
 }
 
@@ -1784,19 +1761,16 @@ export default {
     const limits = TIER_LIMITS[requestedTier] || TIER_LIMITS[ACTIVE_TIER];
     const vision = extractCurrentVision(payload.messages);
     const visionRequested = Boolean(vision) || clientVisionRequested;
-    const modelRoute = typeof payload.modelRoute === 'string' ? payload.modelRoute : '';
-    const freeTestRoute = FREE_TEST_ROUTES[modelRoute] || null;
-    delete payload.modelRoute;
     const automaticSource = await maybeAutoSearch(payload.messages, request, env, limits);
     if (automaticSource) payload.messages.push(automaticSource);
     payload.messages = trimMessages(payload.messages, limits);
     if (!payload.messages) {
       return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
     }
-    const tierResult = applyTierLimits(payload, limits, clientMode, Boolean(freeTestRoute));
+    const tierResult = applyTierLimits(payload, limits, clientMode);
     payload.messages = trimMessages(payload.messages, limits, true);
     const { isDeepThinkRequest, isCoderRequest, reasoningEnabled: tierReasoningEnabled } = tierResult;
-    const reasoningEnabled = vision || freeTestRoute ? false : tierReasoningEnabled;
+    const reasoningEnabled = vision ? false : tierReasoningEnabled;
     const isComplexUpstreamRequest = !vision && (tierResult.isDeepThinkRequest || tierResult.isCoderRequest || proRequested);
 
     if (vision) {
@@ -1825,14 +1799,7 @@ export default {
     const chatUrls = isComplexUpstreamRequest && apiChatUrl && apiChatUrl !== primaryChatUrl
       ? [primaryChatUrl, apiChatUrl]
       : [primaryChatUrl];
-    const modelChain = freeTestRoute
-      ? getFreeTestModelChain(freeTestRoute, Boolean(vision))
-      : visionRequested
-        ? VISION_MODEL_CHAIN
-        : proRequested && !isCoderRequest && !isDeepThinkRequest
-          ? FAST_MODEL_CHAIN
-          : tierResult.modelChain;
-    if (freeTestRoute) payload.model = modelChain[0];
+    const modelChain = visionRequested ? VISION_MODEL_CHAIN : proRequested && !isCoderRequest && !isDeepThinkRequest ? FAST_MODEL_CHAIN : tierResult.modelChain;
     const encoder = new TextEncoder();
     let activeUpstreamAttempt = null;
     let streamController = null;
