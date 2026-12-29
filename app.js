@@ -9293,6 +9293,9 @@ body{display:grid;place-items:center;padding:24px}
     if (typeof delta !== 'object' || delta === null) delta = {};
     const reasoning = state.allowReasoning !== false
       ? delta.reasoning_content ?? delta.reasoning
+        ?? choice?.reasoning_content ?? choice?.reasoning
+        ?? choice?.message?.reasoning_content ?? choice?.message?.reasoning
+        ?? payload.reasoning_content ?? payload.reasoning
       : undefined;
     const content = delta.content ?? delta.text ?? (choice && choice.text) ?? payload.content;
     if (reasoning !== undefined && reasoning !== null) {
@@ -10605,10 +10608,12 @@ body{display:grid;place-items:center;padding:24px}
       activeChatId = chat.id;
     }
     const firstUserMessage = !chat.messages.some((message) => message.role === 'user');
+    const fallbackPrompt = getMessagePrompt({ content: '', attachments }) || 'Проанализируй локальный проект';
+    const messageText = text || fallbackPrompt;
     const userMessage = {
       id: createId(),
       role: 'user',
-      content: quote ? `${quote.split('\n').map((line) => `> ${line}`).join('\n')}\n\n${text}` : (text || 'Проанализируй локальный проект'),
+      content: quote ? `${quote.split('\n').map((line) => `> ${line}`).join('\n')}\n\n${messageText}` : messageText,
       createdAt: Date.now(),
       attachment,
       attachments
