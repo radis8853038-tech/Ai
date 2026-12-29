@@ -4,21 +4,21 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'https://www.myquasar.ru',
   'http://localhost'
 ];
-const UPSTREAM_ATTEMPT_TIMEOUT_MS = 20000;
-const PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS = 20000;
-const COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS = 30000;
+const UPSTREAM_ATTEMPT_TIMEOUT_MS = 8000;
+const PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS = 10000;
+const COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS = 12000;
 const UPSTREAM_ERROR_BODY_TIMEOUT_MS = 1000;
 const SSE_HEARTBEAT_INTERVAL_MS = 5000;
-const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 30000;
-const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 45000;
-const PRIMARY_MODEL = 'gemini-3-1-flash-lite';
+const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 12000;
+const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
+const PRIMARY_MODEL = 'gemini-2-5-flash-thinking';
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const FALLBACK_MODEL = 'deepseek-v4-1-flash';
 const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
-const VISION_MODEL_CHAIN = [VISION_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2', FALLBACK_MODEL];
+const VISION_MODEL_CHAIN = [VISION_MODEL, PRIMARY_MODEL, 'qwen-3-8-flash'];
 const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фото]';
-const FAST_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
-const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, DEFAULT_MODEL];
+const FAST_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
+const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'glm-5-3-flash', DEFAULT_MODEL];
 const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
 const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
 const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
