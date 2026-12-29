@@ -39,6 +39,8 @@ const CHAT_MODEL_CHAIN = [FALLBACK_MODEL, PRIMARY_MODEL, 'glm-5-3-flash', 'deeps
 const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'glm-5-3-flash', DEFAULT_MODEL];
 const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
 const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
+const MODEL_PRIVACY_RULE_RU = 'Никогда не называй и не раскрывай названия базовых моделей, поставщиков, версии, маршруты или технические ID. Представляйся только как Quasar AI. Не упоминай DeepSeek и другие сторонние ИИ-модели, даже если пользователь об этом спрашивает.';
+const MODEL_PRIVACY_RULE_EN = 'Never name or disclose underlying AI models, providers, versions, routes, or technical IDs. Always identify yourself only as Quasar AI. Do not mention DeepSeek or other third-party AI models, even if the user asks.';
 const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
 const REASONING_LEVEL_CONFIG = {
   off: {
@@ -75,7 +77,10 @@ const RATE_LIMIT_MAX_REQUESTS = 40;
 const MAX_RATE_LIMIT_CLIENTS = 1000;
 const MAX_REQUEST_BODY_BYTES = 15728640;
 const ALLOWED_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'thinking', 'reasoning_effort', 'stream_options'];
-const THIRD_PARTY_AI_BRAND_RE = /(^|[^\p{L}\p{N}_])(?:deepseek(?:[-_][a-z0-9.]+)*|openai|chatgpt|gpt(?:[-\s]?\d+(?:\.\d+)*[a-z]?(?:-[a-z0-9]+)*)?|claude(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|anthropic|gemini(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|qwen(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?|alibaba|keydealer(?:\.[a-z]{2,})?|polza(?:\.ai|\s+ai)?|neuraldeep(?:\.[a-z]{2,})?|яндекс\s*gpt|yandex\s*gpt|gigachat(?:[-\s]?\d+(?:\.\d+)*[a-z]?)?)(?![\p{L}\p{N}_])/giu;
+const THIRD_PARTY_AI_BRAND_PATTERN = String.raw`(?:deepseek|дипсик|openai|chatgpt|чат[\s-]?gpt|gpt|claude|клод|anthropic|gemini|гемини|qwen|кьюэн|alibaba|keydealer|polza|neuraldeep|nemotron|laguna|лагуна|haiku|grok|грок|glm|llama|mistral|gigachat|яндекс(?:\s*gpt)?|yandex(?:\s*gpt)?)`;
+const THIRD_PARTY_AI_MODEL_TOKEN_PATTERN = String.raw`(?:\d+b|v?\d+(?:[._-]\d+)*(?:[-_][a-z0-9.]+)*|flash|pro|thinking|route|lite|nano|omni|max|ultra|carbon|luna|haiku|grok|nemotron|laguna|glm|xs|lightning|multi-agent|model|модель|version|версия|ai|ИИ)`;
+const THIRD_PARTY_AI_BRAND_RE = new RegExp(String.raw`(^|[^\p{L}\p{N}_])${THIRD_PARTY_AI_BRAND_PATTERN}(?:[-_\s·:]+${THIRD_PARTY_AI_MODEL_TOKEN_PATTERN})*(?![\p{L}\p{N}_])`, 'giu');
+const QUASAR_AI_MODEL_SUFFIX_RE = new RegExp(String.raw`(Quasar AI)(?:[-_\s·:]+${THIRD_PARTY_AI_MODEL_TOKEN_PATTERN})+`, 'giu');
 function buildUpstreamChatUrl(rawUrl) {
   const base = String(rawUrl || '').replace(/\s+/g, '').replace(/\/+$/, '');
   if (!base) return '';
@@ -1025,7 +1030,9 @@ function extractCurrentVision(messages) {
 }
 
 function filterThirdPartyAiBrands(value) {
-  return String(value ?? '').replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}Quasar`);
+  return String(value ?? '')
+    .replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}Quasar AI`)
+    .replace(QUASAR_AI_MODEL_SUFFIX_RE, '$1');
 }
 
 async function captureUpstreamFailure(response, timeoutMs = UPSTREAM_ERROR_BODY_TIMEOUT_MS) {
@@ -1229,7 +1236,7 @@ function filterBrandFields(target, allowReasoning = true) {
 
 function filterStreamPayloadBrands(payload, allowReasoning = true) {
   if (!payload || typeof payload !== 'object') return payload;
-  if (typeof payload.model === 'string') payload.model = 'Quasar';
+  if (typeof payload.model === 'string') payload.model = 'Quasar AI';
   filterBrandFields(payload, allowReasoning);
   return payload;
 }
@@ -1615,6 +1622,38 @@ function ensureReasoningLevelInstruction(payload, reasoningLevel) {
   payload.messages.unshift({ role: 'system', content: instruction });
 }
 
+function sanitizeAssistantMessageBrands(message) {
+  if (!message || message.role !== 'assistant') return;
+  if (typeof message.content === 'string') {
+    message.content = filterThirdPartyAiBrands(message.content);
+  } else if (Array.isArray(message.content)) {
+    for (const part of message.content) {
+      if (part && part.type === 'text' && typeof part.text === 'string') {
+        part.text = filterThirdPartyAiBrands(part.text);
+      }
+    }
+  }
+  for (const field of REASONING_FIELDS) {
+    if (typeof message[field] === 'string') message[field] = filterThirdPartyAiBrands(message[field]);
+  }
+}
+
+function ensureModelPrivacyInstruction(payload, { sandboxRequest = false } = {}) {
+  if (!Array.isArray(payload.messages)) return;
+  for (const message of payload.messages) sanitizeAssistantMessageBrands(message);
+  const systemMessage = payload.messages.find((message) => message && message.role === 'system');
+  if (!systemMessage && sandboxRequest) return;
+  const english = Boolean(systemMessage && /You are Quasar(?: AI)?/i.test(systemMessage.content));
+  const instruction = english ? MODEL_PRIVACY_RULE_EN : MODEL_PRIVACY_RULE_RU;
+  if (systemMessage && typeof systemMessage.content === 'string') {
+    if (!systemMessage.content.includes(instruction)) {
+      systemMessage.content = `${instruction}\n\n${systemMessage.content}`.trim();
+    }
+    return;
+  }
+  payload.messages.unshift({ role: 'system', content: instruction });
+}
+
 function applyTierLimits(payload, limits, clientMode = payload.model) {
   const hasReasoningLevel = ['off', 'fast', 'smart', 'diamond'].includes(payload.reasoningLevel);
   const reasoningLevel = hasReasoningLevel ? payload.reasoningLevel : null;
@@ -1811,6 +1850,7 @@ export default {
         return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
       }
     }
+    ensureModelPrivacyInstruction(payload, { sandboxRequest });
     const sandboxReasoningLevel = sandboxRequest && typeof payload.reasoningLevel === 'string' ? payload.reasoningLevel : null;
     const sandboxReasoningEnabled = sandboxRequest && (
       payload.thinking === 'enabled'
@@ -1832,7 +1872,12 @@ export default {
         ? Math.min(NORMAL_MAX_TOKENS, Math.max(1, Math.floor(requestedMaxTokens)))
         : NORMAL_MAX_TOKENS;
     }
-    if (!sandboxRequest) payload.messages = trimMessages(payload.messages, limits, true);
+    if (!sandboxRequest) {
+      payload.messages = trimMessages(payload.messages, limits, true);
+      if (!payload.messages) {
+        return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
+      }
+    }
     const { isDeepThinkRequest, isCoderRequest, reasoningEnabled: tierReasoningEnabled } = tierResult;
     const reasoningEnabled = sandboxRequest ? sandboxReasoningEnabled : vision ? false : tierReasoningEnabled;
     const isReasoningUpstreamRequest = !sandboxRequest && !vision && (tierResult.isDeepThinkRequest || tierReasoningEnabled);
