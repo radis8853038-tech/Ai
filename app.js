@@ -612,6 +612,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Не удалось запустить голосовой ввод. Проверьте интернет-соединение': 'Could not start voice input. Check your internet connection',
     'Глубокое мышление': 'DeepThink',
     'Глубина интеллекта': 'Intelligence depth',
+    'Рассуждение': 'Reasoning',
+    'Рассуждение и поиск': 'Reasoning and search',
     'Быстрый': 'Fast',
     'Умный': 'Smart',
     'Бриллиант': 'Diamond',
@@ -1159,6 +1161,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     projectZipButton: $('project-zip-button'),
     cameraInput: $('camera-input'),
     siteReaderToggle: $('site-reader-toggle'),
+    reasoningMenuButton: $('reasoning-menu-button'),
+    reasoningMenu: $('reasoning-menu'),
     attachmentPreview: $('attachment-preview'),
     localProjectNotice: $('local-project-notice'),
     localProjectNoticeText: $('local-project-notice-text'),
@@ -5501,8 +5505,13 @@ body{display:grid;place-items:center;padding:24px}
     document.querySelectorAll('[data-reasoning-level]').forEach((button) => {
       const active = button.dataset.reasoningLevel === reasoningLevel;
       button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', String(active));
+      button.setAttribute('aria-checked', String(active));
     });
+    if (refs.reasoningMenuButton) {
+      const label = `${t('Рассуждение')}: ${REASONING_LEVEL_CONFIG[reasoningLevel].label}`;
+      refs.reasoningMenuButton.setAttribute('aria-label', label);
+      refs.reasoningMenuButton.title = label;
+    }
   }
 
   function renderMode() {
@@ -5619,6 +5628,7 @@ body{display:grid;place-items:center;padding:24px}
     renderLocalProjectNotice();
     if (generationActive) {
       closeAttachmentMenu();
+      closeReasoningMenu();
       closeChatMoreMenu();
     }
     updateSlashPopup();
@@ -8857,6 +8867,30 @@ body{display:grid;place-items:center;padding:24px}
     renderComposerState();
   }
 
+  function closeReasoningMenu(restoreFocus = false) {
+    if (!refs.reasoningMenu || !refs.reasoningMenuButton) return;
+    refs.reasoningMenu.hidden = true;
+    refs.reasoningMenuButton.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) refs.reasoningMenuButton.focus();
+  }
+
+  function toggleReasoningMenu(force) {
+    if (!refs.reasoningMenu || !refs.reasoningMenuButton) return;
+    const open = typeof force === 'boolean' ? force : refs.reasoningMenu.hidden;
+    if (open) {
+      closeModelDropdown();
+      closeAttachmentMenu();
+      closeChatMoreMenu();
+      toggleProfileMenu(false);
+    }
+    refs.reasoningMenu.hidden = !open;
+    refs.reasoningMenuButton.setAttribute('aria-expanded', String(open));
+    if (open) {
+      const active = refs.reasoningMenu.querySelector('[data-reasoning-level].active');
+      if (active) active.focus();
+    }
+  }
+
   function closeAttachmentMenu() {
     if (!refs.attachmentMenu) return;
     refs.attachmentMenu.hidden = true;
@@ -11717,6 +11751,7 @@ body{display:grid;place-items:center;padding:24px}
     document.addEventListener('click', (event) => {
       if (!event.target.closest('#model-selector')) closeModelDropdown();
       if (!event.target.closest('.attachment-picker')) closeAttachmentMenu();
+      if (!event.target.closest('.reasoning-menu-picker')) closeReasoningMenu();
       document.querySelectorAll('.chat-context-menu').forEach((menu) => {
         if (!event.target.closest('.chat-actions')) menu.hidden = true;
       });
@@ -12023,7 +12058,10 @@ body{display:grid;place-items:center;padding:24px}
       handleFileSelection(file, true);
     });
     document.querySelectorAll('[data-reasoning-level]').forEach((button) => {
-      button.addEventListener('click', () => setReasoningLevel(button.dataset.reasoningLevel));
+      button.addEventListener('click', () => {
+        setReasoningLevel(button.dataset.reasoningLevel);
+        closeReasoningMenu(true);
+      });
     });
     document.querySelectorAll('[data-mode]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -12031,6 +12069,12 @@ body{display:grid;place-items:center;padding:24px}
         else setMode(button.dataset.mode);
       });
     });
+    if (refs.reasoningMenuButton) {
+      refs.reasoningMenuButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        toggleReasoningMenu();
+      });
+    }
     if (refs.siteReaderToggle) refs.siteReaderToggle.addEventListener('click', () => setSiteReader(!siteReaderEnabled));
     ['wheel', 'touchstart', 'pointerdown'].forEach((type) => {
       refs.messageList.addEventListener(type, holdThinkingAutoScroll, { passive: true });
@@ -12418,6 +12462,7 @@ body{display:grid;place-items:center;padding:24px}
         closeMobileSidebar();
         closeModelDropdown();
         closeAttachmentMenu();
+        closeReasoningMenu(true);
         closeChatMoreMenu();
         closeScratchpad();
         toggleProfileMenu(false);
