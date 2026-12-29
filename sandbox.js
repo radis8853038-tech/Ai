@@ -409,6 +409,25 @@
     return result;
   }
 
+  function getSandboxAttemptModels(model, hasImage) {
+    const candidates = [model, getModel(DEFAULT_MODEL_ID), ...MODELS];
+    const seen = new Set();
+    return candidates.filter((candidate) => {
+      if (!candidate || seen.has(candidate.id)) return false;
+      seen.add(candidate.id);
+      return !hasImage || candidate.vision;
+    }).slice(0, 3);
+  }
+
+  function isRetryableSandboxError(error) {
+    if (!error || error.name === 'AbortError') return false;
+    const status = Number(error.status) || 0;
+    if (['SANDBOX_MODEL_NOT_ALLOWED', 'SANDBOX_ACTION_NOT_ALLOWED', 'SANDBOX_VISION_UNSUPPORTED', 'RATE_LIMITED'].includes(error.code)) return false;
+    if ([401, 403, 429].includes(status)) return false;
+    if (status === 400 && error.code !== 'UPSTREAM_ERROR') return false;
+    return !status || status >= 500 || status === 404 || error.code === 'UPSTREAM_ERROR' || error.code === 'UPSTREAM_TIMEOUT' || error.code === 'UPSTREAM_UNAVAILABLE';
+  }
+
   async function sendSandboxMessage(event) {
     event.preventDefault();
     if (state.busy) return;
@@ -455,44 +474,65 @@
     renderNow();
     const controller = new AbortController();
     activeController = controller;
+    const attemptModels = getSandboxAttemptModels(model, Boolean(image));
     const apiMessages = buildApiMessages(state.messages);
     const inputCharacters = JSON.stringify(apiMessages).length;
     try {
-      const response = await fetch(ENDPOINT, {
-        method: 'POST',
-        mode: 'cors',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: 'sandbox',
-          sandboxModelId: model.id,
-          messages: apiMessages,
-          stream: true,
-          max_tokens: 1000,
-          temperature: 0.2
-        }),
-        signal: controller.signal,
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        cache: 'no-store'
-      });
-      if (!response.ok) throw await responseError(response);
-      const result = await consumeResponse(response, (patch) => {
-        if (serial !== requestSerial) return;
-        assistantEntry.content += patch.content || '';
-        assistantEntry.reasoning += patch.reasoning || '';
-        if (patch.usage) assistantEntry.usage = patch.usage;
-        scheduleRender();
-      });
-      if (serial !== requestSerial) return;
-      assistantEntry.content = result.content;
-      assistantEntry.reasoning = result.reasoning;
-      assistantEntry.usage = result.usage;
-      const cost = calculateCost(model, result.usage, inputCharacters, result.content.length + result.reasoning.length);
-      assistantEntry.cost = { modelId: model.id, ...cost };
-      assistantEntry.pending = false;
-      state.totalCost += cost.totalCost;
-      saveState();
-      renderNow();
+      for (let attemptIndex = 0; attemptIndex < attemptModels.length; attemptIndex += 1) {
+        const attemptModel = attemptModels[attemptIndex];
+        assistantEntry.modelId = attemptModel.id;
+        assistantEntry.content = '';
+        assistantEntry.reasoning = '';
+        assistantEntry.usage = null;
+        assistantEntry.cost = null;
+        let receivedOutput = false;
+        try {
+          const response = await fetch(ENDPOINT, {
+            method: 'POST',
+            mode: 'cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: 'sandbox',
+              sandboxModelId: attemptModel.id,
+              messages: apiMessages,
+              stream: true,
+              max_tokens: 1000,
+              temperature: 0.2
+            }),
+            signal: controller.signal,
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            cache: 'no-store'
+          });
+          if (!response.ok) throw await responseError(response);
+          const result = await consumeResponse(response, (patch) => {
+            if (serial !== requestSerial) return;
+            if (patch.content || patch.reasoning) receivedOutput = true;
+            assistantEntry.content += patch.content || '';
+            assistantEntry.reasoning += patch.reasoning || '';
+            if (patch.usage) assistantEntry.usage = patch.usage;
+            scheduleRender();
+          });
+          if (serial !== requestSerial) return;
+          assistantEntry.content = result.content;
+          assistantEntry.reasoning = result.reasoning;
+          assistantEntry.usage = result.usage;
+          const cost = calculateCost(attemptModel, result.usage, inputCharacters, result.content.length + result.reasoning.length);
+          assistantEntry.cost = { modelId: attemptModel.id, ...cost };
+          assistantEntry.pending = false;
+          state.totalCost += cost.totalCost;
+          setStatus('', '');
+          saveState();
+          renderNow();
+          return;
+        } catch (error) {
+          if (serial !== requestSerial) return;
+          if (error.name === 'AbortError' || receivedOutput || !isRetryableSandboxError(error) || attemptIndex >= attemptModels.length - 1) {
+            throw error;
+          }
+          setStatus(`Модель недоступна. Пробуем ${attemptModels[attemptIndex + 1].label}…`, 'info');
+        }
+      }
     } catch (error) {
       if (serial !== requestSerial) return;
       assistantEntry.pending = false;
