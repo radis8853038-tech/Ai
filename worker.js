@@ -17,12 +17,11 @@ const FALLBACK_MODEL = 'deepseek-v4-1-flash';
 const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
 const VISION_MODEL_CHAIN = [VISION_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2', FALLBACK_MODEL];
 const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фото]';
-const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
-const FAST_MODEL_CHAIN = ['gemini-2-5-flash-thinking', FALLBACK_MODEL, DEFAULT_MODEL];
+const FAST_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
 const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, DEFAULT_MODEL];
 const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
 const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
-const THINK_MODEL_CHAIN = [FALLBACK_MODEL, DEFAULT_MODEL, 'gemini-2-5-flash-thinking'];
+const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
 const REASONING_LEVEL_CONFIG = {
   off: {
     effort: 'none',
@@ -1613,12 +1612,13 @@ function applyTierLimits(payload, limits, clientMode = payload.model) {
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
   if (isCoderRequest) ensureCoderDiffRule(payload);
   if (hasReasoningLevel) ensureReasoningLevelInstruction(payload, reasoningLevel);
-  const modelChain = hasReasoningLevel
-    ? reasoningLevel === 'fast' || reasoningLevel === 'off' ? FAST_MODEL_CHAIN : THINK_MODEL_CHAIN
-    : isDeepThinkRequest
-      ? THINK_MODEL_CHAIN
-      : isCoderRequest
-        ? CODER_MODEL_CHAIN
+  const isDeepThinkMode = hasReasoningLevel ? reasoningLevel === 'diamond' : isLegacyDeepThinkRequest;
+  const modelChain = isDeepThinkMode
+    ? THINK_MODEL_CHAIN
+    : isCoderRequest
+      ? CODER_MODEL_CHAIN
+      : hasReasoningLevel && reasoningLevel === 'smart'
+        ? THINK_MODEL_CHAIN
         : FAST_MODEL_CHAIN;
   payload.model = modelChain[0];
   const tokenLimit = hasReasoningLevel
@@ -1794,12 +1794,13 @@ export default {
     }
 
     const upstreamPayload = createUpstreamPayload(payload, tierResult);
+    let omitStreamOptions = false;
     const primaryChatUrl = buildUpstreamChatUrl(rawUpstreamBase);
     const apiChatUrl = withApiSubdomain(primaryChatUrl);
     const chatUrls = isComplexUpstreamRequest && apiChatUrl && apiChatUrl !== primaryChatUrl
       ? [primaryChatUrl, apiChatUrl]
       : [primaryChatUrl];
-    const modelChain = visionRequested ? VISION_MODEL_CHAIN : proRequested && !isCoderRequest && !isDeepThinkRequest ? MODEL_CHAIN : tierResult.modelChain;
+    const modelChain = visionRequested ? VISION_MODEL_CHAIN : proRequested && !isCoderRequest && !isDeepThinkRequest ? FAST_MODEL_CHAIN : tierResult.modelChain;
     const encoder = new TextEncoder();
     let activeUpstreamAttempt = null;
     let streamController = null;
@@ -1909,6 +1910,7 @@ export default {
     const fetchAttempt = async (chatUrl, model, requestPayload = upstreamPayload) => {
       const attempt = startUpstreamAttempt(getAttemptTimeout(model));
       const attemptPayload = { ...requestPayload, model };
+      if (omitStreamOptions) delete attemptPayload.stream_options;
       if (!String(model).startsWith('deepseek') && !tierResult.reasoningEnabled) delete attemptPayload.thinking;
       let response = null;
       try {
@@ -1917,13 +1919,7 @@ export default {
           attempt.timeoutPromise
         ]);
         if (!attempt.timedOut && response?.status === 400 && attemptPayload.stream_options) {
-          if (response.body) await response.body.cancel().catch(() => {});
-          const fallbackPayload = { ...attemptPayload };
-          delete fallbackPayload.stream_options;
-          response = await Promise.race([
-            fetchUpstreamAt(chatUrl, fallbackPayload, attempt.controller.signal),
-            attempt.timeoutPromise
-          ]);
+          omitStreamOptions = true;
         }
         if (attempt.timedOut) {
           if (response.body) await response.body.cancel().catch(() => {});
@@ -2101,7 +2097,7 @@ export default {
             sseLineBuffer += sseDecoder.decode();
             probeSseLine(sseLineBuffer);
             activeReader = null;
-            if (!receivedChunk) {
+            if (!receivedChunk || streamedOutputCharacters === 0) {
               const error = new Error('EMPTY_RESPONSE');
               error.code = 'EMPTY_RESPONSE';
               throw error;
@@ -2127,6 +2123,11 @@ export default {
           } catch (error) {
             responsePayload = normalizeReasoningPayload({ choices: [{ delta: { content: text } }] }, tierResult.isDeepThinkRequest, reasoningStates);
           }
+          if (getResponseUsageCharacters(responsePayload) === 0) {
+            const error = new Error('EMPTY_RESPONSE');
+            error.code = 'EMPTY_RESPONSE';
+            throw error;
+          }
           if (!responsePayload.usage || typeof responsePayload.usage !== 'object') {
             responsePayload.usage = estimateResponseUsage(upstreamPayload, responsePayload);
           }
@@ -2141,7 +2142,7 @@ export default {
         } catch (error) {
           lastError = error;
           if (isStreamStopped()) throw error;
-          const retryableByCode = !receivedChunk && (error.code === 'STREAM_TIMEOUT' || error.code === 'EMPTY_RESPONSE' || error.code === 'UPSTREAM_TIMEOUT' || error.code === 'UPSTREAM_UNAVAILABLE');
+          const retryableByCode = streamedOutputCharacters === 0 && (error.code === 'STREAM_TIMEOUT' || error.code === 'EMPTY_RESPONSE' || error.code === 'UPSTREAM_TIMEOUT' || error.code === 'UPSTREAM_UNAVAILABLE');
           if ((!error.retryable && !retryableByCode) || attemptNumber >= 1) throw error;
           if (lastSelectedModel) excludedModels.add(lastSelectedModel);
           if (activeReader) {
