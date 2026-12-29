@@ -12,6 +12,7 @@ const SSE_HEARTBEAT_INTERVAL_MS = 5000;
 const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 12000;
 const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
 const PRIMARY_MODEL = 'gemini-2-5-flash-thinking';
+const REASONING_EFFORT_MODEL_IDS = new Set([PRIMARY_MODEL]);
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const FALLBACK_MODEL = 'deepseek-v4-1-flash';
 const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
@@ -1768,8 +1769,9 @@ export default {
     }
     const tierResult = applyTierLimits(payload, limits, clientMode);
     payload.messages = trimMessages(payload.messages, limits, true);
-    const { isDeepThinkRequest, isCoderRequest, reasoningEnabled } = tierResult;
-    const isComplexUpstreamRequest = tierResult.isDeepThinkRequest || tierResult.isCoderRequest || proRequested;
+    const { isDeepThinkRequest, isCoderRequest, reasoningEnabled: tierReasoningEnabled } = tierResult;
+    const reasoningEnabled = vision ? false : tierReasoningEnabled;
+    const isComplexUpstreamRequest = !vision && (tierResult.isDeepThinkRequest || tierResult.isCoderRequest || proRequested);
 
     if (vision) {
       const currentUserMessage = [...payload.messages].reverse().find((message) => message.role === 'user');
@@ -1908,7 +1910,8 @@ export default {
       const attempt = startUpstreamAttempt(getAttemptTimeout(model));
       const attemptPayload = { ...requestPayload, model };
       if (omitStreamOptions) delete attemptPayload.stream_options;
-      if (!String(model).startsWith('deepseek') && !tierResult.reasoningEnabled) delete attemptPayload.thinking;
+      if (!String(model).startsWith('deepseek') && !reasoningEnabled) delete attemptPayload.thinking;
+      if (!reasoningEnabled || !REASONING_EFFORT_MODEL_IDS.has(model)) delete attemptPayload.reasoning_effort;
       let response = null;
       try {
         response = await Promise.race([
