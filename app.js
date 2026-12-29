@@ -241,10 +241,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   };
   const REASONING_LEVEL_CONFIG = {
-    off: { label: 'Выкл', statusLabel: 'Выкл', enabled: false },
-    fast: { label: '⚡ Быстрый', statusLabel: 'Быстрый', enabled: true },
-    smart: { label: '🧠 Умный', statusLabel: 'Умный', enabled: true },
-    diamond: { label: '💎 Бриллиант', statusLabel: 'Бриллиант', enabled: true }
+    off: { label: 'Выкл', statusLabel: 'Выкл', enabled: false, emoji: '⏻' },
+    fast: { label: '⚡ Быстрый', statusLabel: 'Быстрый', enabled: true, emoji: '⚡' },
+    smart: { label: '🧠 Умный', statusLabel: 'Умный', enabled: true, emoji: '🧠' },
+    diamond: { label: '💎 Бриллиант', statusLabel: 'Бриллиант', enabled: true, emoji: '💎' }
   };
   function isReasoningEnabled(level = reasoningLevel) {
     return Boolean(REASONING_LEVEL_CONFIG[level] && REASONING_LEVEL_CONFIG[level].enabled);
@@ -618,6 +618,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Глубина интеллекта': 'Intelligence depth',
     'Рассуждение': 'Reasoning',
     'Режим рассуждения': 'Reasoning mode',
+    'Уровень': 'Level',
+    'Уровень рассуждения': 'Reasoning level',
     'Вкл': 'On',
     'Выкл': 'Off',
     'Рассуждение и поиск': 'Reasoning and search',
@@ -1168,9 +1170,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     projectZipButton: $('project-zip-button'),
     cameraInput: $('camera-input'),
     siteReaderToggle: $('site-reader-toggle'),
+    reasoningToggleButton: $('reasoning-toggle-button'),
+    reasoningLevelPicker: $('reasoning-level-picker'),
     reasoningMenuButton: $('reasoning-menu-button'),
     reasoningMenu: $('reasoning-menu'),
     reasoningStateLabel: $('reasoning-state-label'),
+    reasoningLevelLabel: $('reasoning-level-label'),
+    reasoningLevelEmoji: $('reasoning-level-emoji'),
     attachmentPreview: $('attachment-preview'),
     localProjectNotice: $('local-project-notice'),
     localProjectNoticeText: $('local-project-notice-text'),
@@ -2382,6 +2388,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let reasoningLevel = readStorage(STORAGE.reasoningLevel, currentMode === 'think' ? 'diamond' : 'fast');
   if (!REASONING_LEVEL_CONFIG[reasoningLevel]) reasoningLevel = currentMode === 'think' ? 'diamond' : 'fast';
   currentMode = reasoningLevel === 'diamond' ? 'think' : 'quick';
+  let lastReasoningLevel = reasoningLevel === 'off' ? 'fast' : reasoningLevel;
   let siteReaderEnabled = WEB_SEARCH_ENABLED && readStorage(STORAGE.siteReader, false) === true;
   let currentLanguage = readStorage(STORAGE.language, 'ru') === 'en' ? 'en' : 'ru';
   let selectedModel = readStorage(STORAGE.model, 'v1') === 'coder' ? 'coder' : 'v1';
@@ -5513,23 +5520,35 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function renderReasoningLevel() {
-    const config = REASONING_LEVEL_CONFIG[reasoningLevel] || REASONING_LEVEL_CONFIG.off;
     const enabled = isReasoningEnabled(reasoningLevel);
-    const status = enabled ? `${t('Вкл')} · ${t(config.statusLabel || config.label)}` : t(config.statusLabel || config.label);
+    if (enabled) lastReasoningLevel = reasoningLevel;
+    const levelConfig = REASONING_LEVEL_CONFIG[lastReasoningLevel] || REASONING_LEVEL_CONFIG.fast;
+    const status = enabled ? t('Вкл') : t('Выкл');
     document.querySelectorAll('[data-reasoning-level]').forEach((button) => {
-      const active = button.dataset.reasoningLevel === reasoningLevel;
+      const active = enabled && button.dataset.reasoningLevel === reasoningLevel;
       button.classList.toggle('active', active);
       button.setAttribute('aria-checked', String(active));
     });
-    if (refs.reasoningMenuButton) {
+    if (refs.reasoningToggleButton) {
       const label = `${t('Рассуждение')}: ${status}`;
+      refs.reasoningToggleButton.setAttribute('aria-label', label);
+      refs.reasoningToggleButton.title = label;
+      refs.reasoningToggleButton.classList.toggle('active', enabled);
+      refs.reasoningToggleButton.setAttribute('aria-pressed', String(enabled));
+      refs.reasoningToggleButton.dataset.reasoningState = reasoningLevel;
+    }
+    if (refs.reasoningStateLabel) refs.reasoningStateLabel.textContent = status;
+    if (refs.reasoningLevelPicker) refs.reasoningLevelPicker.hidden = !enabled;
+    if (refs.reasoningLevelLabel) refs.reasoningLevelLabel.textContent = t(levelConfig.statusLabel || levelConfig.label);
+    if (refs.reasoningLevelEmoji) refs.reasoningLevelEmoji.textContent = levelConfig.emoji || '🧠';
+    if (refs.reasoningMenuButton) {
+      const levelLabel = t(levelConfig.statusLabel || levelConfig.label);
+      const label = `${t('Уровень рассуждения')}: ${levelLabel}`;
       refs.reasoningMenuButton.setAttribute('aria-label', label);
       refs.reasoningMenuButton.title = label;
       refs.reasoningMenuButton.classList.toggle('active', enabled);
-      refs.reasoningMenuButton.setAttribute('aria-pressed', String(enabled));
-      refs.reasoningMenuButton.dataset.reasoningState = reasoningLevel;
     }
-    if (refs.reasoningStateLabel) refs.reasoningStateLabel.textContent = status;
+    if (!enabled) closeReasoningMenu();
   }
 
   function renderMode() {
@@ -5636,6 +5655,9 @@ body{display:grid;place-items:center;padding:24px}
     }
     document.querySelectorAll('[data-mode], [data-reasoning-level], [data-site-reader]').forEach((modeButton) => {
       modeButton.disabled = generationActive || !authenticated;
+    });
+    [refs.reasoningToggleButton, refs.reasoningMenuButton].forEach((modeButton) => {
+      if (modeButton) modeButton.disabled = generationActive || !authenticated;
     });
     refs.attachButton.disabled = generationActive || !authenticated;
     refs.fileInput.disabled = generationActive || !authenticated;
@@ -8857,8 +8879,10 @@ body{display:grid;place-items:center;padding:24px}
     if (isGenerating || !MODE_CONFIG[mode]) return;
     const previousMode = currentMode;
     currentMode = mode;
-    if (mode === 'think') reasoningLevel = 'diamond';
-    else if (reasoningLevel === 'diamond' || previousMode === 'think') reasoningLevel = 'off';
+    if (mode === 'think') {
+      reasoningLevel = 'diamond';
+      lastReasoningLevel = 'diamond';
+    } else if (reasoningLevel === 'diamond' || previousMode === 'think') reasoningLevel = 'off';
     writeStorage(STORAGE.mode, currentMode);
     writeStorage(STORAGE.reasoningLevel, reasoningLevel);
     renderMode();
@@ -8867,6 +8891,7 @@ body{display:grid;place-items:center;padding:24px}
 
   function setReasoningLevel(level) {
     if (isGenerating || !REASONING_LEVEL_CONFIG[level]) return;
+    if (level !== 'off') lastReasoningLevel = level;
     reasoningLevel = level;
     writeStorage(STORAGE.reasoningLevel, reasoningLevel);
     const mode = level === 'diamond' ? 'think' : 'quick';
@@ -8876,6 +8901,12 @@ body{display:grid;place-items:center;padding:24px}
     }
     renderMode();
     renderComposerState();
+  }
+
+  function toggleReasoning() {
+    if (isGenerating) return;
+    closeReasoningMenu();
+    setReasoningLevel(isReasoningEnabled(reasoningLevel) ? 'off' : lastReasoningLevel || 'fast');
   }
 
   function setSiteReader(enabled) {
@@ -8894,7 +8925,7 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function toggleReasoningMenu(force) {
-    if (!refs.reasoningMenu || !refs.reasoningMenuButton) return;
+    if (!refs.reasoningMenu || !refs.reasoningMenuButton || !isReasoningEnabled(reasoningLevel)) return;
     const open = typeof force === 'boolean' ? force : refs.reasoningMenu.hidden;
     if (open) {
       closeModelDropdown();
@@ -11771,7 +11802,7 @@ body{display:grid;place-items:center;padding:24px}
     document.addEventListener('click', (event) => {
       if (!event.target.closest('#model-selector')) closeModelDropdown();
       if (!event.target.closest('.attachment-picker')) closeAttachmentMenu();
-      if (!event.target.closest('.reasoning-menu-picker')) closeReasoningMenu();
+      if (!event.target.closest('.reasoning-level-picker')) closeReasoningMenu();
       document.querySelectorAll('.chat-context-menu').forEach((menu) => {
         if (!event.target.closest('.chat-actions')) menu.hidden = true;
       });
@@ -12089,6 +12120,12 @@ body{display:grid;place-items:center;padding:24px}
         else setMode(button.dataset.mode);
       });
     });
+    if (refs.reasoningToggleButton) {
+      refs.reasoningToggleButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        toggleReasoning();
+      });
+    }
     if (refs.reasoningMenuButton) {
       refs.reasoningMenuButton.addEventListener('click', (event) => {
         event.stopPropagation();
