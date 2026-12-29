@@ -53,6 +53,7 @@ const FREE_TOKEN_POOL_INITIAL = 200000;
 const FREE_TOKEN_POOL_LOW_THRESHOLD = 30000;
 const FREE_IMAGE_TOKEN_COST = 1500;
 const FREE_TOKEN_FALLBACK_CHARACTERS_PER_TOKEN = 3.5;
+const EMAIL_EXISTS_MESSAGE = 'Аккаунт с этой почтой уже зарегистрирован. Пожалуйста, войдите в свой аккаунт.';
 const readerRequestLog = new Map();
 const PLANS = {
   free: {
@@ -258,27 +259,49 @@ addUserColumn('registration_ip', 'TEXT');
 addUserColumn('registration_ip_subnet', 'TEXT');
 addUserColumn('free_limit_blocked', 'INTEGER NOT NULL DEFAULT 0');
 
-const normalizedEmailRows = db.prepare('SELECT id, email, normalized_email FROM users ORDER BY id').all();
-const normalizedEmailUsed = new Set();
+const normalizedEmailRows = db.prepare('SELECT id, email, normalized_email, lower(email) AS email_key FROM users ORDER BY id').all();
+const emailKeepers = new Map();
+const normalizedKeepers = new Map();
+const duplicateUsers = [];
 const normalizedEmailUpdates = [];
 normalizedEmailRows.forEach((row) => {
-  const base = normalizeEmail(row.email);
-  let candidate = base || `legacy_${row.id}`;
-  if (normalizedEmailUsed.has(candidate)) candidate = `${base || 'legacy'}_legacy_${row.id}`;
-  let suffix = 1;
-  while (normalizedEmailUsed.has(candidate)) candidate = `${base || 'legacy'}_legacy_${row.id}_${suffix++}`;
-  normalizedEmailUsed.add(candidate);
+  const candidate = normalizeEmail(row.email) || `legacy_${row.id}`;
+  const emailKey = String(row.email_key || '').toLowerCase();
+  const storedNormalized = row.normalized_email ? String(row.normalized_email).toLowerCase() : '';
+  const normalizedKeys = [...new Set([candidate, storedNormalized].filter(Boolean))];
+  const normalizedKeeper = normalizedKeys.map((key) => normalizedKeepers.get(key)).find(Boolean);
+  const keeperId = emailKeepers.get(emailKey) || normalizedKeeper;
+  if (keeperId) {
+    duplicateUsers.push({ id: row.id, keeperId });
+    return;
+  }
+  emailKeepers.set(emailKey, row.id);
+  normalizedKeys.forEach((key) => normalizedKeepers.set(key, row.id));
   if (row.normalized_email !== candidate) normalizedEmailUpdates.push({ id: row.id, candidate });
 });
-if (normalizedEmailUpdates.length) {
-  const migrationPrefix = `__quasar_${crypto.randomUUID()}__`;
+const userIndexNames = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'users'").all().map((row) => row.name));
+const emailUniquenessMigrationNeeded = duplicateUsers.length > 0
+  || normalizedEmailUpdates.length > 0
+  || !userIndexNames.has('idx_users_email_unique')
+  || !userIndexNames.has('idx_users_normalized_email_unique')
+  || userIndexNames.has('idx_users_normalized_email');
+if (emailUniquenessMigrationNeeded) {
   db.transaction(() => {
-    normalizedEmailRows.forEach((row) => {
-      db.prepare('UPDATE users SET normalized_email = ? WHERE id = ?').run(`${migrationPrefix}${row.id}`, row.id);
+    db.exec(`
+      DROP INDEX IF EXISTS idx_users_normalized_email;
+      DROP INDEX IF EXISTS idx_users_normalized_email_unique;
+    `);
+    duplicateUsers.forEach(({ id, keeperId }) => {
+      db.prepare('UPDATE payments SET user_id = ? WHERE user_id = ?').run(keeperId, id);
+      db.prepare('DELETE FROM users WHERE id = ?').run(id);
     });
     normalizedEmailUpdates.forEach((update) => {
       db.prepare('UPDATE users SET normalized_email = ? WHERE id = ?').run(update.candidate, update.id);
     });
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique ON users(lower(email));
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_normalized_email_unique ON users(normalized_email);
+    `);
   })();
 }
 for (const row of db.prepare('SELECT id, consent_ip, registration_ip FROM users').all()) {
@@ -288,7 +311,8 @@ for (const row of db.prepare('SELECT id, consent_ip, registration_ip FROM users'
     .run(registrationIp, getRegistrationIpSubnet(registrationIp), row.id);
 }
 db.exec(`
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_normalized_email ON users(normalized_email) WHERE normalized_email IS NOT NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unique ON users(lower(email));
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_normalized_email_unique ON users(normalized_email);
   CREATE INDEX IF NOT EXISTS idx_users_device_hash ON users(device_hash);
   CREATE INDEX IF NOT EXISTS idx_users_registration_ip ON users(registration_ip);
   CREATE INDEX IF NOT EXISTS idx_users_registration_ip_subnet ON users(registration_ip_subnet);
@@ -388,6 +412,15 @@ function httpError(status, code, message) {
   error.status = status;
   error.code = code;
   return error;
+}
+
+function sendEmailExists(res) {
+  return res.status(409).json({ error: EMAIL_EXISTS_MESSAGE });
+}
+
+function isUniqueConstraintError(error) {
+  return String(error && error.code || '').includes('SQLITE_CONSTRAINT_UNIQUE')
+    || String(error && error.message || '').includes('UNIQUE constraint failed');
 }
 
 function isPrivateReaderIp(address) {
@@ -1251,8 +1284,8 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
   if (!consentAccepted) {
     throw httpError(400, 'CONSENT_REQUIRED', 'Подтвердите согласие на обработку персональных данных.');
   }
-  if (db.prepare('SELECT id FROM users WHERE normalized_email = ? OR email = ? LIMIT 1').get(normalizedEmail, email)) {
-    throw httpError(409, 'EMAIL_EXISTS', 'Аккаунт с этим почтовым ящиком уже существует. Войдите в него или восстановите доступ.');
+  if (db.prepare('SELECT id FROM users WHERE lower(email) = ? OR normalized_email = ? LIMIT 1').get(email, normalizedEmail)) {
+    return sendEmailExists(res);
   }
   const passwordHash = await bcrypt.hash(password, 12);
   const now = new Date().toISOString();
@@ -1309,9 +1342,7 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
       return db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
     })();
   } catch (error) {
-    if (String(error && error.code || '').includes('SQLITE_CONSTRAINT_UNIQUE')) {
-      throw httpError(409, 'EMAIL_EXISTS', 'Аккаунт с этим почтовым ящиком уже существует. Войдите в него или восстановите доступ.');
-    }
+    if (isUniqueConstraintError(error)) return sendEmailExists(res);
     throw error;
   }
   sendProfile(res, user, createSession(user.id), 201);
@@ -1326,8 +1357,8 @@ app.post('/api/auth/login', asyncRoute(async (req, res) => {
     throw httpError(400, 'VALIDATION_ERROR', 'Введите email и пароль.');
   }
   const user = db.prepare(`
-    SELECT * FROM users WHERE email = ? OR normalized_email = ?
-    ORDER BY CASE WHEN email = ? THEN 0 ELSE 1 END LIMIT 1
+    SELECT * FROM users WHERE lower(email) = ? OR normalized_email = ?
+    ORDER BY CASE WHEN lower(email) = ? THEN 0 ELSE 1 END LIMIT 1
   `).get(email, normalizedEmail, email);
   const passwordMatches = user ? await bcrypt.compare(password, user.password_hash) : false;
   if (!passwordMatches) {
