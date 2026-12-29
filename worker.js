@@ -13,20 +13,6 @@ const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 12000;
 const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
 const REASONING_DEADLINE_MS = 30000;
 const FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS = 10000;
-const SANDBOX_MODELS = new Map([
-  ['gpt-5-6-luna', { priceIn: 10, priceOut: 10, vision: true }],
-  ['gpt-6-luna-route-2', { priceIn: 8, priceOut: 8, vision: true }],
-  ['gemini-4-carbon-route-3', { priceIn: 30, priceOut: 40, vision: true }],
-  ['gemini-3-5-flash-lite', { priceIn: 8, priceOut: 8, vision: true }],
-  ['qwen-4-max', { priceIn: 13, priceOut: 13, vision: true }],
-  ['qwen-3-8-27b', { priceIn: 5, priceOut: 5, vision: true }],
-  ['haiku-5-5-route-2', { priceIn: 18, priceOut: 18, vision: true }],
-  ['grok-4-20', { priceIn: 10, priceOut: 10, vision: true }],
-  ['grok-4-20-multi-agent', { priceIn: 20, priceOut: 20, vision: false }],
-  ['nemotron-3-5-lightning', { priceIn: 0, priceOut: 0, vision: false }],
-  ['nemotron-3-nano-omni', { priceIn: 0, priceOut: 0, vision: true }],
-  ['laguna-xs-2-1', { priceIn: 0, priceOut: 0, vision: false }]
-]);
 const PRIMARY_MODEL = 'gemini-2-5-flash-thinking';
 const REASONING_EFFORT_MODEL_IDS = new Set([PRIMARY_MODEL]);
 const DEFAULT_MODEL = 'deepseek-v4-pro';
@@ -1663,11 +1649,10 @@ function sanitizeAssistantMessageBrands(message) {
   }
 }
 
-function ensureModelPrivacyInstruction(payload, { sandboxRequest = false } = {}) {
+function ensureModelPrivacyInstruction(payload) {
   if (!Array.isArray(payload.messages)) return;
   for (const message of payload.messages) sanitizeAssistantMessageBrands(message);
   const systemMessage = payload.messages.find((message) => message && message.role === 'system');
-  if (!systemMessage && sandboxRequest) return;
   const english = Boolean(systemMessage && /You are Quasar(?: AI)?/i.test(systemMessage.content));
   const instruction = english ? MODEL_PRIVACY_RULE_EN : MODEL_PRIVACY_RULE_RU;
   if (systemMessage && typeof systemMessage.content === 'string') {
@@ -1811,12 +1796,6 @@ export default {
       return jsonResponse({ error: 'Invalid JSON body' }, 400);
     }
 
-    const sandboxActionRequested = payload && typeof payload === 'object'
-      && Object.prototype.hasOwnProperty.call(payload, 'sandboxModelId') && Boolean(payload.action);
-    if (sandboxActionRequested) {
-      return jsonResponse({ error: 'Sandbox does not support actions', code: 'SANDBOX_ACTION_NOT_ALLOWED' }, 400);
-    }
-
     const actionTier = payload && payload.tier === 'day' ? 'day' : payload && (payload.tier === 'pro' || payload.tier === 'promo') ? 'pro' : ACTIVE_TIER;
     const actionLimits = TIER_LIMITS[actionTier] || TIER_LIMITS[ACTIVE_TIER];
 
@@ -1842,13 +1821,6 @@ export default {
     if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) {
       return jsonResponse({ error: 'Field "messages" must be an array' }, 400);
     }
-    const hasSandboxModelId = Object.prototype.hasOwnProperty.call(payload, 'sandboxModelId');
-    const sandboxModel = hasSandboxModelId ? SANDBOX_MODELS.get(payload.sandboxModelId) : null;
-    if (hasSandboxModelId && !sandboxModel) {
-      return jsonResponse({ error: 'Sandbox model is not allowed', code: 'SANDBOX_MODEL_NOT_ALLOWED' }, 400);
-    }
-    const sandboxRequest = Boolean(sandboxModel);
-    const sandboxModelId = sandboxRequest ? payload.sandboxModelId : null;
     const clientMode = typeof payload.model === 'string' ? payload.model : '';
     const proRequested = clientMode === CLIENT_MODE_PRO || clientMode === 'quasar-pro';
     const clientVisionRequested = clientMode === CLIENT_MODE_VISION || clientMode === 'quasar-vision';
@@ -1856,60 +1828,26 @@ export default {
 
     const limits = TIER_LIMITS[requestedTier] || TIER_LIMITS[ACTIVE_TIER];
     const vision = extractCurrentVision(payload.messages);
-    if (sandboxRequest && vision && !sandboxModel.vision) {
-      return jsonResponse({ error: 'Selected sandbox model does not support images', code: 'SANDBOX_VISION_UNSUPPORTED' }, 400);
-    }
-    const visionRequested = !sandboxRequest && (Boolean(vision) || clientVisionRequested);
-    const automaticSource = sandboxRequest ? null : await maybeAutoSearch(payload.messages, request, env, limits);
+    const visionRequested = Boolean(vision) || clientVisionRequested;
+    const automaticSource = await maybeAutoSearch(payload.messages, request, env, limits);
     if (automaticSource) payload.messages.push(automaticSource);
-    if (sandboxRequest) {
-      payload.messages = payload.messages
-        .filter((message) => message && ['system', 'user', 'assistant'].includes(message.role))
-        .map((message) => ({ role: message.role, content: cloneContextValue(message.content) }));
-      if (!payload.messages.length) {
-        return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
-      }
-    } else {
-      payload.messages = trimMessages(payload.messages, limits);
-      if (!payload.messages) {
-        return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
-      }
+    payload.messages = trimMessages(payload.messages, limits);
+    if (!payload.messages) {
+      return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
     }
-    ensureModelPrivacyInstruction(payload, { sandboxRequest });
-    const sandboxReasoningLevel = sandboxRequest && typeof payload.reasoningLevel === 'string' ? payload.reasoningLevel : null;
-    const sandboxReasoningEnabled = sandboxRequest && (
-      payload.thinking === 'enabled'
-      || (payload.thinking && typeof payload.thinking === 'object' && payload.thinking.type === 'enabled')
-      || payload.deep_thinking === true
-      || (typeof payload.reasoningLevel === 'string' && payload.reasoningLevel !== 'off')
-    );
-    const tierResult = sandboxRequest ? {
-      isDeepThinkRequest: false,
-      isCoderRequest: false,
-      modelChain: [sandboxModelId],
-      reasoningLevel: sandboxReasoningLevel,
-      reasoningEnabled: sandboxReasoningEnabled
-    } : applyTierLimits(payload, limits, clientMode);
-    if (sandboxRequest) {
-      payload.model = sandboxModelId;
-      const requestedMaxTokens = Number(payload.max_tokens);
-      payload.max_tokens = Number.isFinite(requestedMaxTokens) && requestedMaxTokens > 0
-        ? Math.min(NORMAL_MAX_TOKENS, Math.max(1, Math.floor(requestedMaxTokens)))
-        : NORMAL_MAX_TOKENS;
-    }
-    if (!sandboxRequest) {
-      payload.messages = trimMessages(payload.messages, limits, true);
-      if (!payload.messages) {
-        return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
-      }
+    ensureModelPrivacyInstruction(payload);
+    const tierResult = applyTierLimits(payload, limits, clientMode);
+    payload.messages = trimMessages(payload.messages, limits, true);
+    if (!payload.messages) {
+      return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
     }
     const { isDeepThinkRequest, isCoderRequest, reasoningEnabled: tierReasoningEnabled } = tierResult;
-    const reasoningEnabled = sandboxRequest ? sandboxReasoningEnabled : vision ? false : tierReasoningEnabled;
-    const isReasoningUpstreamRequest = !sandboxRequest && !vision && (tierResult.isDeepThinkRequest || tierReasoningEnabled);
-    const isFastReasoningRequest = !sandboxRequest && isReasoningUpstreamRequest && !visionRequested && !isCoderRequest && (tierResult.reasoningLevel === 'fast' || tierResult.reasoningLevel === 'smart');
-    const isComplexUpstreamRequest = !sandboxRequest && !vision && (tierResult.isDeepThinkRequest || tierResult.isCoderRequest || proRequested);
+    const reasoningEnabled = vision ? false : tierReasoningEnabled;
+    const isReasoningUpstreamRequest = !vision && (tierResult.isDeepThinkRequest || tierReasoningEnabled);
+    const isFastReasoningRequest = isReasoningUpstreamRequest && !visionRequested && !isCoderRequest && (tierResult.reasoningLevel === 'fast' || tierResult.reasoningLevel === 'smart');
+    const isComplexUpstreamRequest = !vision && (tierResult.isDeepThinkRequest || tierResult.isCoderRequest || proRequested);
 
-    if (vision && !sandboxRequest) {
+    if (vision) {
       const currentUserMessage = [...payload.messages].reverse().find((message) => message.role === 'user');
       if (currentUserMessage) {
         currentUserMessage.content = [{ type: 'text', text: vision.text }, ...vision.images];
@@ -1929,19 +1867,13 @@ export default {
     }
 
     const upstreamPayload = createUpstreamPayload(payload, tierResult);
-    if (sandboxRequest) {
-      delete upstreamPayload.thinking;
-      delete upstreamPayload.stream_options;
-      if (!sandboxReasoningEnabled) delete upstreamPayload.reasoning_effort;
-    }
     let omitStreamOptions = false;
     const primaryChatUrl = buildUpstreamChatUrl(rawUpstreamBase);
     const apiChatUrl = withApiSubdomain(primaryChatUrl);
     const chatUrls = isComplexUpstreamRequest && apiChatUrl && apiChatUrl !== primaryChatUrl
       ? [primaryChatUrl, apiChatUrl]
       : [primaryChatUrl];
-    const modelChain = sandboxRequest ? [sandboxModelId] : visionRequested ? VISION_MODEL_CHAIN : tierResult.modelChain;
-    const maxUpstreamAttempts = sandboxRequest ? 1 : 2;
+    const modelChain = visionRequested ? VISION_MODEL_CHAIN : tierResult.modelChain;
     const encoder = new TextEncoder();
     let activeUpstreamAttempt = null;
     let streamController = null;
@@ -2071,19 +2003,8 @@ export default {
       const attempt = startUpstreamAttempt(getAttemptTimeout(model));
       const attemptPayload = { ...requestPayload, model };
       if (omitStreamOptions) delete attemptPayload.stream_options;
-      if (sandboxRequest) {
-        delete attemptPayload.thinking;
-        if (!sandboxReasoningEnabled) {
-          delete attemptPayload.reasoning_effort;
-        } else if (!attemptPayload.reasoning_effort) {
-          attemptPayload.reasoning_effort = sandboxReasoningLevel === 'smart'
-            ? 'medium'
-            : sandboxReasoningLevel === 'diamond' ? 'high' : 'low';
-        }
-      } else {
-        if (!String(model).startsWith('deepseek') && !reasoningEnabled) delete attemptPayload.thinking;
-        if (!reasoningEnabled || !REASONING_EFFORT_MODEL_IDS.has(model)) delete attemptPayload.reasoning_effort;
-      }
+      if (!String(model).startsWith('deepseek') && !reasoningEnabled) delete attemptPayload.thinking;
+      if (!reasoningEnabled || !REASONING_EFFORT_MODEL_IDS.has(model)) delete attemptPayload.reasoning_effort;
       let response = null;
       try {
         response = await Promise.race([
@@ -2227,7 +2148,7 @@ export default {
       const excludedModels = new Set();
       let reasoningStates = createReasoningStates();
       let lastError = null;
-      for (let attemptNumber = 0; attemptNumber < maxUpstreamAttempts; attemptNumber += 1) {
+      for (let attemptNumber = 0; attemptNumber < 2; attemptNumber += 1) {
         if (reasoningDeadline && Date.now() >= reasoningDeadline) throw createReasoningTimeout();
         reasoningStates = createReasoningStates();
         let receivedChunk = false;
@@ -2287,7 +2208,7 @@ export default {
               error.code = 'EMPTY_RESPONSE';
               throw error;
             }
-            if (!receivedUsage && !sandboxRequest) {
+            if (!receivedUsage) {
               const fallbackUsage = estimateUsageFromCharacters(
                 getRequestUsageCharacters(upstreamPayload.messages),
                 streamedOutputCharacters
@@ -2313,12 +2234,11 @@ export default {
             error.code = 'EMPTY_RESPONSE';
             throw error;
           }
-          if (!sandboxRequest && (!responsePayload.usage || typeof responsePayload.usage !== 'object')) {
+          if (!responsePayload.usage || typeof responsePayload.usage !== 'object') {
             responsePayload.usage = estimateResponseUsage(upstreamPayload, responsePayload);
           }
           responsePayload = filterStreamPayloadBrands(responsePayload, reasoningEnabled);
-          const serializedResponse = filterThirdPartyAiBrands(JSON.stringify(responsePayload));
-          enqueueText(`data: ${sandboxRequest ? serializedResponse : JSON.stringify(serializedResponse)}\n\n`);
+          enqueueText(`data: ${JSON.stringify(filterThirdPartyAiBrands(JSON.stringify(responsePayload)))}\n\n`);
           for (const pendingPayload of flushReasoningPayloads(reasoningStates, reasoningEnabled)) {
             const filtered = filterThirdPartyAiBrands(JSON.stringify(filterStreamPayloadBrands(pendingPayload, reasoningEnabled)));
             enqueueText(`data: ${filtered}\n\n`);

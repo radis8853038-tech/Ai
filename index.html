@@ -47,7 +47,6 @@
   <link rel="stylesheet" href="redesign.css?v=10">
   <link rel="stylesheet" href="pwa.css?v=2">
   <link rel="stylesheet" href="visual-polish.css?v=1">
-  <link rel="stylesheet" href="sandbox.css?v=1">
 </head>
 <body>
   <a class="skip-link" href="#conversation" data-i18n="Перейти к диалогу">Перейти к диалогу</a>
@@ -188,7 +187,6 @@
               <button type="button" role="menuitem" data-profile-action="playground"><span aria-hidden="true">💻</span><span data-i18n="Песочница кода">Песочница кода</span></button>
               <button type="button" role="menuitem" data-profile-action="code-lab"><span aria-hidden="true">🧪</span><span data-i18n="Code Lab">Code Lab</span></button>
               <button type="button" role="menuitem" data-profile-action="code-studio"><span aria-hidden="true">🛠️</span><span data-i18n="Code Studio">Code Studio</span></button>
-              <button type="button" role="menuitem" data-profile-action="model-sandbox"><span aria-hidden="true">🧪</span><span>Песочница моделей</span></button>
               <button type="button" role="menuitem" data-profile-action="limits"><span aria-hidden="true">📊</span><span data-i18n="Лимиты тарифа Free">Лимиты тарифа Free</span></button>
               <button type="button" role="menuitem" data-profile-action="buy-plan" class="profile-buy-button"><span aria-hidden="true">💎</span><span data-i18n="Купить тариф">Купить тариф</span></button>
               <button type="button" role="menuitem" data-profile-action="memory"><span aria-hidden="true">🧠</span><span id="profile-menu-memory-label">🧠 Память о пользователе (0)</span></button>
@@ -1065,37 +1063,6 @@
     </section>
   </div>
 
-  <div class="model-sandbox" id="model-sandbox" role="dialog" aria-modal="true" aria-labelledby="model-sandbox-title" hidden>
-    <header class="model-sandbox-header">
-      <button class="model-sandbox-close" id="model-sandbox-close" type="button" aria-label="Закрыть песочницу">✕</button>
-      <div class="model-sandbox-heading">
-        <span>Quasar · Internal</span>
-        <h2 id="model-sandbox-title">🧪 Песочница моделей</h2>
-      </div>
-      <div class="model-sandbox-header-controls">
-        <label for="model-sandbox-model">Модель</label>
-        <select id="model-sandbox-model" aria-label="Модель песочницы"></select>
-        <div class="model-sandbox-total">Потрачено в этой сессии: <strong id="model-sandbox-total">0.00000 ₽</strong></div>
-        <button class="model-sandbox-clear" id="model-sandbox-clear" type="button">Очистить чат песочницы</button>
-      </div>
-    </header>
-    <div class="model-sandbox-messages" id="model-sandbox-messages" aria-live="polite"></div>
-    <form class="model-sandbox-composer" id="model-sandbox-form">
-      <div class="model-sandbox-attachment-preview" id="model-sandbox-attachment-preview" hidden>
-        <span id="model-sandbox-attachment-name"></span>
-        <button id="model-sandbox-remove-attachment" type="button">Удалить</button>
-      </div>
-      <div class="model-sandbox-input-row">
-        <button class="model-sandbox-attach" id="model-sandbox-attach" type="button">📷 Прикрепить фото</button>
-        <input id="model-sandbox-file" type="file" accept="image/*" hidden>
-        <textarea id="model-sandbox-input" rows="2" placeholder="Сообщение для выбранной модели" aria-label="Сообщение для выбранной модели"></textarea>
-        <button class="model-sandbox-send" id="model-sandbox-send" type="submit">Отправить</button>
-      </div>
-      <div class="model-sandbox-hint" id="model-sandbox-hint"></div>
-      <div class="model-sandbox-status" id="model-sandbox-status" role="status"></div>
-    </form>
-  </div>
-
   <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/lib/common.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/katex@0.16.11/dist/katex.min.js'"></script>
@@ -1103,9 +1070,8 @@
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
-  <script defer src="sandbox.js?v=6"></script>
   <script defer src="code-tools.js?v=1"></script>
-  <script defer src="app.js?v=152"></script>
+  <script defer src="app.js?v=153"></script>
   <script defer src="code-lab.js?v=2"></script>
   <script defer src="code-studio.js?v=5"></script>
 </body>
