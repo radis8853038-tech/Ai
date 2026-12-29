@@ -5009,12 +5009,16 @@ body{display:grid;place-items:center;padding:24px}
     return createPreviewDocument(html, `${PREVIEW_CSS_DEMO_CSS}\n${css}`, js);
   }
 
+  function normalizeCodeBlockText(text) {
+    return String(text || '').replace(/(?:\r?\n[ \t]*)+$/, '\n');
+  }
+
   function getPreviewBlockContent(block) {
     const code = block.querySelector('code');
     const pre = block.querySelector('pre');
     const codeText = code ? code.textContent || '' : '';
     const raw = codeText.trim() ? codeText : pre ? pre.textContent || '' : codeText;
-    return raw.replace(/^\s*```[^\n]*\n/, '').replace(/\n```\s*$/, '');
+    return normalizeCodeBlockText(raw.replace(/^\s*```[^\n]*\n/, '').replace(/\n```\s*$/, ''));
   }
 
   function getPreviewBlockLanguage(block, content) {
@@ -6194,8 +6198,13 @@ body{display:grid;place-items:center;padding:24px}
       const languageClass = code ? Array.from(code.classList).find((name) => name.startsWith('language-')) : null;
       const language = (languageClass ? languageClass.replace('language-', '') : 'code').toLowerCase();
       const displayLanguage = CODE_LANGUAGE_LABELS[language] || language.toUpperCase();
-      const codeText = code ? code.textContent || '' : pre.textContent || '';
-      const lineCount = codeText ? codeText.replace(/\n$/, '').split('\n').length : 0;
+      const rawCodeText = code ? code.textContent || '' : pre.textContent || '';
+      const codeText = normalizeCodeBlockText(rawCodeText);
+      if (codeText !== rawCodeText) {
+        if (code) code.textContent = codeText;
+        else pre.textContent = codeText;
+      }
+      const lineCount = codeText.trim() ? codeText.replace(/\n$/, '').split('\n').length : 0;
       const key = codeBlockStateKey(messageId, index);
       const defaultExpanded = lineCount <= 35;
       const state = key
