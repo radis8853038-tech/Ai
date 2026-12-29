@@ -442,9 +442,12 @@
               <div class="mode-switch composer-modes reasoning-level-switch" role="group" aria-label="Рассуждение и поиск" data-i18n-aria-label="Рассуждение и поиск">
                 <div class="reasoning-menu-picker">
                   <button class="mode-button reasoning-menu-button" id="reasoning-menu-button" type="button" aria-label="Рассуждение" data-i18n-aria-label="Рассуждение" aria-haspopup="menu" aria-expanded="false" aria-controls="reasoning-menu">
-                    <span class="mode-emoji" aria-hidden="true">🧠</span><span class="mode-label" data-i18n="Рассуждение">Рассуждение</span><i class="reasoning-chevron" data-lucide="chevron-up" aria-hidden="true"></i>
+                    <span class="mode-emoji" aria-hidden="true">🧠</span><span class="mode-label" data-i18n="Рассуждение">Рассуждение</span><span class="reasoning-state-label" id="reasoning-state-label" aria-live="polite"></span><i class="reasoning-chevron" data-lucide="chevron-up" aria-hidden="true"></i>
                   </button>
-                  <div class="reasoning-menu" id="reasoning-menu" role="menu" aria-label="Глубина интеллекта" data-i18n-aria-label="Глубина интеллекта" hidden>
+                  <div class="reasoning-menu" id="reasoning-menu" role="menu" aria-label="Режим рассуждения" data-i18n-aria-label="Режим рассуждения" hidden>
+                    <button class="mode-button reasoning-level-button reasoning-level-off" type="button" role="menuitemradio" data-reasoning-level="off" aria-label="Выкл" data-i18n-aria-label="Выкл" aria-checked="false">
+                      <span class="mode-emoji" aria-hidden="true">⏻</span><span class="mode-label" data-i18n="Выкл">Выкл</span>
+                    </button>
                     <button class="mode-button reasoning-level-button" type="button" role="menuitemradio" data-reasoning-level="fast" aria-label="Быстрый" data-i18n-aria-label="Быстрый" aria-checked="true">
                       <span class="mode-emoji" aria-hidden="true">⚡</span><span class="mode-label" data-i18n="Быстрый">Быстрый</span>
                     </button>

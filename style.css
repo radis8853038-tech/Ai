@@ -16380,6 +16380,29 @@ html[data-theme="light"] #chat-form .reasoning-level-button[data-reasoning-level
   gap: 6px;
 }
 
+#chat-form .reasoning-state-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+#chat-form .reasoning-menu-button.active .reasoning-state-label {
+  border-color: rgba(167, 139, 250, 0.35);
+  color: var(--violet);
+}
+
+html[data-theme="light"] #chat-form .reasoning-menu-button.active .reasoning-state-label {
+  border-color: rgba(109, 40, 217, 0.25);
+  color: #6d28d9;
+}
+
 #chat-form .reasoning-chevron {
   width: 14px;
   height: 14px;

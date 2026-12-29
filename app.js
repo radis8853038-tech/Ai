@@ -241,10 +241,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
   };
   const REASONING_LEVEL_CONFIG = {
-    fast: { label: '⚡ Быстрый' },
-    smart: { label: '🧠 Умный' },
-    diamond: { label: '💎 Бриллиант' }
+    off: { label: 'Выкл', statusLabel: 'Выкл', enabled: false },
+    fast: { label: '⚡ Быстрый', statusLabel: 'Быстрый', enabled: true },
+    smart: { label: '🧠 Умный', statusLabel: 'Умный', enabled: true },
+    diamond: { label: '💎 Бриллиант', statusLabel: 'Бриллиант', enabled: true }
   };
+  function isReasoningEnabled(level = reasoningLevel) {
+    return Boolean(REASONING_LEVEL_CONFIG[level] && REASONING_LEVEL_CONFIG[level].enabled);
+  }
   const MODEL_CONFIG = {
     v1: {
       label: 'Quasar v1.0',
@@ -613,6 +617,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Глубокое мышление': 'DeepThink',
     'Глубина интеллекта': 'Intelligence depth',
     'Рассуждение': 'Reasoning',
+    'Режим рассуждения': 'Reasoning mode',
+    'Вкл': 'On',
+    'Выкл': 'Off',
     'Рассуждение и поиск': 'Reasoning and search',
     'Быстрый': 'Fast',
     'Умный': 'Smart',
@@ -1163,6 +1170,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     siteReaderToggle: $('site-reader-toggle'),
     reasoningMenuButton: $('reasoning-menu-button'),
     reasoningMenu: $('reasoning-menu'),
+    reasoningStateLabel: $('reasoning-state-label'),
     attachmentPreview: $('attachment-preview'),
     localProjectNotice: $('local-project-notice'),
     localProjectNoticeText: $('local-project-notice-text'),
@@ -2347,7 +2355,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
             compressed: message.compressed === true,
             compressedContent: String(message.compressedContent || ''),
             finishReason: typeof message.finishReason === 'string' && message.finishReason ? message.finishReason : null,
-            mode: message.mode === 'think' || (!message.mode && message.finishReason === 'length') ? 'think' : 'quick',
+            mode: message.reasoningLevel === 'off' ? 'quick' : message.mode === 'think' || (!message.mode && message.finishReason === 'length') ? 'think' : 'quick',
             reasoningLevel: REASONING_LEVEL_CONFIG[message.reasoningLevel]
               ? message.reasoningLevel
               : message.mode === 'think' || (!message.mode && message.finishReason === 'length') ? 'diamond' : 'fast',
@@ -2373,6 +2381,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let currentMode = readStorage(STORAGE.mode, 'quick') === 'think' ? 'think' : 'quick';
   let reasoningLevel = readStorage(STORAGE.reasoningLevel, currentMode === 'think' ? 'diamond' : 'fast');
   if (!REASONING_LEVEL_CONFIG[reasoningLevel]) reasoningLevel = currentMode === 'think' ? 'diamond' : 'fast';
+  currentMode = reasoningLevel === 'diamond' ? 'think' : 'quick';
   let siteReaderEnabled = WEB_SEARCH_ENABLED && readStorage(STORAGE.siteReader, false) === true;
   let currentLanguage = readStorage(STORAGE.language, 'ru') === 'en' ? 'en' : 'ru';
   let selectedModel = readStorage(STORAGE.model, 'v1') === 'coder' ? 'coder' : 'v1';
@@ -2864,6 +2873,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         if (REASONING_LEVEL_CONFIG[settingsData.settings.defaultReasoningLevel]) reasoningLevel = settingsData.settings.defaultReasoningLevel;
         else if (settingsData.settings.defaultMode === 'think') reasoningLevel = 'diamond';
         else if (settingsData.settings.defaultMode === 'quick' && reasoningLevel === 'diamond') reasoningLevel = 'fast';
+        currentMode = reasoningLevel === 'diamond' ? 'think' : 'quick';
         appSettings = base;
       } else if (ownerChanged) {
         appSettings = { ...DEFAULT_SETTINGS };
@@ -2885,6 +2895,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       else if (preferences.mode === 'think') reasoningLevel = 'diamond';
       else if (preferences.mode === 'quick' && reasoningLevel === 'diamond') reasoningLevel = 'fast';
       else if (ownerChanged) reasoningLevel = currentMode === 'think' ? 'diamond' : 'fast';
+      currentMode = reasoningLevel === 'diamond' ? 'think' : 'quick';
       if (preferences.model === 'v1' || preferences.model === 'coder') selectedModel = preferences.model;
       else if (ownerChanged) selectedModel = 'v1';
       if (preferences.language === 'ru' || preferences.language === 'en') currentLanguage = preferences.language;
@@ -5502,16 +5513,23 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function renderReasoningLevel() {
+    const config = REASONING_LEVEL_CONFIG[reasoningLevel] || REASONING_LEVEL_CONFIG.off;
+    const enabled = isReasoningEnabled(reasoningLevel);
+    const status = enabled ? `${t('Вкл')} · ${t(config.statusLabel || config.label)}` : t(config.statusLabel || config.label);
     document.querySelectorAll('[data-reasoning-level]').forEach((button) => {
       const active = button.dataset.reasoningLevel === reasoningLevel;
       button.classList.toggle('active', active);
       button.setAttribute('aria-checked', String(active));
     });
     if (refs.reasoningMenuButton) {
-      const label = `${t('Рассуждение')}: ${REASONING_LEVEL_CONFIG[reasoningLevel].label}`;
+      const label = `${t('Рассуждение')}: ${status}`;
       refs.reasoningMenuButton.setAttribute('aria-label', label);
       refs.reasoningMenuButton.title = label;
+      refs.reasoningMenuButton.classList.toggle('active', enabled);
+      refs.reasoningMenuButton.setAttribute('aria-pressed', String(enabled));
+      refs.reasoningMenuButton.dataset.reasoningState = reasoningLevel;
     }
+    if (refs.reasoningStateLabel) refs.reasoningStateLabel.textContent = status;
   }
 
   function renderMode() {
@@ -8837,9 +8855,10 @@ body{display:grid;place-items:center;padding:24px}
 
   function setMode(mode) {
     if (isGenerating || !MODE_CONFIG[mode]) return;
+    const previousMode = currentMode;
     currentMode = mode;
     if (mode === 'think') reasoningLevel = 'diamond';
-    else if (reasoningLevel === 'diamond') reasoningLevel = 'fast';
+    else if (reasoningLevel === 'diamond' || previousMode === 'think') reasoningLevel = 'off';
     writeStorage(STORAGE.mode, currentMode);
     writeStorage(STORAGE.reasoningLevel, reasoningLevel);
     renderMode();
@@ -9831,10 +9850,10 @@ body{display:grid;place-items:center;padding:24px}
     return fitted.join('\n\n').slice(0, maxCharacters);
   }
 
-  function getDynamicContext(chat, { model = selectedModel, language = currentLanguage, mode = currentMode, continuation = false } = {}) {
+  function getDynamicContext(chat, { model = selectedModel, language = currentLanguage, mode = currentMode, reasoningLevel: level = reasoningLevel, continuation = false } = {}) {
     const role = activePromptRole && PROMPT_ROLES[activePromptRole];
     const roleInstruction = role ? (language === 'en' ? role.instruction.en : role.instruction.ru) : '';
-    const thinkInstruction = mode === 'think' ? getDeepThinkTokenRule(language) : '';
+    const thinkInstruction = mode === 'think' && isReasoningEnabled(level) ? getDeepThinkTokenRule(language) : '';
     const lastUserMessage = chat && Array.isArray(chat.messages)
       ? [...chat.messages].reverse().find((message) => message.role === 'user')
       : null;
@@ -9943,6 +9962,7 @@ body{display:grid;place-items:center;padding:24px}
           ? regenerationMessage.reasoningLevel
           : regenerationMessage.mode === 'think' ? 'diamond' : 'fast'
         : reasoningLevel;
+    const requestReasoningEnabled = isReasoningEnabled(requestReasoningLevel);
     const requestLanguage = isContinuation || isRegeneration
       ? (continuationMessage || regenerationMessage).language || currentLanguage
       : currentLanguage;
@@ -10007,11 +10027,11 @@ body{display:grid;place-items:center;padding:24px}
     if (!isContinuation && !isRegeneration) chat.messages.push(assistantMessage);
     chat.updatedAt = Date.now();
     if (!isContinuation) assistantMessage.stats = null;
-    const state = createStreamState(chat, assistantMessage, isContinuation, Boolean(REASONING_LEVEL_CONFIG[requestReasoningLevel]));
+    const state = createStreamState(chat, assistantMessage, isContinuation, requestReasoningEnabled);
     state.requestStartedPerf = requestStartedPerf;
     state.requestStartedAt = requestStartedAt;
     state.titleTagPending = titleInstruction === true;
-    const isComplexRequest = Boolean(REASONING_LEVEL_CONFIG[requestReasoningLevel]) || requestMode === 'think' || requestSelectedModel === 'coder';
+    const isComplexRequest = requestReasoningEnabled || requestMode === 'think' || requestSelectedModel === 'coder';
     state.streamStallTimeoutMs = isComplexRequest ? COMPLEX_STREAM_STALL_TIMEOUT_MS : STREAM_STALL_TIMEOUT_MS;
     state.initialStreamStallTimeoutMs = isComplexRequest ? COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS : INITIAL_STREAM_STALL_TIMEOUT_MS;
     const initialContent = state.content;
@@ -10023,7 +10043,7 @@ body{display:grid;place-items:center;padding:24px}
     const requestModel = userMessageImages.length ? QUASAR_MODEL_VISION : assistantMessage.model;
     const baseSystemPrompt = getSystemPrompt({ model: requestSelectedModel, language: requestLanguage, mode: requestMode });
     const systemPrompt = titleInstruction ? `${baseSystemPrompt}\n\n${CHAT_TITLE_INSTRUCTION}` : baseSystemPrompt;
-    const requestContextOptions = { model: requestSelectedModel, language: requestLanguage, mode: requestMode };
+    const requestContextOptions = { model: requestSelectedModel, language: requestLanguage, mode: requestMode, reasoningLevel: requestReasoningLevel };
     const budgetMessage = [...chat.messages].reverse().find((message) => message.role === 'user') || null;
     if (budgetMessage) {
       const { notices } = prepareUserInputForApi(budgetMessage);
@@ -10198,7 +10218,7 @@ body{display:grid;place-items:center;padding:24px}
           messages: requestMessages,
           stream: true,
           max_tokens: NORMAL_MAX_TOKENS,
-          thinking: { type: requestReasoningLevel === 'diamond' ? 'enabled' : 'disabled' },
+          thinking: { type: requestReasoningEnabled ? 'enabled' : 'disabled' },
           temperature: getRequestTemperature(requestMode, requestSelectedModel),
           ...(requestSelectedModel === 'coder' ? { coder: true } : {}),
           ...(requestReasoningLevel === 'diamond' ? { deep_thinking: true } : {})
