@@ -1,6 +1,8 @@
 (() => {
   const STORAGE_KEY = 'quasar_model_sandbox_v1';
   const ENDPOINT = 'https://myquasar.ru/v1/chat/completions';
+  const DEFAULT_MODEL_ID = 'gpt-6-luna-route-2';
+  const FORMER_DEFAULT_MODEL_ID = 'gpt-5-6-luna';
   const MODELS = Object.freeze([
     { id: 'gpt-5-6-luna', label: 'GPT-5.6 Luna', priceIn: 10, priceOut: 10, vision: true },
     { id: 'gpt-6-luna-route-2', label: 'GPT-6 Luna · Route 2', priceIn: 8, priceOut: 8, vision: true },
@@ -17,7 +19,7 @@
   ].map((model) => Object.freeze(model)));
   const modelById = new Map(MODELS.map((model) => [model.id, model]));
   const state = {
-    selectedModelId: MODELS[0].id,
+    selectedModelId: DEFAULT_MODEL_ID,
     messages: [],
     totalCost: 0,
     pendingImage: null,
@@ -37,7 +39,7 @@
   }
 
   function selectedModel() {
-    return getModel(state.selectedModelId) || MODELS[0];
+    return getModel(state.selectedModelId) || getModel(DEFAULT_MODEL_ID);
   }
 
   function estimateTokens(value) {
@@ -113,10 +115,29 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw);
-      if (saved && modelById.has(saved.selectedModelId)) state.selectedModelId = saved.selectedModelId;
-      if (saved && Number.isFinite(Number(saved.totalCost)) && Number(saved.totalCost) >= 0) state.totalCost = Number(saved.totalCost);
       if (saved && Array.isArray(saved.messages)) {
         state.messages = saved.messages.map(normalizeMessage).filter(Boolean);
+      }
+      let migratedFormerDefault = false;
+      if (saved && modelById.has(saved.selectedModelId)) {
+        const savedModelId = saved.selectedModelId;
+        const hasSuccessfulResponse = state.messages.some((entry) =>
+          entry.role === 'assistant' &&
+          entry.modelId === savedModelId &&
+          !entry.error &&
+          Boolean(entry.content || entry.reasoning)
+        );
+        if (savedModelId === FORMER_DEFAULT_MODEL_ID && !hasSuccessfulResponse) {
+          state.selectedModelId = DEFAULT_MODEL_ID;
+          migratedFormerDefault = true;
+        } else {
+          state.selectedModelId = savedModelId;
+        }
+      }
+      if (saved && Number.isFinite(Number(saved.totalCost)) && Number(saved.totalCost) >= 0) state.totalCost = Number(saved.totalCost);
+      if (migratedFormerDefault) {
+        setStatus(`Предыдущий выбор модели был недоступен. Выбрана модель ${getModel(DEFAULT_MODEL_ID).label}.`, 'info');
+        saveState();
       }
     } catch (error) {}
   }
