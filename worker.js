@@ -12,7 +12,7 @@ const SSE_HEARTBEAT_INTERVAL_MS = 5000;
 const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 12000;
 const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
 const REASONING_DEADLINE_MS = 30000;
-const FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS = 5000;
+const FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS = 10000;
 const SANDBOX_MODELS = new Map([
   ['gpt-5-6-luna', { priceIn: 10, priceOut: 10, vision: true }],
   ['gpt-6-luna-route-2', { priceIn: 8, priceOut: 8, vision: true }],
@@ -977,23 +977,30 @@ function getResponseUsageCharacters(payload) {
   if (!payload || typeof payload !== 'object') return 0;
   const choices = Array.isArray(payload.choices) ? payload.choices : [];
   let characters = 0;
-  const collect = (value) => {
-    if (value === null || value === undefined) return;
-    characters += messageContentText(value).length;
+  const collectContainer = (container) => {
+    if (!container || typeof container !== 'object') return;
+    for (const field of ['content', 'text']) {
+      const value = container[field];
+      if (typeof value === 'string') characters += value.length;
+      else if (Array.isArray(value)) characters += messageContentText(value).length;
+    }
+    for (const field of REASONING_FIELDS) {
+      characters += extractReasoningText(container[field]).length;
+    }
   };
   choices.forEach((choice) => {
     const delta = choice && (choice.delta || choice.message);
-    if (delta && typeof delta === 'object') {
-      collect(delta.content);
-      collect(delta.text);
-      collect(delta.reasoning_content);
-      collect(delta.reasoning);
-    }
+    if (delta && typeof delta === 'object') collectContainer(delta);
+    else if (choice && typeof choice === 'object') collectContainer(choice);
   });
-  if (!choices.length && payload.delta && typeof payload.delta === 'object') {
-    collect(payload.delta.content);
-    collect(payload.delta.reasoning_content);
-    collect(payload.delta.reasoning);
+  if (!choices.length) {
+    if (payload.delta && typeof payload.delta === 'object') collectContainer(payload.delta);
+    collectContainer(payload);
+  } else {
+    for (const field of REASONING_FIELDS) {
+      characters += extractReasoningText(payload[field]).length;
+    }
+    if (characters === 0) collectContainer(payload);
   }
   return characters;
 }
@@ -1148,15 +1155,31 @@ function mergeReasoning(existing, addition) {
   return left + right;
 }
 
-function normalizeReasoningContainer(container, allowReasoning, state) {
-  if (!container || typeof container !== 'object') return;
-  let explicitReasoning = '';
+function extractReasoningText(value) {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.map(extractReasoningText).filter(Boolean).join('');
+  if (value && typeof value === 'object') {
+    return ['text', 'content', 'reasoning', 'reasoning_content', 'thought', 'thinking', 'reasoningText']
+      .map((field) => extractReasoningText(value[field]))
+      .filter(Boolean)
+      .join('');
+  }
+  return '';
+}
+
+function takeReasoningFields(container, allowReasoning) {
+  let reasoning = '';
   for (const field of REASONING_FIELDS) {
-    if (typeof container[field] === 'string' && container[field]) {
-      explicitReasoning = mergeReasoning(explicitReasoning, container[field]);
-    }
+    const text = extractReasoningText(container[field]);
+    if (text) reasoning = mergeReasoning(reasoning, text);
     delete container[field];
   }
+  return allowReasoning ? reasoning : '';
+}
+
+function normalizeReasoningContainer(container, allowReasoning, state) {
+  if (!container || typeof container !== 'object') return;
+  const explicitReasoning = takeReasoningFields(container, allowReasoning);
   let tagReasoning = '';
   if (typeof container.content === 'string') {
     const split = splitThinkContent(container.content, state);
@@ -1173,6 +1196,8 @@ function normalizeReasoningContainer(container, allowReasoning, state) {
 
 function normalizeReasoningPayload(payload, allowReasoning, states = createReasoningStates()) {
   if (!payload || typeof payload !== 'object') return payload;
+  const rootReasoning = takeReasoningFields(payload, allowReasoning);
+  if (rootReasoning) payload.reasoning_content = rootReasoning;
   if (payload.delta && typeof payload.delta === 'object') {
     normalizeReasoningContainer(payload.delta, allowReasoning, states.root);
   }
@@ -1989,9 +2014,11 @@ export default {
       if (activeUpstreamAttempt === attempt) attempt.timeoutId = null;
     };
     const getAttemptTimeout = (model) => {
-      const attemptTimeout = isComplexUpstreamRequest
-        ? COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS
-        : model === DEFAULT_MODEL ? PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS : UPSTREAM_ATTEMPT_TIMEOUT_MS;
+      const attemptTimeout = isFastReasoningRequest
+        ? FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS
+        : isComplexUpstreamRequest
+          ? COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS
+          : model === DEFAULT_MODEL ? PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS : UPSTREAM_ATTEMPT_TIMEOUT_MS;
       if (isReasoningUpstreamRequest) {
         const remaining = reasoningDeadline - Date.now();
         if (remaining <= 0) throw createReasoningTimeout();

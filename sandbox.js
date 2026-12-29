@@ -325,6 +325,18 @@
     });
   }
 
+  function normalizeReasoningValue(value) {
+    if (typeof value === 'string') return value;
+    if (Array.isArray(value)) return value.map(normalizeReasoningValue).filter(Boolean).join('');
+    if (value && typeof value === 'object') {
+      return ['text', 'content', 'reasoning', 'reasoning_content', 'thought', 'thinking', 'reasoningText']
+        .map((field) => normalizeReasoningValue(value[field]))
+        .filter(Boolean)
+        .join('');
+    }
+    return '';
+  }
+
   function processPayload(payload, result, onPatch) {
     if (typeof payload === 'string') {
       try {
@@ -347,9 +359,11 @@
     if (usage) result.usage = usage;
     const choice = Array.isArray(payload.choices) ? payload.choices[0] : null;
     const delta = choice && (choice.delta || choice.message) ? choice.delta || choice.message : payload.delta || {};
-    const reasoning = delta.reasoning_content ?? delta.reasoning ?? choice?.reasoning_content ?? choice?.reasoning ?? payload.reasoning_content ?? payload.reasoning;
+    const reasoningValue = delta.reasoning_content ?? delta.reasoning ?? delta.thought ?? delta.thinking ?? delta.reasoningText
+      ?? choice?.reasoning_content ?? choice?.reasoning ?? choice?.thought ?? choice?.thinking ?? choice?.reasoningText
+      ?? payload.reasoning_content ?? payload.reasoning ?? payload.thought ?? payload.thinking ?? payload.reasoningText;
     const content = delta.content ?? delta.text ?? choice?.text ?? payload.content;
-    const reasoningText = reasoning === undefined || reasoning === null ? '' : String(reasoning);
+    const reasoningText = reasoningValue === undefined || reasoningValue === null ? '' : normalizeReasoningValue(reasoningValue);
     const contentText = content === undefined || content === null ? '' : String(content);
     if (reasoningText) result.reasoning += reasoningText;
     if (contentText) result.content += contentText;
