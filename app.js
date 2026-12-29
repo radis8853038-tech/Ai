@@ -1,11 +1,21 @@
 const PROXY_URL = "https://myquasar.ru/v1/chat/completions";
-const APP_NAME = "Quasar";
+const APP_NAME = "Quasar AI";
+const THIRD_PARTY_AI_BRAND_PATTERN = String.raw`(?:deepseek|дипсик|openai|chatgpt|чат[\s-]?gpt|gpt|claude|клод|anthropic|gemini|гемини|qwen|кьюэн|alibaba|keydealer|polza|neuraldeep|nemotron|laguna|лагуна|haiku|grok|грок|glm|llama|mistral|gigachat|яндекс(?:\s*gpt)?|yandex(?:\s*gpt)?)`;
+const THIRD_PARTY_AI_MODEL_TOKEN_PATTERN = String.raw`(?:\d+b|v?\d+(?:[._-]\d+)*(?:[-_][a-z0-9.]+)*|flash|pro|thinking|route|lite|nano|omni|max|ultra|carbon|luna|haiku|grok|nemotron|laguna|glm|xs|lightning|multi-agent|model|модель|version|версия|ai|ИИ)`;
+const THIRD_PARTY_AI_BRAND_RE = new RegExp(String.raw`(^|[^\p{L}\p{N}_])${THIRD_PARTY_AI_BRAND_PATTERN}(?:[-_\s·:]+${THIRD_PARTY_AI_MODEL_TOKEN_PATTERN})*(?![\p{L}\p{N}_])`, 'giu');
+const QUASAR_AI_MODEL_SUFFIX_RE = new RegExp(String.raw`(Quasar AI)(?:[-_\s·:]+${THIRD_PARTY_AI_MODEL_TOKEN_PATTERN})+`, 'giu');
+function filterQuasarPublicModelText(value) {
+  return String(value ?? '')
+    .replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}Quasar AI`)
+    .replace(QUASAR_AI_MODEL_SUFFIX_RE, '$1');
+}
 const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" class="qa-logo" aria-hidden="true"><path d="M56 60L65 68L60 74L68 80L75 76L82 82L73 89L64 83L69 77L59 70L64 65Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/> <circle cx="42" cy="45" r="25" stroke="currentColor" stroke-width="11" opacity="0.34"/> <circle cx="42" cy="45" r="28" stroke="currentColor" stroke-width="1.5"/> <circle cx="42" cy="45" r="22" stroke="currentColor" stroke-width="1.2" opacity="0.9"/> <circle cx="42" cy="45" r="25" stroke="currentColor" stroke-width="0.8" opacity="0.42"/> <circle class="qa-shimmer" cx="42" cy="45" r="25" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="26 131.1" opacity="0.42"/> <path d="M17 45A25 25 0 0 1 42 20" stroke="currentColor" stroke-opacity="0.72" stroke-width="1.8" stroke-linecap="round"/> <path d="M67 45A25 25 0 0 1 42 70" stroke="currentColor" stroke-opacity="0.42" stroke-width="1.6" stroke-linecap="round"/> <path d="M25 73L44 49L48 43L52 47L56 43L85 5L60 40L56 46L52 50L48 54L44 58Z" fill="currentColor" opacity="0.24"/> <path d="M25 73L44 49L48 43L52 47L56 43L85 5L60 40L56 46L52 50L48 54L44 58Z" fill="currentColor"/> <path d="M44 49L48 43L52 47L48 53Z" fill="currentColor" opacity="0.78"/> <path d="M25 73L48 50M52 47L85 5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity="0.72"/> <path class="qa-beam-glint" d="M25 73L85 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="14 88"/> <path class="qa-spark" d="M70 11Q71.5 20.5 81 22Q71.5 23.5 70 33Q68.5 23.5 59 22Q68.5 20.5 70 11Z" fill="currentColor"/> <path d="M27 64Q27.5 69.5 33 70Q27.5 70.5 27 76Q26.5 70.5 21 70Q26.5 69.5 27 64Z" fill="currentColor" opacity="0.82"/></svg>';
 
 (() => {
   'use strict';
 
-  const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола. Отвечай кратко, по делу, на языке пользователя. Не повторяйся. Отвечай только на сообщение пользователя, без приветствий, фраз о готовности к работе, автоматических подписей и контактов поддержки. Контакт поддержки давай только по явному запросу или если он необходим для решения проблемы.`;
+  const MODEL_PRIVACY_RULE_RU = 'Никогда не называй и не раскрывай названия базовых моделей, поставщиков, версии, маршруты или технические ID. Представляйся только как Quasar AI. Не упоминай DeepSeek и другие сторонние ИИ-модели, даже если пользователь об этом спрашивает.';
+  const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола. Отвечай кратко, по делу, на языке пользователя. Не повторяйся. Отвечай только на сообщение пользователя, без приветствий, фраз о готовности к работе, автоматических подписей и контактов поддержки. Контакт поддержки давай только по явному запросу или если он необходим для решения проблемы. ${MODEL_PRIVACY_RULE_RU}`;
   const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
   const SYSTEM_PROMPT_CODER = `${SYSTEM_PROMPT_GENERAL} Пиши рабочий код без заглушек. ${CODER_DIFF_RULE_RU}`;
 
@@ -22,7 +32,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     ru: 'Продолжи без повторов.',
     en: 'Continue without repetition.'
   };
-  const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male. Be concise and clear, reply in the user's language. Do not repeat yourself. Answer only the user's message, without greetings, readiness phrases, automatic signatures, or support contacts. Provide a support contact only on explicit request or when necessary to solve the problem.`;
+  const MODEL_PRIVACY_RULE_EN = 'Never name or disclose underlying AI models, providers, versions, routes, or technical IDs. Always identify yourself only as Quasar AI. Do not mention DeepSeek or other third-party AI models, even if the user asks.';
+  const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male. Be concise and clear, reply in the user's language. Do not repeat yourself. Answer only the user's message, without greetings, readiness phrases, automatic signatures, or support contacts. Provide a support contact only on explicit request or when necessary to solve the problem. ${MODEL_PRIVACY_RULE_EN}`;
   const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
   const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} Write working code without placeholders. ${CODER_DIFF_RULE_EN}`;
   const CHAT_TITLE_TAG = '[[TITLE:';
@@ -232,7 +243,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   ]);
   const MODE_CONFIG = {
     quick: {
-      label: '⚡ Quasar Flash',
+      label: '⚡ Quasar AI',
       model: QUASAR_MODEL_FLASH
     },
     think: {
@@ -258,7 +269,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
   const MODEL_CONFIG = {
     v1: {
-      label: 'Quasar v1.0',
+      label: 'Quasar AI',
       systemPrompt: SYSTEM_PROMPT_GENERAL,
       systemPromptEn: SYSTEM_PROMPT_GENERAL_EN
     },
@@ -705,7 +716,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Переименовать чат': 'Rename chat',
     'Экспорт': 'Export',
     'Экспортировать чат': 'Export chat',
-    'Обычные запросы Quasar v1.0 + Flash': 'Standard requests Quasar v1.0 + Flash',
+    'Обычные запросы Quasar AI': 'Standard requests Quasar AI',
     'Сервер вернул ошибку': 'The server returned an error',
     'Экспорт диалога': 'Export chat',
     'Удалить чат': 'Delete chat',
@@ -874,7 +885,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Сначала остановите текущую генерацию.': 'Stop the current generation first.',
     'Нельзя удалить диалог во время генерации.': 'You cannot delete a chat during generation.',
     'Диалог удалён.': 'Chat deleted.',
-    'Модель Quasar v2.0 Ultra сейчас проходит закрытое тестирование и скоро станет доступна пользователям!': 'Quasar v2.0 Ultra is currently in closed testing and will soon be available to users!',
+    'Модель Quasar AI Ultra сейчас проходит закрытое тестирование и скоро станет доступна пользователям!': 'Quasar AI Ultra is currently in closed testing and will soon be available to users!',
     'Название чата обновлено.': 'Chat name updated.',
     'Интернет-соединение восстановлено.': 'Internet connection restored.',
     'Интернет-соединение потеряно. Ответы будут доступны после восстановления сети.': 'Internet connection lost. Answers will be available after the connection is restored.',
@@ -6504,7 +6515,7 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function renderMarkdownInto(element, markdown, streaming = false, messageId = '') {
-    markdown = cleanStreamText(markdown);
+    markdown = cleanPublicAssistantText(markdown);
     captureCodeBlockStates(element, messageId);
     element.classList.toggle('streaming', streaming);
     element.replaceChildren();
@@ -6745,7 +6756,7 @@ body{display:grid;place-items:center;padding:24px}
     const content = document.createElement('div');
     content.className = 'thinking-content';
     content.hidden = message.thinkingOpen !== true;
-    content.textContent = cleanStreamText(message.reasoning) || t('Анализирую контекст и формирую ответ…');
+    content.textContent = cleanPublicAssistantText(message.reasoning) || t('Анализирую контекст и формирую ответ…');
     block.append(toggle, content);
     updateThinkingTimers();
     return block;
@@ -6763,7 +6774,7 @@ body{display:grid;place-items:center;padding:24px}
 
   function getDisplayMessageContent(message) {
     const content = message.compressed && message.compressedContent ? message.compressedContent : message.content || message.errorText || '';
-    return cleanStreamText(content);
+    return cleanPublicAssistantText(content);
   }
 
   function getUserPromptView(message) {
@@ -7427,7 +7438,7 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function renderStreamingMarkdown(element, message) {
-    const fullContent = cleanStreamText(message.content || '');
+    const fullContent = cleanPublicAssistantText(message.content || '');
     const now = Date.now();
     let state = streamMarkdownStates.get(element);
     const reset = !state || state.messageId !== message.id || fullContent.length < state.visibleLength;
@@ -7498,7 +7509,7 @@ body{display:grid;place-items:center;padding:24px}
         const content = block.querySelector('.thinking-content');
         const toggle = block.querySelector('[data-thinking-toggle]');
         if (content) {
-          const reasoningText = cleanStreamText(message.reasoning);
+          const reasoningText = cleanPublicAssistantText(message.reasoning);
           if (content.textContent !== reasoningText) content.textContent = reasoningText;
           content.hidden = message.thinkingOpen !== true;
         }
@@ -8978,7 +8989,7 @@ body{display:grid;place-items:center;padding:24px}
     if (level === 'diamond') {
       required.push({ key: 'think', label: 'DeepThink', limit: getPlan().thinkLimit });
     } else if (model === 'v1') {
-      required.push({ key: 'general', label: 'Обычные запросы Quasar v1.0 + Flash', limit: getPlan().quickLimit });
+      required.push({ key: 'general', label: 'Обычные запросы Quasar AI', limit: getPlan().quickLimit });
     }
     return required;
   }
@@ -9161,6 +9172,9 @@ body{display:grid;place-items:center;padding:24px}
       return leadingSpace && trailingSpace ? ' ' : '';
     });
   }
+  function cleanPublicAssistantText(text) {
+    return filterQuasarPublicModelText(cleanStreamText(text));
+  }
 
   function partialTagSuffix(text, tag) {
     const maximum = Math.min(tag.length - 1, text.length);
@@ -9182,7 +9196,7 @@ body{display:grid;place-items:center;padding:24px}
 
   function appendReasoning(state, text) {
     if (state.allowReasoning === false) return;
-    const cleaned = cleanStreamText(text);
+    const cleaned = cleanPublicAssistantText(text);
     if (!cleaned) return;
     const now = performance.now();
     if (state.firstTokenPerf === null) state.firstTokenPerf = now;
@@ -9199,7 +9213,7 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function appendContent(state, text) {
-    const cleaned = cleanStreamText(text);
+    const cleaned = cleanPublicAssistantText(text);
     if (!cleaned) return;
     if (state.reasoningStartedAt && !state.reasoningFinishedAt) finishReasoning(state);
     const now = performance.now();
@@ -9385,8 +9399,8 @@ body{display:grid;place-items:center;padding:24px}
     return {
       chat,
       message,
-      content: continuation ? cleanStreamText(message.content) : '',
-      reasoning: continuation && allowReasoning ? cleanStreamText(message.reasoning) : '',
+      content: continuation ? cleanPublicAssistantText(message.content) : '',
+      reasoning: continuation && allowReasoning ? cleanPublicAssistantText(message.reasoning) : '',
       pending: '',
       inThink: allowReasoning && continuation && message.continuationInThink === true,
       reasoningStartedAt: null,
@@ -10072,7 +10086,7 @@ body{display:grid;place-items:center;padding:24px}
           };
     assistantMessage.model = requestReasoningLevel === 'diamond' || requestSelectedModel === 'coder' ? QUASAR_MODEL_PRO : QUASAR_MODEL_FLASH;
     assistantMessage.reasoningLevel = requestReasoningLevel;
-    assistantMessage.generationMode = requestReasoningLevel === 'diamond' ? 'DeepThink' : requestSelectedModel === 'coder' ? 'Coder' : assistantMessage.model === QUASAR_MODEL_PRO ? 'Quasar Pro' : 'Quasar Flash';
+    assistantMessage.generationMode = requestReasoningLevel === 'diamond' ? 'DeepThink' : requestSelectedModel === 'coder' ? 'Coder' : assistantMessage.model === QUASAR_MODEL_PRO ? 'Quasar Pro' : 'Quasar AI';
     assistantMessage.generationDuration = 0;
     assistantMessage.connectionError = null;
     assistantMessage.errorText = '';
@@ -11807,7 +11821,7 @@ body{display:grid;place-items:center;padding:24px}
       option.addEventListener('click', () => {
         const model = option.dataset.modelOption;
         if (model === 'v2') {
-          showToast('Модель Quasar v2.0 Ultra сейчас проходит закрытое тестирование и скоро станет доступна пользователям!', 'info');
+          showToast('Модель Quasar AI Ultra сейчас проходит закрытое тестирование и скоро станет доступна пользователям!', 'info');
           return;
         }
         if (MODEL_CONFIG[model]) {

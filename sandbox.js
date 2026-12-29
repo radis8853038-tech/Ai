@@ -136,7 +136,7 @@
       }
       if (saved && Number.isFinite(Number(saved.totalCost)) && Number(saved.totalCost) >= 0) state.totalCost = Number(saved.totalCost);
       if (migratedFormerDefault) {
-        setStatus(`Предыдущий выбор модели был недоступен. Выбрана модель ${getModel(DEFAULT_MODEL_ID).label}.`, 'info');
+        setStatus('Предыдущий выбор модели был недоступен. Выбрана Quasar AI.', 'info');
         saveState();
       }
     } catch (error) {}
@@ -176,10 +176,10 @@
 
   function renderModelOptions() {
     if (!elements.modelSelect) return;
-    elements.modelSelect.replaceChildren(...MODELS.map((model) => {
+    elements.modelSelect.replaceChildren(...MODELS.map((model, index) => {
       const option = document.createElement('option');
-      option.value = model.id;
-      option.textContent = `${model.label} | ${model.id} | Вход ${model.priceIn} ₽ / Выход ${model.priceOut} ₽ за 1 млн${model.vision ? ' 📷' : ''}`;
+      option.value = String(index);
+      option.textContent = `Quasar AI · вариант ${index + 1} | Вход ${model.priceIn} ₽ / Выход ${model.priceOut} ₽ за 1 млн${model.vision ? ' 📷' : ''}`;
       return option;
     }));
   }
@@ -191,8 +191,8 @@
     const title = document.createElement('div');
     title.className = 'model-sandbox-cost-title';
     title.textContent = model
-      ? `${model.label} (${model.id}) · тариф: ${model.priceIn} ₽ вход / ${model.priceOut} ₽ выход за 1 млн`
-      : cost.modelId;
+      ? `Quasar AI · тариф: ${model.priceIn} ₽ вход / ${model.priceOut} ₽ выход за 1 млн`
+      : 'Quasar AI';
     const tokens = document.createElement('div');
     tokens.textContent = `Вход: ${formatTokens(cost.promptTokens)} ток. · Выход: ${formatTokens(cost.completionTokens)} ток.${cost.estimated ? ' · оценка символов' : ''}`;
     const price = document.createElement('div');
@@ -207,8 +207,7 @@
     article.className = `model-sandbox-message model-sandbox-message-${entry.role}`;
     const meta = document.createElement('div');
     meta.className = 'model-sandbox-message-meta';
-    const model = entry.modelId ? getModel(entry.modelId) : null;
-    meta.textContent = entry.role === 'user' ? 'Вы' : `Модель: ${model ? model.label : entry.modelId || '—'}`;
+    meta.textContent = entry.role === 'user' ? 'Вы' : 'Quasar AI';
     const body = document.createElement('div');
     body.className = 'model-sandbox-message-body';
     if (entry.imageName) {
@@ -261,7 +260,7 @@
     if (!elements.overlay) return;
     const model = selectedModel();
     if (!model.vision && state.pendingImage) clearPendingImage();
-    elements.modelSelect.value = model.id;
+    elements.modelSelect.value = String(MODELS.indexOf(model));
     elements.modelSelect.disabled = state.busy;
     elements.total.textContent = formatRub(state.totalCost);
     elements.attach.hidden = !model.vision;
@@ -530,7 +529,7 @@
           if (error.name === 'AbortError' || receivedOutput || !isRetryableSandboxError(error) || attemptIndex >= attemptModels.length - 1) {
             throw error;
           }
-          setStatus(`Модель недоступна. Пробуем ${attemptModels[attemptIndex + 1].label}…`, 'info');
+          setStatus('Quasar AI временно недоступен. Пробуем другой вариант…', 'info');
         }
       }
     } catch (error) {
@@ -559,7 +558,7 @@
   }
 
   function handleModelChange() {
-    const model = getModel(elements.modelSelect.value);
+    const model = MODELS[Number(elements.modelSelect.value)] || getModel(elements.modelSelect.value);
     if (!model) return;
     state.selectedModelId = model.id;
     if (!model.vision) clearPendingImage();
