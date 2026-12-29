@@ -5,7 +5,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 (() => {
   'use strict';
 
-  const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола. Отвечай кратко, по делу, на языке пользователя. Не повторяйся. Поддержка: support@myquasar.ru.`;
+  const SYSTEM_PROMPT_GENERAL = `Ты — Quasar AI, мужского пола. Отвечай кратко, по делу, на языке пользователя. Не повторяйся. Отвечай только на сообщение пользователя, без приветствий, фраз о готовности к работе, автоматических подписей и контактов поддержки. Контакт поддержки давай только по явному запросу или если он необходим для решения проблемы.`;
   const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
   const SYSTEM_PROMPT_CODER = `${SYSTEM_PROMPT_GENERAL} Пиши рабочий код без заглушек. ${CODER_DIFF_RULE_RU}`;
 
@@ -22,7 +22,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     ru: 'Продолжи без повторов.',
     en: 'Continue without repetition.'
   };
-  const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male. Be concise and clear, reply in the user's language. Do not repeat yourself. Support: support@myquasar.ru.`;
+  const SYSTEM_PROMPT_GENERAL_EN = `You are Quasar AI, male. Be concise and clear, reply in the user's language. Do not repeat yourself. Answer only the user's message, without greetings, readiness phrases, automatic signatures, or support contacts. Provide a support contact only on explicit request or when necessary to solve the problem.`;
   const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
   const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} Write working code without placeholders. ${CODER_DIFF_RULE_EN}`;
   const CHAT_TITLE_TAG = '[[TITLE:';
