@@ -16189,3 +16189,7 @@ html.hide-message-time .message-time {
     margin-left: 2px;
   }
 }
+
+#welcome-screen .welcome-hero-scene {
+  display: none;
+}
