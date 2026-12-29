@@ -7824,8 +7824,7 @@ body{display:grid;place-items:center;padding:24px}
     const attachments = getMessageAttachments(message);
     if (!attachments.length) return message.content;
     const textFiles = attachments.filter((item) => item && item.type === 'file');
-    const hasImages = attachments.some((item) => item && item.type === 'image');
-    if (!textFiles.length) return message.content || (hasImages ? 'Опиши это изображение' : '');
+    if (!textFiles.length) return message.content || '';
     const prompt = message.content || `Проанализируй файл ${textFiles[0].name}`;
     const fileContent = textFiles.map((file) => `Файл «${file.name}»:\n${file.text || ''}`).join('\n\n');
     return `${prompt}\n\n${fileContent}`;
@@ -10608,7 +10607,9 @@ body{display:grid;place-items:center;padding:24px}
       activeChatId = chat.id;
     }
     const firstUserMessage = !chat.messages.some((message) => message.role === 'user');
-    const fallbackPrompt = getMessagePrompt({ content: '', attachments }) || 'Проанализируй локальный проект';
+    const fallbackPrompt = imageAttachments.length
+      ? ''
+      : getMessagePrompt({ content: '', attachments }) || 'Проанализируй локальный проект';
     const messageText = text || fallbackPrompt;
     const userMessage = {
       id: createId(),
