@@ -4,13 +4,13 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'https://www.myquasar.ru',
   'http://localhost'
 ];
-const UPSTREAM_ATTEMPT_TIMEOUT_MS = 60000;
-const PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS = 60000;
-const COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS = 60000;
+const UPSTREAM_ATTEMPT_TIMEOUT_MS = 20000;
+const PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS = 20000;
+const COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS = 30000;
 const UPSTREAM_ERROR_BODY_TIMEOUT_MS = 1000;
 const SSE_HEARTBEAT_INTERVAL_MS = 5000;
-const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 150000;
-const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 150000;
+const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 30000;
+const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 45000;
 const PRIMARY_MODEL = 'gemini-3-1-flash-lite';
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const FALLBACK_MODEL = 'deepseek-v4-1-flash';
@@ -18,26 +18,26 @@ const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
 const VISION_MODEL_CHAIN = [VISION_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2', FALLBACK_MODEL];
 const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фото]';
 const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
-const FAST_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
+const FAST_MODEL_CHAIN = [FALLBACK_MODEL, PRIMARY_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
 const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, DEFAULT_MODEL];
 const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
 const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
-const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
+const THINK_MODEL_CHAIN = [FALLBACK_MODEL, DEFAULT_MODEL, PRIMARY_MODEL];
 const REASONING_LEVEL_CONFIG = {
   fast: {
     effort: 'low',
-    ru: 'Режим «⚡ Быстрый»: кратко покажи рассуждение в блоке рассуждений, затем дай чёткий, лаконичный ответ по существу. Минимальный объём ответа — не менее 30 токенов, без лишней воды.',
-    en: 'Mode “⚡ Fast”: briefly show reasoning in the reasoning block, then answer clearly, concisely, and to the point. The answer must be at least 30 tokens long, without filler.'
+    ru: 'Режим «⚡ Быстрый»: обязательно оберни рассуждение в `<think>...</think>`, затем дай чёткий, лаконичный ответ после `</think>`. Минимальный объём ответа — не менее 30 токенов, без лишней воды.',
+    en: 'Mode “⚡ Fast”: always wrap reasoning in `<think>...</think>`, then answer clearly, concisely, and to the point after `</think>`. The answer must be at least 30 tokens long, without filler.'
   },
   smart: {
     effort: 'medium',
-    ru: 'Режим «🧠 Умный»: покажи рассуждение в блоке рассуждений, затем дай структурированный, аргументированный ответ с проверкой логики и деталей. Минимальный объём ответа — не менее 80 токенов.',
-    en: 'Mode “🧠 Smart”: show reasoning in the reasoning block, then provide a structured, well-reasoned answer with logic and detail checks. The answer must be at least 80 tokens long.'
+    ru: 'Режим «🧠 Умный»: обязательно оберни рассуждение в `<think>...</think>`, затем дай структурированный, аргументированный ответ после `</think>` с проверкой логики и деталей. Минимальный объём ответа — не менее 80 токенов.',
+    en: 'Mode “🧠 Smart”: always wrap reasoning in `<think>...</think>`, then provide a structured, well-reasoned answer after `</think>` with logic and detail checks. The answer must be at least 80 tokens long.'
   },
   diamond: {
     effort: 'high',
-    ru: 'Режим «💎 Бриллиант»: проведи исчерпывающий глубокий анализ задачи, проверь все граничные случаи и многошаговые рассуждения. Минимальный бюджет рассуждений — не менее 200 токенов; выведи цепочку мыслей в блоке рассуждений перед итоговым ответом.',
-    en: 'Mode “💎 Diamond”: perform an exhaustive deep analysis of the task, check all edge cases, and reason step by step. The reasoning budget must be at least 200 tokens; output the chain of thought in the reasoning block before the final answer.'
+    ru: 'Режим «💎 Бриллиант»: проведи глубокий анализ задачи, проверь граничные случаи и оберни рассуждение в `<think>...</think>`. Минимальный бюджет рассуждений — не менее 200 токенов; итоговый ответ дай после `</think>`.',
+    en: 'Mode “💎 Diamond”: perform a deep analysis, check edge cases, and wrap reasoning in `<think>...</think>`. The reasoning budget must be at least 200 tokens; provide the final answer after `</think>`.'
   }
 };
 const CLIENT_MODE_PRO = 'pro';
