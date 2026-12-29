@@ -11,6 +11,7 @@ const UPSTREAM_ERROR_BODY_TIMEOUT_MS = 1000;
 const SSE_HEARTBEAT_INTERVAL_MS = 5000;
 const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 12000;
 const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
+const REASONING_DEADLINE_MS = 30000;
 const PRIMARY_MODEL = 'gemini-2-5-flash-thinking';
 const REASONING_EFFORT_MODEL_IDS = new Set([PRIMARY_MODEL]);
 const DEFAULT_MODEL = 'deepseek-v4-pro';
@@ -19,6 +20,7 @@ const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
 const VISION_MODEL_CHAIN = [VISION_MODEL, PRIMARY_MODEL, 'qwen-3-8-flash'];
 const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фото]';
 const FAST_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
+const CHAT_MODEL_CHAIN = [FALLBACK_MODEL, PRIMARY_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
 const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'glm-5-3-flash', DEFAULT_MODEL];
 const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
 const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
@@ -1617,7 +1619,9 @@ function applyTierLimits(payload, limits, clientMode = payload.model) {
     ? THINK_MODEL_CHAIN
     : isCoderRequest
       ? CODER_MODEL_CHAIN
-      : FAST_MODEL_CHAIN;
+      : reasoningEnabled
+        ? FAST_MODEL_CHAIN
+        : CHAT_MODEL_CHAIN;
   payload.model = modelChain[0];
   const tokenLimit = hasReasoningLevel
     ? limits.maxTokens || NORMAL_MAX_TOKENS
@@ -1771,6 +1775,7 @@ export default {
     payload.messages = trimMessages(payload.messages, limits, true);
     const { isDeepThinkRequest, isCoderRequest, reasoningEnabled: tierReasoningEnabled } = tierResult;
     const reasoningEnabled = vision ? false : tierReasoningEnabled;
+    const isReasoningUpstreamRequest = !vision && (tierResult.isDeepThinkRequest || tierReasoningEnabled);
     const isComplexUpstreamRequest = !vision && (tierResult.isDeepThinkRequest || tierResult.isCoderRequest || proRequested);
 
     if (vision) {
@@ -1799,7 +1804,7 @@ export default {
     const chatUrls = isComplexUpstreamRequest && apiChatUrl && apiChatUrl !== primaryChatUrl
       ? [primaryChatUrl, apiChatUrl]
       : [primaryChatUrl];
-    const modelChain = visionRequested ? VISION_MODEL_CHAIN : proRequested && !isCoderRequest && !isDeepThinkRequest ? FAST_MODEL_CHAIN : tierResult.modelChain;
+    const modelChain = visionRequested ? VISION_MODEL_CHAIN : tierResult.modelChain;
     const encoder = new TextEncoder();
     let activeUpstreamAttempt = null;
     let streamController = null;
@@ -1811,6 +1816,13 @@ export default {
     let lastFailure = null;
     let lastNetworkError = null;
     let lastSelectedModel = null;
+    const reasoningDeadline = isReasoningUpstreamRequest ? Date.now() + REASONING_DEADLINE_MS : null;
+    const createReasoningTimeout = () => {
+      const error = new Error('UPSTREAM_TIMEOUT');
+      error.name = 'AbortError';
+      error.code = 'UPSTREAM_TIMEOUT';
+      return error;
+    };
 
     const isStreamStopped = () => streamCancelled || streamClosed || request.signal.aborted;
     const stopHeartbeat = () => {
@@ -1865,8 +1877,15 @@ export default {
       if (activeUpstreamAttempt === attempt) attempt.timeoutId = null;
     };
     const getAttemptTimeout = (model) => {
-      if (isComplexUpstreamRequest) return COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS;
-      return model === DEFAULT_MODEL ? PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS : UPSTREAM_ATTEMPT_TIMEOUT_MS;
+      const attemptTimeout = isComplexUpstreamRequest
+        ? COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS
+        : model === DEFAULT_MODEL ? PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS : UPSTREAM_ATTEMPT_TIMEOUT_MS;
+      if (isReasoningUpstreamRequest) {
+        const remaining = reasoningDeadline - Date.now();
+        if (remaining <= 0) throw createReasoningTimeout();
+        return Math.min(attemptTimeout, remaining);
+      }
+      return attemptTimeout;
     };
     const fetchUpstreamAt = (chatUrl, requestBody, signal) => fetch(chatUrl, {
       method: 'POST',
@@ -2023,13 +2042,23 @@ export default {
         streamController.close();
       } catch (error) {}
     };
+    const getStreamTimeout = () => {
+      const timeoutMs = tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS;
+      if (isReasoningUpstreamRequest) {
+        const remaining = reasoningDeadline - Date.now();
+        if (remaining <= 0) throw createReasoningTimeout();
+        return Math.min(timeoutMs, remaining);
+      }
+      return timeoutMs;
+    };
     const readWithStreamTimeout = async (promise, timeoutMs) => {
       let timeoutId = null;
       const timeout = new Promise((_, reject) => {
         timeoutId = setTimeout(() => {
-          const error = new Error('UPSTREAM_STREAM_TIMEOUT');
+          const deadlineReached = reasoningDeadline && Date.now() >= reasoningDeadline;
+          const error = new Error(deadlineReached ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_STREAM_TIMEOUT');
           error.name = 'AbortError';
-          error.code = 'STREAM_TIMEOUT';
+          error.code = deadlineReached ? 'UPSTREAM_TIMEOUT' : 'STREAM_TIMEOUT';
           reject(error);
         }, timeoutMs);
       });
@@ -2044,6 +2073,7 @@ export default {
       let reasoningStates = createReasoningStates();
       let lastError = null;
       for (let attemptNumber = 0; attemptNumber < 2; attemptNumber += 1) {
+        if (reasoningDeadline && Date.now() >= reasoningDeadline) throw createReasoningTimeout();
         reasoningStates = createReasoningStates();
         let receivedChunk = false;
         let receivedUsage = null;
@@ -2084,7 +2114,7 @@ export default {
             const reader = filteredBody.getReader();
             activeReader = reader;
             while (true) {
-              const { done, value } = await readWithStreamTimeout(reader.read(), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
+              const { done, value } = await readWithStreamTimeout(reader.read(), getStreamTimeout());
               if (done) break;
               if (value && value.byteLength > 0) {
                 sseLineBuffer += sseDecoder.decode(value, { stream: true });
@@ -2111,7 +2141,7 @@ export default {
             }
             return;
           }
-          const text = await readWithStreamTimeout(selected.text().catch(() => ''), tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS);
+          const text = await readWithStreamTimeout(selected.text().catch(() => ''), getStreamTimeout());
           if (!text || !text.trim()) {
             const error = new Error('EMPTY_RESPONSE');
             error.code = 'EMPTY_RESPONSE';
@@ -2142,6 +2172,7 @@ export default {
         } catch (error) {
           lastError = error;
           if (isStreamStopped()) throw error;
+          if (reasoningDeadline && Date.now() >= reasoningDeadline) throw createReasoningTimeout();
           const retryableByCode = streamedOutputCharacters === 0 && (error.code === 'STREAM_TIMEOUT' || error.code === 'EMPTY_RESPONSE' || error.code === 'UPSTREAM_TIMEOUT' || error.code === 'UPSTREAM_UNAVAILABLE');
           if ((!error.retryable && !retryableByCode) || attemptNumber >= 1) throw error;
           if (lastSelectedModel) excludedModels.add(lastSelectedModel);
