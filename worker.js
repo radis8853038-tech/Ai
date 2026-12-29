@@ -26,13 +26,13 @@ const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
 const REASONING_LEVEL_CONFIG = {
   fast: {
     effort: 'low',
-    ru: 'Режим «⚡ Быстрый»: отвечай чётко, лаконично и по существу. Минимальный объём ответа — не менее 30 токенов, без лишней воды.',
-    en: 'Mode “⚡ Fast”: answer clearly, concisely, and to the point. The answer must be at least 30 tokens long, without filler.'
+    ru: 'Режим «⚡ Быстрый»: кратко покажи рассуждение в блоке рассуждений, затем дай чёткий, лаконичный ответ по существу. Минимальный объём ответа — не менее 30 токенов, без лишней воды.',
+    en: 'Mode “⚡ Fast”: briefly show reasoning in the reasoning block, then answer clearly, concisely, and to the point. The answer must be at least 30 tokens long, without filler.'
   },
   smart: {
     effort: 'medium',
-    ru: 'Режим «🧠 Умный»: дай структурированный, аргументированный ответ с проверкой логики и деталей. Минимальный объём ответа — не менее 80 токенов.',
-    en: 'Mode “🧠 Smart”: provide a structured, well-reasoned answer with logic and detail checks. The answer must be at least 80 tokens long.'
+    ru: 'Режим «🧠 Умный»: покажи рассуждение в блоке рассуждений, затем дай структурированный, аргументированный ответ с проверкой логики и деталей. Минимальный объём ответа — не менее 80 токенов.',
+    en: 'Mode “🧠 Smart”: show reasoning in the reasoning block, then provide a structured, well-reasoned answer with logic and detail checks. The answer must be at least 80 tokens long.'
   },
   diamond: {
     effort: 'high',
@@ -1600,22 +1600,22 @@ function applyTierLimits(payload, limits, clientMode = payload.model) {
     || payload.thinking === 'enabled'
     || Boolean(payload.thinking && typeof payload.thinking === 'object' && payload.thinking.type === 'enabled')
     || ['think', 'deepthink', 'quasar-deepthink'].includes(clientMode);
-  const isDeepThinkRequest = hasReasoningLevel ? reasoningLevel === 'diamond' : isLegacyDeepThinkRequest;
+  const isDeepThinkRequest = hasReasoningLevel ? true : isLegacyDeepThinkRequest;
   const isCoderRequest = payload.coder === true
     || payload.selectedModel === 'coder'
     || ['coder', 'quasar-coder'].includes(clientMode)
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
   if (isCoderRequest) ensureCoderDiffRule(payload);
   if (hasReasoningLevel) ensureReasoningLevelInstruction(payload, reasoningLevel);
-  const modelChain = isDeepThinkRequest ? THINK_MODEL_CHAIN : isCoderRequest ? CODER_MODEL_CHAIN : FAST_MODEL_CHAIN;
+  const modelChain = hasReasoningLevel ? FAST_MODEL_CHAIN : isDeepThinkRequest ? THINK_MODEL_CHAIN : isCoderRequest ? CODER_MODEL_CHAIN : FAST_MODEL_CHAIN;
   payload.model = modelChain[0];
-  const tokenLimit = reasoningLevel === 'diamond'
+  const tokenLimit = hasReasoningLevel
     ? limits.maxTokens || NORMAL_MAX_TOKENS
     : isDeepThinkRequest
       ? limits.deepThinkMaxTokens || DEEP_THINK_MAX_TOKENS
       : limits.maxTokens || NORMAL_MAX_TOKENS;
   payload.max_tokens = tokenLimit;
-  payload.thinking = { type: isDeepThinkRequest ? 'enabled' : 'disabled' };
+  payload.thinking = { type: hasReasoningLevel || isDeepThinkRequest ? 'enabled' : 'disabled' };
   payload.stream_options = { include_usage: true };
   delete payload.coder;
   delete payload.selectedModel;
@@ -1897,7 +1897,7 @@ export default {
     const fetchAttempt = async (chatUrl, model, requestPayload = upstreamPayload) => {
       const attempt = startUpstreamAttempt(getAttemptTimeout(model));
       const attemptPayload = { ...requestPayload, model };
-      if (!String(model).startsWith('deepseek') && tierResult.reasoningLevel !== 'diamond') delete attemptPayload.thinking;
+      if (!String(model).startsWith('deepseek') && !tierResult.reasoningLevel) delete attemptPayload.thinking;
       let response = null;
       try {
         response = await Promise.race([

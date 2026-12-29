@@ -10007,11 +10007,11 @@ body{display:grid;place-items:center;padding:24px}
     if (!isContinuation && !isRegeneration) chat.messages.push(assistantMessage);
     chat.updatedAt = Date.now();
     if (!isContinuation) assistantMessage.stats = null;
-    const state = createStreamState(chat, assistantMessage, isContinuation, requestReasoningLevel === 'diamond');
+    const state = createStreamState(chat, assistantMessage, isContinuation, Boolean(REASONING_LEVEL_CONFIG[requestReasoningLevel]));
     state.requestStartedPerf = requestStartedPerf;
     state.requestStartedAt = requestStartedAt;
     state.titleTagPending = titleInstruction === true;
-    const isComplexRequest = requestReasoningLevel === 'diamond' || requestMode === 'think' || requestSelectedModel === 'coder';
+    const isComplexRequest = Boolean(REASONING_LEVEL_CONFIG[requestReasoningLevel]) || requestMode === 'think' || requestSelectedModel === 'coder';
     state.streamStallTimeoutMs = isComplexRequest ? COMPLEX_STREAM_STALL_TIMEOUT_MS : STREAM_STALL_TIMEOUT_MS;
     state.initialStreamStallTimeoutMs = isComplexRequest ? COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS : INITIAL_STREAM_STALL_TIMEOUT_MS;
     const initialContent = state.content;
