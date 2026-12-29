@@ -29,12 +29,6 @@ const UPLOAD_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_CHATS_PER_SYNC = 500;
 const MAX_CHAT_JSON_BYTES = 10 * 1024 * 1024;
 const USAGE_KEYS = ['general', 'coder', 'think', 'uploads'];
-const GITHUB_API_URL = 'https://api.github.com';
-const GITHUB_OAUTH_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
-const GITHUB_OAUTH_TOKEN_URL = 'https://github.com/login/oauth/access_token';
-const GITHUB_REDIRECT_URI = process.env.GITHUB_REDIRECT_URI || 'https://myquasar.ru/api/github/callback';
-const GITHUB_FILE_TOKEN_BUDGET = 14000;
-const GITHUB_FILE_CHARACTERS_PER_TOKEN = 3.2;
 const ALLOWED_EMAIL_DOMAINS = [
   'yandex.ru', 'ya.ru', 'yandex.by', 'yandex.kz', 'yandex.ua', 'yandex.com',
   'mail.ru', 'bk.ru', 'inbox.ru', 'list.ru', 'internet.ru', 'vk.com',
@@ -145,22 +139,6 @@ db.exec(`
     expires_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
-  CREATE TABLE IF NOT EXISTS github_connections (
-    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    github_username TEXT NOT NULL,
-    github_avatar TEXT NOT NULL DEFAULT '',
-    github_token_enc TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS github_oauth_states (
-    state TEXT PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at INTEGER NOT NULL,
-    used INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS idx_github_oauth_states_user ON github_oauth_states(user_id);
   CREATE TABLE IF NOT EXISTS usage (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     plan TEXT NOT NULL DEFAULT 'free',
@@ -651,92 +629,6 @@ function nextUtcMidnight() {
 
 function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
-}
-
-function githubEncryptionKey() {
-  const hex = String(process.env.GITHUB_ENCRYPTION_KEY || '').trim();
-  if (!/^[a-fA-F0-9]{64}$/.test(hex)) throw httpError(503, 'GITHUB_NOT_CONFIGURED', 'GitHub integration is not configured.');
-  return Buffer.from(hex, 'hex');
-}
-
-function encryptToken(token) {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', githubEncryptionKey(), iv);
-  const encrypted = Buffer.concat([cipher.update(String(token), 'utf8'), cipher.final()]);
-  return [iv, cipher.getAuthTag(), encrypted].map((part) => part.toString('base64url')).join('.');
-}
-
-function decryptToken(enc) {
-  const parts = String(enc || '').split('.');
-  if (parts.length !== 3) throw httpError(401, 'GITHUB_CONNECTION_INVALID', 'GitHub connection is invalid. Reconnect.');
-  try {
-    const [iv, tag, data] = parts.map((part) => Buffer.from(part, 'base64url'));
-    const decipher = crypto.createDecipheriv('aes-256-gcm', githubEncryptionKey(), iv);
-    decipher.setAuthTag(tag);
-    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
-  } catch (error) {
-    if (error && error.code === 'GITHUB_NOT_CONFIGURED') throw error;
-    throw httpError(401, 'GITHUB_CONNECTION_INVALID', 'GitHub connection is invalid. Reconnect.');
-  }
-}
-
-function githubAuthHeaders(token) {
-  return {
-    Authorization: `Bearer ${token}`,
-    Accept: 'application/vnd.github+json',
-    'X-GitHub-Api-Version': '2022-11-28',
-    'User-Agent': 'quasar-ai'
-  };
-}
-
-async function githubRequest(path, token, options = {}) {
-  const { allow404 = false, ...fetchOptions } = options;
-  const response = await fetch(`${GITHUB_API_URL}${path}`, {
-    ...fetchOptions,
-    headers: { ...githubAuthHeaders(token), ...(fetchOptions.headers || {}) }
-  });
-  if (response.status === 404 && allow404) return null;
-  let data = null;
-  try { data = await response.json(); } catch (error) {}
-  if (!response.ok) {
-    const status = response.status === 401 ? 401 : response.status === 404 ? 404 : 502;
-    const message = status === 401 ? 'GitHub authorization failed. Reconnect.' : status === 404 ? 'GitHub resource not found.' : 'GitHub API request failed.';
-    const error = httpError(status, 'GITHUB_API_ERROR', message);
-    error.githubStatus = response.status;
-    throw error;
-  }
-  return data;
-}
-
-function requireGithubConnection(userId) {
-  const row = db.prepare('SELECT * FROM github_connections WHERE user_id = ?').get(userId);
-  if (!row) throw httpError(400, 'GITHUB_NOT_CONNECTED', 'GitHub is not connected.');
-  return row;
-}
-
-function validGithubOwnerRepo(value) {
-  return /^[A-Za-z0-9_.-]{1,100}$/.test(String(value || ''));
-}
-
-function validGithubBranch(value) {
-  const branch = String(value || '');
-  return branch.length <= 255 && /^[A-Za-z0-9_./-]+$/.test(branch) && !branch.includes('..') && !branch.startsWith('/') && !branch.endsWith('/');
-}
-
-function validGithubPath(value) {
-  const path = String(value || '');
-  return path.length <= 500 && /^[A-Za-z0-9_./-]+$/.test(path) && !path.split('/').includes('..') && !path.startsWith('/');
-}
-
-function encodeGithubPath(value) {
-  return String(value).split('/').map((part) => encodeURIComponent(part)).join('/');
-}
-
-function clipGithubText(value, maxTokens = GITHUB_FILE_TOKEN_BUDGET) {
-  const source = String(value || '');
-  const maxCharacters = Math.max(1, Math.floor(maxTokens * GITHUB_FILE_CHARACTERS_PER_TOKEN));
-  if (source.length <= maxCharacters) return { content: source, truncated: false };
-  return { content: `${source.slice(0, maxCharacters)}\n\n… [truncated to ${maxTokens} tokens]`, truncated: true };
 }
 
 function createSession(userId) {
@@ -1447,179 +1339,6 @@ app.post('/api/auth/login', asyncRoute(async (req, res) => {
   sendProfile(res, user, createSession(user.id));
 }));
 
-app.get('/api/github/connect', requireAuth, (req, res) => {
-  const clientId = String(process.env.GITHUB_CLIENT_ID || '').trim();
-  if (!clientId) throw httpError(503, 'GITHUB_NOT_CONFIGURED', 'GitHub integration is not configured.');
-  const state = crypto.randomBytes(32).toString('base64url');
-  const now = Date.now();
-  db.prepare('DELETE FROM github_oauth_states WHERE expires_at <= ? OR used = 1').run(now);
-  db.prepare('INSERT INTO github_oauth_states (state, user_id, expires_at, used, created_at) VALUES (?, ?, ?, 0, ?)')
-    .run(state, req.user.id, now + 10 * 60 * 1000, new Date().toISOString());
-  const params = new URLSearchParams({ client_id: clientId, redirect_uri: GITHUB_REDIRECT_URI, scope: 'repo', state });
-  const url = `${GITHUB_OAUTH_AUTHORIZE_URL}?${params.toString()}`;
-  if (String(req.get('accept') || '').includes('application/json')) return res.json({ url });
-  res.redirect(url);
-});
-
-app.get('/api/github/callback', asyncRoute(async (req, res) => {
-  const code = String(req.query.code || '');
-  const state = String(req.query.state || '');
-  if (!code || !state) return res.redirect('/?github=error');
-  const oauthState = db.prepare('SELECT * FROM github_oauth_states WHERE state = ? AND used = 0 AND expires_at > ?').get(state, Date.now());
-  if (!oauthState) return res.redirect('/?github=error');
-  db.prepare('UPDATE github_oauth_states SET used = 1 WHERE state = ?').run(state);
-  const clientId = String(process.env.GITHUB_CLIENT_ID || '').trim();
-  const clientSecret = String(process.env.GITHUB_CLIENT_SECRET || '').trim();
-  if (!clientId || !clientSecret) return res.redirect('/?github=error');
-  const tokenResponse = await fetch(GITHUB_OAUTH_TOKEN_URL, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: GITHUB_REDIRECT_URI })
-  });
-  const tokenData = await tokenResponse.json().catch(() => ({}));
-  if (!tokenResponse.ok || !tokenData.access_token) return res.redirect('/?github=error');
-  const profile = await githubRequest('/user', tokenData.access_token);
-  const now = new Date().toISOString();
-  db.transaction(() => {
-    db.prepare(`
-      INSERT INTO github_connections (user_id, github_username, github_avatar, github_token_enc, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT(user_id) DO UPDATE SET
-        github_username = excluded.github_username,
-        github_avatar = excluded.github_avatar,
-        github_token_enc = excluded.github_token_enc,
-        updated_at = excluded.updated_at
-    `).run(oauthState.user_id, profile.login, profile.avatar_url || '', encryptToken(tokenData.access_token), now, now);
-  })();
-  res.redirect('/?github=connected');
-}));
-
-app.get('/api/github/status', requireAuth, (req, res) => {
-  const row = db.prepare('SELECT github_username, github_avatar FROM github_connections WHERE user_id = ?').get(req.user.id);
-  res.json(row ? { connected: true, username: row.github_username, avatar: row.github_avatar } : { connected: false });
-});
-
-app.post('/api/github/disconnect', requireAuth, (req, res) => {
-  db.prepare('DELETE FROM github_connections WHERE user_id = ?').run(req.user.id);
-  res.json({ connected: false });
-});
-
-app.get('/api/github/repos', requireAuth, asyncRoute(async (req, res) => {
-  const connection = requireGithubConnection(req.user.id);
-  const token = decryptToken(connection.github_token_enc);
-  const repos = await githubRequest('/user/repos?per_page=100&sort=updated', token);
-  res.json({
-    repos: (Array.isArray(repos) ? repos : []).map((repo) => ({
-      id: repo.id,
-      name: repo.name,
-      full_name: repo.full_name,
-      owner: repo.owner && repo.owner.login,
-      private: Boolean(repo.private),
-      default_branch: repo.default_branch,
-      html_url: repo.html_url
-    }))
-  });
-}));
-
-app.get('/api/github/tree', requireAuth, asyncRoute(async (req, res) => {
-  const owner = String(req.query.owner || '');
-  const repo = String(req.query.repo || '');
-  const branch = String(req.query.branch || 'main');
-  if (!validGithubOwnerRepo(owner) || !validGithubOwnerRepo(repo) || !validGithubBranch(branch)) {
-    throw httpError(400, 'INVALID_GITHUB_PARAMS', 'Invalid repository or branch.');
-  }
-  const connection = requireGithubConnection(req.user.id);
-  const token = decryptToken(connection.github_token_enc);
-  const data = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`, token);
-  const items = (data && Array.isArray(data.tree) ? data.tree : [])
-    .filter((item) => item && item.type === 'blob')
-    .map((item) => ({ path: item.path, size: item.size || 0 }))
-    .slice(0, 1000);
-  res.json({ owner, repo, branch, items });
-}));
-
-app.get('/api/github/file', requireAuth, asyncRoute(async (req, res) => {
-  const owner = String(req.query.owner || '');
-  const repo = String(req.query.repo || '');
-  const path = String(req.query.path || '');
-  const branch = String(req.query.branch || 'main');
-  if (!validGithubOwnerRepo(owner) || !validGithubOwnerRepo(repo) || !validGithubPath(path) || !validGithubBranch(branch)) {
-    throw httpError(400, 'INVALID_GITHUB_PARAMS', 'Invalid repository, file or branch.');
-  }
-  const connection = requireGithubConnection(req.user.id);
-  const token = decryptToken(connection.github_token_enc);
-  const data = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeGithubPath(path)}?ref=${encodeURIComponent(branch)}`, token);
-  if (!data || data.type !== 'file' || typeof data.content !== 'string') throw httpError(404, 'GITHUB_FILE_NOT_FOUND', 'GitHub file not found.');
-  if (Number(data.size || 0) > 1024 * 1024) throw httpError(413, 'GITHUB_FILE_TOO_LARGE', 'File is too large.');
-  const text = Buffer.from(data.content, 'base64').toString('utf8');
-  const clipped = clipGithubText(text);
-  res.json({ path, content: clipped.content, truncated: clipped.truncated, tokenBudget: GITHUB_FILE_TOKEN_BUDGET });
-}));
-
-app.post('/api/github/push', requireAuth, asyncRoute(async (req, res) => {
-  const body = req.body && typeof req.body === 'object' ? req.body : {};
-  const owner = String(body.owner || '');
-  const repo = String(body.repo || '');
-  const baseBranch = String(body.baseBranch || 'main');
-  const newBranch = String(body.newBranch || `quasar-patch-${Date.now()}`);
-  const defaultCommitMessage = String(body.commitMessage || 'Update via Quasar').trim() || 'Update via Quasar';
-  if (Array.isArray(body.files) && body.files.length > 10) {
-    throw httpError(400, 'INVALID_GITHUB_PARAMS', 'Too many files in one push.');
-  }
-  const rawFiles = Array.isArray(body.files)
-    ? body.files.map((file) => ({
-        path: String(file && file.path || ''),
-        content: String((file && file.content) ?? ''),
-        commitMessage: String(file && file.commitMessage || defaultCommitMessage).trim() || defaultCommitMessage
-      }))
-    : [{ path: String(body.path || ''), content: String(body.content ?? ''), commitMessage: defaultCommitMessage }];
-  if (!rawFiles.length || rawFiles.some((file) => !validGithubPath(file.path))) {
-    throw httpError(400, 'INVALID_GITHUB_PARAMS', 'Invalid repository, branch, file or commit.');
-  }
-  if (rawFiles.some((file) => Buffer.byteLength(file.content, 'utf8') > 1024 * 1024)) {
-    throw httpError(413, 'GITHUB_FILE_TOO_LARGE', 'File is too large.');
-  }
-  if (!validGithubOwnerRepo(owner) || !validGithubOwnerRepo(repo) || !validGithubBranch(baseBranch) || !validGithubBranch(newBranch)) {
-    throw httpError(400, 'INVALID_GITHUB_PARAMS', 'Invalid repository, branch, file or commit.');
-  }
-  if (newBranch === baseBranch || ['main', 'master'].includes(newBranch)) {
-    throw httpError(400, 'GITHUB_UNSAFE_BRANCH', 'Use a new branch instead of main or the base branch.');
-  }
-  const connection = requireGithubConnection(req.user.id);
-  const token = decryptToken(connection.github_token_enc);
-  const baseRef = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/ref/heads/${encodeURIComponent(baseBranch)}`, token);
-  const baseSha = baseRef && baseRef.object && baseRef.object.sha;
-  if (!baseSha) throw httpError(502, 'GITHUB_API_ERROR', 'GitHub API request failed.');
-  await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/refs`, token, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ref: `refs/heads/${newBranch}`, sha: baseSha })
-  });
-  const commits = [];
-  for (const file of rawFiles) {
-    const existing = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeGithubPath(file.path)}?ref=${encodeURIComponent(newBranch)}`, token, { allow404: true });
-    const payload = {
-      message: file.commitMessage,
-      content: Buffer.from(file.content, 'utf8').toString('base64'),
-      branch: newBranch
-    };
-    if (existing && existing.sha) payload.sha = existing.sha;
-    const result = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeGithubPath(file.path)}`, token, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    commits.push({ path: file.path, commitUrl: result && result.commit ? result.commit.html_url || null : null });
-  }
-  res.json({
-    branch: newBranch,
-    branchUrl: `https://github.com/${owner}/${repo}/tree/${newBranch}`,
-    compareUrl: `https://github.com/${owner}/${repo}/compare/${baseBranch}...${newBranch}?expand=1`,
-    commits,
-    commitUrl: commits.length ? commits[commits.length - 1].commitUrl : null
-  });
-}));
-
 app.get('/api/user/me', requireAuth, (req, res) => {
   sendProfile(res, req.user);
 });
@@ -2082,8 +1801,5 @@ module.exports = {
   cleanReaderHtml,
   extractReaderTitle,
   fetchReaderPage,
-  READER_BUDGET_CHARACTERS,
-  encryptToken,
-  decryptToken,
-  clipGithubText
+  READER_BUDGET_CHARACTERS
 };

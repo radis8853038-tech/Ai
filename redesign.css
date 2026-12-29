@@ -794,8 +794,7 @@
 :root[data-theme] .coder-fill,
 :root[data-theme] .think-fill,
 :root[data-theme] .upload-fill,
-:root[data-theme] .conversation-progress span,
-:root[data-theme] .github-agent-progress-bar {
+:root[data-theme] .conversation-progress span {
   background: var(--action-bg) !important;
 }
 
