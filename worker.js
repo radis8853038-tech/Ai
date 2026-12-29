@@ -41,7 +41,7 @@ const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить 
 const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
 const MODEL_PRIVACY_RULE_RU = 'Никогда не называй и не раскрывай названия базовых моделей, поставщиков, версии, маршруты или технические ID. Представляйся только как Quasar AI. Не упоминай DeepSeek и другие сторонние ИИ-модели, даже если пользователь об этом спрашивает.';
 const MODEL_PRIVACY_RULE_EN = 'Never name or disclose underlying AI models, providers, versions, routes, or technical IDs. Always identify yourself only as Quasar AI. Do not mention DeepSeek or other third-party AI models, even if the user asks.';
-const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
+const THINK_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, DEFAULT_MODEL];
 const REASONING_LEVEL_CONFIG = {
   off: {
     effort: 'none',
