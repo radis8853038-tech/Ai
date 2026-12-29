@@ -35,6 +35,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     mode: 'quasar_mode_v1',
     reasoningLevel: 'quasar_reasoning_level_v1',
     model: 'quasar_model_v1',
+    modelRoute: 'quasar_model_route_v1',
     rate: 'quasar_rate_v1',
     language: 'quasar_language_v1',
     siteReader: 'quasar_site_reader_v1',
@@ -69,6 +70,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     STORAGE.mode,
     STORAGE.reasoningLevel,
     STORAGE.model,
+    STORAGE.modelRoute,
     STORAGE.language,
     STORAGE.siteReader,
     STORAGE.promptRole,
@@ -268,6 +270,14 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       systemPromptEn: SYSTEM_PROMPT_CODER_EN
     }
   };
+  const MODEL_ROUTE_CONFIG = {
+    free_test_1: { label: '⚡ Quasar Lite 1' },
+    free_test_2: { label: '👁 Quasar Omni 2' },
+    free_test_3: { label: '🚀 Quasar Turbo 3' }
+  };
+  function normalizeModelRoute(route) {
+    return MODEL_ROUTE_CONFIG[route] ? route : '';
+  }
   const QUASAR_PLANS = {
     free: {
       id: 'free',
@@ -2373,6 +2383,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
               ? message.reasoningLevel
               : message.mode === 'think' || (!message.mode && message.finishReason === 'length') ? 'diamond' : 'fast',
             selectedModel: message.selectedModel === 'coder' ? 'coder' : 'v1',
+            modelRoute: normalizeModelRoute(message.modelRoute),
             language: message.language === 'en' ? 'en' : 'ru',
             model: String(message.model || ''),
             continuationInThink: message.continuationInThink === true,
@@ -2399,6 +2410,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let siteReaderEnabled = WEB_SEARCH_ENABLED && readStorage(STORAGE.siteReader, false) === true;
   let currentLanguage = readStorage(STORAGE.language, 'ru') === 'en' ? 'en' : 'ru';
   let selectedModel = readStorage(STORAGE.model, 'v1') === 'coder' ? 'coder' : 'v1';
+  let selectedModelRoute = normalizeModelRoute(readStorage(STORAGE.modelRoute, ''));
   let usage = readStorage(STORAGE.usage, createUsageState(QUASAR_PLANS[ACTIVE_PLAN]));
   if (!usage || typeof usage !== 'object') usage = createUsageState(QUASAR_PLANS[ACTIVE_PLAN]);
   usage.general = Number(usage.general ?? usage.quick) || 0;
@@ -2832,6 +2844,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       mode: currentMode,
       reasoningLevel,
       model: selectedModel,
+      modelRoute: selectedModelRoute,
       language: currentLanguage,
       siteReader: siteReaderEnabled,
       focus: focusModeEnabled,
@@ -2912,6 +2925,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       currentMode = reasoningLevel === 'diamond' ? 'think' : 'quick';
       if (preferences.model === 'v1' || preferences.model === 'coder') selectedModel = preferences.model;
       else if (ownerChanged) selectedModel = 'v1';
+      if (typeof preferences.modelRoute === 'string') selectedModelRoute = normalizeModelRoute(preferences.modelRoute);
+      else if (ownerChanged) selectedModelRoute = '';
+      if (selectedModelRoute && selectedModel === 'coder') selectedModel = 'v1';
       if (preferences.language === 'ru' || preferences.language === 'en') currentLanguage = preferences.language;
       else if (ownerChanged) currentLanguage = 'ru';
       siteReaderEnabled = typeof preferences.siteReader === 'boolean' ? preferences.siteReader : ownerChanged ? false : siteReaderEnabled;
@@ -2941,6 +2957,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       writeStorage(STORAGE.mode, currentMode);
       writeStorage(STORAGE.reasoningLevel, reasoningLevel);
       writeStorage(STORAGE.model, selectedModel);
+      writeStorage(STORAGE.modelRoute, selectedModelRoute);
       writeStorage(STORAGE.language, currentLanguage);
       writeStorage(STORAGE.siteReader, siteReaderEnabled);
       writeStorage(STORAGE.focus, focusModeEnabled);
@@ -4105,6 +4122,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       mode: 'quick',
       reasoningLevel: 'fast',
       selectedModel: 'v1',
+      modelRoute: '',
       language: currentLanguage,
       model: QUASAR_MODEL_PRO,
       continuationInThink: false,
@@ -5500,14 +5518,16 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function renderModelSelector() {
-    const config = MODEL_CONFIG[selectedModel] || MODEL_CONFIG.v1;
-    const isCoder = selectedModel === 'coder';
+    const routeConfig = MODEL_ROUTE_CONFIG[selectedModelRoute];
+    const config = routeConfig || MODEL_CONFIG[selectedModel] || MODEL_CONFIG.v1;
+    const isCoder = !routeConfig && selectedModel === 'coder';
+    const activeModel = routeConfig ? selectedModelRoute : selectedModel;
     refs.modelSelectorLabel.textContent = config.label;
     refs.modelQuasarIcon.hidden = false;
     refs.modelCodeIcon.hidden = !isCoder;
     refs.modelSelectorButton.setAttribute('aria-label', `${t('Выбор модели')}: ${config.label}`);
     document.querySelectorAll('[data-model-option]').forEach((option) => {
-      const active = option.dataset.modelOption === selectedModel;
+      const active = option.dataset.modelOption === activeModel;
       option.classList.toggle('active', active);
       option.setAttribute('aria-checked', String(active));
       const check = option.querySelector('[data-model-check]');
@@ -10005,6 +10025,12 @@ body{display:grid;place-items:center;padding:24px}
       : isRegeneration
         ? regenerationMessage.selectedModel || 'v1'
         : selectedModel;
+    const requestModelRoute = isContinuation
+      ? normalizeModelRoute(continuationMessage.modelRoute)
+      : isRegeneration
+        ? normalizeModelRoute(regenerationMessage.modelRoute)
+        : selectedModelRoute;
+    const requestRouteConfig = MODEL_ROUTE_CONFIG[requestModelRoute];
     const requestReasoningLevel = isContinuation
       ? REASONING_LEVEL_CONFIG[continuationMessage.reasoningLevel]
         ? continuationMessage.reasoningLevel
@@ -10058,6 +10084,7 @@ body{display:grid;place-items:center;padding:24px}
             mode: requestMode,
             reasoningLevel: requestReasoningLevel,
             selectedModel: requestSelectedModel,
+            modelRoute: requestModelRoute,
             language: currentLanguage,
             model: QUASAR_MODEL_PRO,
             continuationInThink: false,
@@ -10070,9 +10097,18 @@ body{display:grid;place-items:center;padding:24px}
             variants: [],
             activeVariantIndex: 0
           };
+    assistantMessage.modelRoute = requestModelRoute;
     assistantMessage.model = requestReasoningLevel === 'diamond' || requestSelectedModel === 'coder' ? QUASAR_MODEL_PRO : QUASAR_MODEL_FLASH;
     assistantMessage.reasoningLevel = requestReasoningLevel;
-    assistantMessage.generationMode = requestReasoningLevel === 'diamond' ? 'DeepThink' : requestSelectedModel === 'coder' ? 'Coder' : assistantMessage.model === QUASAR_MODEL_PRO ? 'Quasar Pro' : 'Quasar Flash';
+    assistantMessage.generationMode = requestRouteConfig
+      ? requestRouteConfig.label
+      : requestReasoningLevel === 'diamond'
+        ? 'DeepThink'
+        : requestSelectedModel === 'coder'
+          ? 'Coder'
+          : assistantMessage.model === QUASAR_MODEL_PRO
+            ? 'Quasar Pro'
+            : 'Quasar Flash';
     assistantMessage.generationDuration = 0;
     assistantMessage.connectionError = null;
     assistantMessage.errorText = '';
@@ -10265,6 +10301,7 @@ body{display:grid;place-items:center;padding:24px}
         headers: { 'Content-Type': 'application/json', ...workerRateLimitHeaders },
         body: JSON.stringify({
           model: requestModel,
+          ...(requestModelRoute ? { modelRoute: requestModelRoute } : {}),
           reasoningLevel: requestReasoningLevel,
           tier: getPlan().id === 'day' ? 'day' : getPlan().id === 'free' ? 'free' : 'pro',
           messages: requestMessages,
@@ -11810,13 +11847,15 @@ body{display:grid;place-items:center;padding:24px}
           showToast('Модель Quasar v2.0 Ultra сейчас проходит закрытое тестирование и скоро станет доступна пользователям!', 'info');
           return;
         }
-        if (MODEL_CONFIG[model]) {
-          selectedModel = model;
-          if (model === 'coder') {
+        if (MODEL_ROUTE_CONFIG[model] || MODEL_CONFIG[model]) {
+          selectedModelRoute = MODEL_ROUTE_CONFIG[model] ? model : '';
+          selectedModel = selectedModelRoute ? 'v1' : model;
+          if (!selectedModelRoute && model === 'coder') {
             currentMode = reasoningLevel === 'diamond' ? 'think' : 'quick';
             writeStorage(STORAGE.mode, currentMode);
           }
           writeStorage(STORAGE.model, selectedModel);
+          writeStorage(STORAGE.modelRoute, selectedModelRoute);
           renderModelSelector();
           renderMode();
           renderComposerState();
@@ -12046,6 +12085,10 @@ body{display:grid;place-items:center;padding:24px}
       card.addEventListener('click', () => {
         if (!requireAuth()) return;
         const promptMode = card.dataset.promptMode;
+        if (promptMode) {
+          selectedModelRoute = '';
+          writeStorage(STORAGE.modelRoute, selectedModelRoute);
+        }
         if (promptMode === 'coder') {
           selectedModel = 'coder';
           currentMode = reasoningLevel === 'diamond' ? 'think' : 'quick';
