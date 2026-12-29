@@ -4,12 +4,12 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'https://www.myquasar.ru',
   'http://localhost'
 ];
-const UPSTREAM_ATTEMPT_TIMEOUT_MS = 120000;
-const PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS = 150000;
-const COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS = 150000;
+const UPSTREAM_ATTEMPT_TIMEOUT_MS = 60000;
+const PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS = 60000;
+const COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS = 60000;
 const UPSTREAM_ERROR_BODY_TIMEOUT_MS = 1000;
 const SSE_HEARTBEAT_INTERVAL_MS = 5000;
-const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 120000;
+const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 150000;
 const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 150000;
 const PRIMARY_MODEL = 'gemini-3-1-flash-lite';
 const DEFAULT_MODEL = 'deepseek-v4-pro';
@@ -1293,18 +1293,191 @@ function capUserMessageContent(content, limits) {
   return content.slice(0, limits.userMessageCharacters);
 }
 
-function trimMessages(messages, limits) {
-  const boundedMessages = messages.length > limits.maxMessages
-    ? [messages[0], ...messages.slice(-(limits.maxMessages - 1))]
-    : messages;
-  const rawContent = new Map();
-  const normalized = boundedMessages
-    .filter((message) => message && ['system', 'user', 'assistant'].includes(message.role))
-    .map((message) => {
-      const normalizedMessage = { role: message.role, content: messageContentText(message.content) };
-      rawContent.set(normalizedMessage, message.content);
-      return normalizedMessage;
+const CONTEXT_VERBATIM_TOKEN_WINDOW = 4000;
+const CONTEXT_COMPRESSION_RATIO = 8;
+const CONTEXT_COMPRESSION_MIN_CHARACTERS = 80;
+const CONTEXT_UNINFORMATIVE_PHRASES = new Set([
+  'ок', 'окей', 'хорошо', 'хорош', 'давай', 'продолжай', 'продолжение',
+  'понял', 'поняла', 'понятно', 'ага', 'угу', 'да', 'нет', 'спасибо',
+  'благодарю', 'пожалуйста', 'сделай', 'сделано', 'сделай как сказано',
+  'все понял', 'всё понял', 'все поняла', 'всё поняла', 'норм', 'нормально',
+  'ничего', 'неважно', 'не важно', 'не надо', 'не нужно', 'оставь',
+  'оставь как есть', 'лучше так', 'так лучше', 'ok', 'okay', 'sure', 'yes',
+  'no', 'yep', 'yeah', 'thanks', 'thank you', 'continue', 'go on',
+  'understood', 'done', 'fine', 'alright', 'nice', 'great', 'good',
+  'no problem', 'never mind'
+]);
+
+function estimateTokens(text) {
+  const value = text === undefined || text === null ? '' : String(text);
+  return Math.ceil(value.length / 3.5);
+}
+
+function cloneContextValue(value) {
+  if (Array.isArray(value)) return value.map(cloneContextValue);
+  if (value && typeof value === 'object') {
+    const copy = {};
+    Object.keys(value).forEach((key) => {
+      copy[key] = cloneContextValue(value[key]);
     });
+    return copy;
+  }
+  return value;
+}
+
+function contextMessageText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => {
+      if (typeof part === 'string') return part;
+      if (!part || typeof part !== 'object') return '';
+      if (part.type === 'image_url') return '[Пользователь прикреплял фото]';
+      if (part.type === 'file' || part.type === 'attachment') {
+        return part.name ? `[Прикреплён файл: ${part.name}]` : '[Прикреплён файл]';
+      }
+      return typeof part.text === 'string' ? part.text : '';
+    }).filter(Boolean).join('\n');
+  }
+  return content === undefined || content === null ? '' : String(content);
+}
+
+function cloneContextMessage(message) {
+  return { role: message.role, content: cloneContextValue(message.content) };
+}
+
+function stripContextAttachments(message) {
+  const copy = cloneContextMessage(message);
+  if (Array.isArray(copy.content)) {
+    const parts = copy.content.filter((part) => {
+      if (typeof part === 'string') return true;
+      if (!part || typeof part !== 'object') return false;
+      return part.type === 'text' || (!part.type && typeof part.text === 'string');
+    });
+    copy.content = parts.length ? parts : '';
+  }
+  return copy;
+}
+
+function isUninformativeContextMessage(text) {
+  const normalized = String(text || '')
+    .toLowerCase()
+    .replace(/[.!?,;:'"«»…()\[\]{}]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) return true;
+  if (normalized.length > 50) return false;
+  if (CONTEXT_UNINFORMATIVE_PHRASES.has(normalized)) return true;
+  return /^(?:ок|окей|ага|угу|да|нет|норм|хорошо|давай|продолжай|спасибо|понял|поняла|сделай)(?:\s+(?:ок|окей|ага|угу|да|нет|норм|хорошо|давай|продолжай|спасибо|понял|поняла|сделай))*$/i.test(normalized);
+}
+
+function replaceContextCodeBlocks(text) {
+  const marker = (rawLanguage, code) => {
+    const language = String(rawLanguage || '').trim().split(/\s+/)[0] || 'text';
+    const normalizedCode = String(code || '').replace(/\r\n/g, '\n').replace(/\n$/, '');
+    const lines = normalizedCode ? normalizedCode.split('\n').length : 0;
+    return `[Написан код: ${language}, ~${lines} строк]`;
+  };
+  return String(text || '')
+    .replace(/```([^\n`]*)\r?\n([\s\S]*?)```/g, (_, language, code) => marker(language, code))
+    .replace(/```([^`\n]*)```/g, (_, language, code) => marker(language, code));
+}
+
+function isImportantContextLine(line) {
+  const trimmed = String(line || '').trim();
+  if (!trimmed) return false;
+  if (/^\[Написан код:/.test(trimmed)) return true;
+  if (/^#{1,6}\s+/.test(trimmed)) return true;
+  if (/^(?:[-*]|\d+[.)])\s+/.test(trimmed)) return true;
+  return /правил|требован|обязател|обяз|нельзя|нужн|должн|важн|ключев|всегда|план|шаг|step|todo|task|rule|requirement|required|important|must|always|never/i.test(trimmed);
+}
+
+function shortenContextText(text, targetLength) {
+  const original = String(text || '').trim();
+  const target = Math.max(0, Math.floor(targetLength));
+  if (original.length <= target) return original;
+  if (!target) return '';
+  const separator = '\n… ';
+  const available = Math.max(1, target - separator.length);
+  const headLength = Math.max(1, Math.floor(available * 0.6));
+  const tailLength = Math.max(1, available - headLength);
+  return `${original.slice(0, headLength).trimEnd()}${separator}${original.slice(-tailLength).trimStart()}`.slice(0, target);
+}
+
+function compressOldMessage(message) {
+  if (!message || !['user', 'assistant'].includes(message.role)) return null;
+  const stripped = stripContextAttachments(message);
+  const text = contextMessageText(stripped.content).trim();
+  if (!text || isUninformativeContextMessage(text)) return null;
+  const withCodeMarkers = replaceContextCodeBlocks(text);
+  const importantLines = [];
+  const descriptiveLines = [];
+  withCodeMarkers.split('\n').forEach((line) => {
+    if (isImportantContextLine(line)) importantLines.push(line.trim());
+    else descriptiveLines.push(line);
+  });
+  const targetLength = Math.max(
+    CONTEXT_COMPRESSION_MIN_CHARACTERS,
+    Math.floor(text.length / CONTEXT_COMPRESSION_RATIO)
+  );
+  const importantText = importantLines.join('\n').trim();
+  const descriptiveText = shortenContextText(descriptiveLines.join('\n'), targetLength);
+  const content = [importantText, descriptiveText].filter(Boolean).join('\n').trim();
+  return content ? { role: message.role, content } : null;
+}
+
+function getContextVerbatimCount(messages) {
+  const dialogue = (Array.isArray(messages) ? messages : []).filter((message) => message && message.role !== 'system');
+  let tokens = 0;
+  let count = 0;
+  for (let index = dialogue.length - 1; index >= 0; index -= 1) {
+    tokens += estimateTokens(contextMessageText(dialogue[index].content));
+    count += 1;
+    if (tokens >= CONTEXT_VERBATIM_TOKEN_WINDOW) break;
+  }
+  return count;
+}
+
+function compressMessagesForModel(messages) {
+  if (!Array.isArray(messages)) return [];
+  const cloned = messages
+    .filter((message) => message && ['system', 'user', 'assistant'].includes(message.role))
+    .map(cloneContextMessage);
+  const dialogueIndices = [];
+  cloned.forEach((message, index) => {
+    if (message.role !== 'system') dialogueIndices.push(index);
+  });
+  if (!dialogueIndices.length) return cloned;
+  const verbatimCount = getContextVerbatimCount(dialogueIndices.map((index) => cloned[index]));
+  const verbatimIndices = new Set(dialogueIndices.slice(-verbatimCount));
+  const lastDialogueIndex = dialogueIndices[dialogueIndices.length - 1];
+  const result = [];
+  cloned.forEach((message, index) => {
+    if (message.role === 'system') {
+      result.push(message);
+      return;
+    }
+    if (index === lastDialogueIndex) {
+      result.push(message);
+      return;
+    }
+    if (verbatimIndices.has(index)) {
+      const stripped = stripContextAttachments(message);
+      if (contextMessageText(stripped.content).trim()) result.push(stripped);
+      return;
+    }
+    const compressed = compressOldMessage(message);
+    if (compressed) result.push(compressed);
+  });
+  return result;
+}
+
+function trimMessages(messages, limits, skipCompression = false) {
+  const normalized = messages
+    .filter((message) => message && ['system', 'user', 'assistant'].includes(message.role))
+    .map((message) => ({
+      role: message.role,
+      content: message.role === 'system' ? messageContentText(message.content) : cloneContextValue(message.content)
+    }));
   if (!normalized.length) return null;
   const systemIndex = normalized.findIndex((message) => message.role === 'system');
   const systemMessage = systemIndex >= 0
@@ -1314,39 +1487,16 @@ function trimMessages(messages, limits) {
   const sourceSource = normalized.find((message, index) => index !== systemIndex && message.role === 'system' && message.content.includes(SOURCE_CONTEXT_MARKER));
   const remaining = normalized.filter((message, index) => index !== systemIndex && message !== dynamicSource && message !== sourceSource && message.role !== 'system');
   if (!remaining.length) return null;
-  const lastMessage = remaining[remaining.length - 1];
-  const lastUserMessage = [...remaining].reverse().find((message) => message.role === 'user') || null;
-  const firstUserMessage = remaining.find((message) => message.role === 'user') || null;
-  const protectedCore = remaining.slice(-15);
-  const history = remaining.filter((message) => !protectedCore.includes(message));
-  protectedCore.forEach((message) => {
-    const content = rawContent.get(message);
-    if (!Array.isArray(content)) {
-      message.content = typeof content === 'string' ? content : messageContentText(content);
-      return;
-    }
-    const isLatest = message === lastMessage;
-    const parts = content
-      .filter((part) => isLatest || (part && part.type !== 'image_url'))
-      .map((part) => part && typeof part === 'object' ? { ...part } : part);
-    message.content = parts.length ? parts : '';
-  });
-  if (lastUserMessage && !protectedCore.includes(lastUserMessage)) lastUserMessage.content = capUserMessageContent(lastUserMessage.content, limits);
-  if (!protectedCore.includes(lastMessage) && lastMessage !== lastUserMessage) {
-    const dynamicIndex = lastMessage.content.indexOf(DYNAMIC_CONTEXT_MARKER);
-    if (dynamicIndex >= 0) {
-      const base = lastMessage.content.slice(0, dynamicIndex).slice(0, limits.contextCharacters);
-      const dynamic = lastMessage.content.slice(dynamicIndex, dynamicIndex + DYNAMIC_CONTEXT_MARKER.length + limits.dynamicContextCharacters);
-      lastMessage.content = `${base}${dynamic}`;
-    } else {
-      lastMessage.content = lastMessage.content.slice(0, limits.contextCharacters);
-    }
-  }
-  history.forEach((message) => {
-    message.content = message.role === 'user'
-      ? capUserMessageContent(message.content, limits)
-      : message.content.slice(0, limits.contextCharacters);
-  });
+  const compressedRemaining = skipCompression
+    ? remaining.map(cloneContextMessage)
+    : compressMessagesForModel(remaining);
+  if (!compressedRemaining.length) return null;
+  const verbatimCount = skipCompression ? 1 : getContextVerbatimCount(remaining);
+  const protectedCore = compressedRemaining.slice(-Math.max(1, verbatimCount));
+  const history = compressedRemaining.slice(0, Math.max(0, compressedRemaining.length - protectedCore.length));
+  const lastMessage = compressedRemaining[compressedRemaining.length - 1];
+  const lastUserMessage = [...compressedRemaining].reverse().find((message) => message.role === 'user') || null;
+  const firstUserMessage = compressedRemaining.find((message) => message.role === 'user') || null;
   let sourceMessage = sourceSource ? capSourceContextMessage(sourceSource.content, limits) : null;
   const systemSourceIndex = systemMessage.content.indexOf(SOURCE_CONTEXT_MARKER);
   if (systemSourceIndex >= 0) {
@@ -1369,6 +1519,15 @@ function trimMessages(messages, limits) {
   const result = [systemMessage, ...history, ...protectedCore];
   if (sourceMessage) result.push(sourceMessage);
   if (dynamicMessage) result.push(dynamicMessage);
+  while (result.length > limits.maxMessages) {
+    const removableIndex = result.findIndex((message, index) => index > 0
+      && message !== firstUserMessage
+      && message !== lastMessage
+      && message !== sourceMessage
+      && message !== dynamicMessage);
+    if (removableIndex < 0) break;
+    result.splice(removableIndex, 1);
+  }
   const tokenSize = () => estimateWorkerMessagesTokens(result);
   const contextTokens = Number(limits.contextTokens) || Math.ceil(limits.contextCharacters / 3.2);
   const protectedMessages = 1 + protectedCore.length + (sourceMessage ? 1 : 0) + (dynamicMessage ? 1 : 0);
@@ -1558,7 +1717,7 @@ export default {
       return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
     }
     const tierResult = applyTierLimits(payload, limits, clientMode);
-    payload.messages = trimMessages(payload.messages, limits);
+    payload.messages = trimMessages(payload.messages, limits, true);
     const { isDeepThinkRequest, isCoderRequest } = tierResult;
     const isComplexUpstreamRequest = tierResult.isDeepThinkRequest || tierResult.isCoderRequest || proRequested;
 

@@ -1791,6 +1791,184 @@ if (require.main === module) {
   process.on('SIGTERM', shutdown);
 }
 
+const CONTEXT_VERBATIM_TOKEN_WINDOW = 4000;
+const CONTEXT_COMPRESSION_RATIO = 8;
+const CONTEXT_COMPRESSION_MIN_CHARACTERS = 80;
+const CONTEXT_UNINFORMATIVE_PHRASES = new Set([
+  'ок', 'окей', 'хорошо', 'хорош', 'давай', 'продолжай', 'продолжение',
+  'понял', 'поняла', 'понятно', 'ага', 'угу', 'да', 'нет', 'спасибо',
+  'благодарю', 'пожалуйста', 'сделай', 'сделано', 'сделай как сказано',
+  'все понял', 'всё понял', 'все поняла', 'всё поняла', 'норм', 'нормально',
+  'ничего', 'неважно', 'не важно', 'не надо', 'не нужно', 'оставь',
+  'оставь как есть', 'лучше так', 'так лучше', 'ok', 'okay', 'sure', 'yes',
+  'no', 'yep', 'yeah', 'thanks', 'thank you', 'continue', 'go on',
+  'understood', 'done', 'fine', 'alright', 'nice', 'great', 'good',
+  'no problem', 'never mind'
+]);
+
+function estimateTokens(text) {
+  const value = text === undefined || text === null ? '' : String(text);
+  return Math.ceil(value.length / 3.5);
+}
+
+function cloneContextValue(value) {
+  if (Array.isArray(value)) return value.map(cloneContextValue);
+  if (value && typeof value === 'object') {
+    const copy = {};
+    Object.keys(value).forEach((key) => {
+      copy[key] = cloneContextValue(value[key]);
+    });
+    return copy;
+  }
+  return value;
+}
+
+function contextMessageText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => {
+      if (typeof part === 'string') return part;
+      if (!part || typeof part !== 'object') return '';
+      if (part.type === 'image_url') return '[Пользователь прикреплял фото]';
+      if (part.type === 'file' || part.type === 'attachment') {
+        return part.name ? `[Прикреплён файл: ${part.name}]` : '[Прикреплён файл]';
+      }
+      return typeof part.text === 'string' ? part.text : '';
+    }).filter(Boolean).join('\n');
+  }
+  return content === undefined || content === null ? '' : String(content);
+}
+
+function cloneContextMessage(message) {
+  return { role: message.role, content: cloneContextValue(message.content) };
+}
+
+function stripContextAttachments(message) {
+  const copy = cloneContextMessage(message);
+  if (Array.isArray(copy.content)) {
+    const parts = copy.content.filter((part) => {
+      if (typeof part === 'string') return true;
+      if (!part || typeof part !== 'object') return false;
+      return part.type === 'text' || (!part.type && typeof part.text === 'string');
+    });
+    copy.content = parts.length ? parts : '';
+  }
+  return copy;
+}
+
+function isUninformativeContextMessage(text) {
+  const normalized = String(text || '')
+    .toLowerCase()
+    .replace(/[.!?,;:'"«»…()\[\]{}]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) return true;
+  if (normalized.length > 50) return false;
+  if (CONTEXT_UNINFORMATIVE_PHRASES.has(normalized)) return true;
+  return /^(?:ок|окей|ага|угу|да|нет|норм|хорошо|давай|продолжай|спасибо|понял|поняла|сделай)(?:\s+(?:ок|окей|ага|угу|да|нет|норм|хорошо|давай|продолжай|спасибо|понял|поняла|сделай))*$/i.test(normalized);
+}
+
+function replaceContextCodeBlocks(text) {
+  const marker = (rawLanguage, code) => {
+    const language = String(rawLanguage || '').trim().split(/\s+/)[0] || 'text';
+    const normalizedCode = String(code || '').replace(/\r\n/g, '\n').replace(/\n$/, '');
+    const lines = normalizedCode ? normalizedCode.split('\n').length : 0;
+    return `[Написан код: ${language}, ~${lines} строк]`;
+  };
+  return String(text || '')
+    .replace(/```([^\n`]*)\r?\n([\s\S]*?)```/g, (_, language, code) => marker(language, code))
+    .replace(/```([^`\n]*)```/g, (_, language, code) => marker(language, code));
+}
+
+function isImportantContextLine(line) {
+  const trimmed = String(line || '').trim();
+  if (!trimmed) return false;
+  if (/^\[Написан код:/.test(trimmed)) return true;
+  if (/^#{1,6}\s+/.test(trimmed)) return true;
+  if (/^(?:[-*]|\d+[.)])\s+/.test(trimmed)) return true;
+  return /правил|требован|обязател|обяз|нельзя|нужн|должн|важн|ключев|всегда|план|шаг|step|todo|task|rule|requirement|required|important|must|always|never/i.test(trimmed);
+}
+
+function shortenContextText(text, targetLength) {
+  const original = String(text || '').trim();
+  const target = Math.max(0, Math.floor(targetLength));
+  if (original.length <= target) return original;
+  if (!target) return '';
+  const separator = '\n… ';
+  const available = Math.max(1, target - separator.length);
+  const headLength = Math.max(1, Math.floor(available * 0.6));
+  const tailLength = Math.max(1, available - headLength);
+  return `${original.slice(0, headLength).trimEnd()}${separator}${original.slice(-tailLength).trimStart()}`.slice(0, target);
+}
+
+function compressOldMessage(message) {
+  if (!message || !['user', 'assistant'].includes(message.role)) return null;
+  const stripped = stripContextAttachments(message);
+  const text = contextMessageText(stripped.content).trim();
+  if (!text || isUninformativeContextMessage(text)) return null;
+  const withCodeMarkers = replaceContextCodeBlocks(text);
+  const importantLines = [];
+  const descriptiveLines = [];
+  withCodeMarkers.split('\n').forEach((line) => {
+    if (isImportantContextLine(line)) importantLines.push(line.trim());
+    else descriptiveLines.push(line);
+  });
+  const targetLength = Math.max(
+    CONTEXT_COMPRESSION_MIN_CHARACTERS,
+    Math.floor(text.length / CONTEXT_COMPRESSION_RATIO)
+  );
+  const importantText = importantLines.join('\n').trim();
+  const descriptiveText = shortenContextText(descriptiveLines.join('\n'), targetLength);
+  const content = [importantText, descriptiveText].filter(Boolean).join('\n').trim();
+  return content ? { role: message.role, content } : null;
+}
+
+function getContextVerbatimCount(messages) {
+  const dialogue = (Array.isArray(messages) ? messages : []).filter((message) => message && message.role !== 'system');
+  let tokens = 0;
+  let count = 0;
+  for (let index = dialogue.length - 1; index >= 0; index -= 1) {
+    tokens += estimateTokens(contextMessageText(dialogue[index].content));
+    count += 1;
+    if (tokens >= CONTEXT_VERBATIM_TOKEN_WINDOW) break;
+  }
+  return count;
+}
+
+function compressMessagesForModel(messages) {
+  if (!Array.isArray(messages)) return [];
+  const cloned = messages
+    .filter((message) => message && ['system', 'user', 'assistant'].includes(message.role))
+    .map(cloneContextMessage);
+  const dialogueIndices = [];
+  cloned.forEach((message, index) => {
+    if (message.role !== 'system') dialogueIndices.push(index);
+  });
+  if (!dialogueIndices.length) return cloned;
+  const verbatimCount = getContextVerbatimCount(dialogueIndices.map((index) => cloned[index]));
+  const verbatimIndices = new Set(dialogueIndices.slice(-verbatimCount));
+  const lastDialogueIndex = dialogueIndices[dialogueIndices.length - 1];
+  const result = [];
+  cloned.forEach((message, index) => {
+    if (message.role === 'system') {
+      result.push(message);
+      return;
+    }
+    if (index === lastDialogueIndex) {
+      result.push(message);
+      return;
+    }
+    if (verbatimIndices.has(index)) {
+      const stripped = stripContextAttachments(message);
+      if (contextMessageText(stripped.content).trim()) result.push(stripped);
+      return;
+    }
+    const compressed = compressOldMessage(message);
+    if (compressed) result.push(compressed);
+  });
+  return result;
+}
+
 module.exports = {
   app,
   db,
@@ -1801,5 +1979,8 @@ module.exports = {
   cleanReaderHtml,
   extractReaderTitle,
   fetchReaderPage,
-  READER_BUDGET_CHARACTERS
+  READER_BUDGET_CHARACTERS,
+  estimateTokens,
+  compressOldMessage,
+  compressMessagesForModel
 };
