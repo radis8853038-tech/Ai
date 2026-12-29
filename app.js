@@ -9231,8 +9231,8 @@ body{display:grid;place-items:center;padding:24px}
     if (finishReason) state.finishReason = finishReason;
     let delta = choice && choice.delta ? choice.delta : payload.delta ? payload.delta : choice && choice.message ? choice.message : {};
     if (typeof delta !== 'object' || delta === null) delta = {};
-    const reasoning = state.allowReasoning !== false && choice && choice.delta
-      ? choice.delta.reasoning_content ?? choice.delta.reasoning
+    const reasoning = state.allowReasoning !== false
+      ? delta.reasoning_content ?? delta.reasoning
       : undefined;
     const content = delta.content ?? delta.text ?? (choice && choice.text) ?? payload.content;
     if (reasoning !== undefined && reasoning !== null) {
