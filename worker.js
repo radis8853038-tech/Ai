@@ -28,16 +28,16 @@ const FREE_TEST_2_MODEL = 'nemotron-3-nano-omni';
 const FREE_TEST_3_MODEL = 'laguna-xs-2-1';
 const FREE_TEST_ROUTES = {
   free_test_1: {
-    chain: [FREE_TEST_1_MODEL, ...FAST_MODEL_CHAIN],
-    visionChain: VISION_MODEL_CHAIN
+    chain: [FREE_TEST_1_MODEL],
+    visionChain: [FREE_TEST_2_MODEL]
   },
   free_test_2: {
-    chain: [FREE_TEST_2_MODEL, VISION_MODEL, ...FAST_MODEL_CHAIN],
-    visionChain: [FREE_TEST_2_MODEL, VISION_MODEL, ...VISION_MODEL_CHAIN]
+    chain: [FREE_TEST_2_MODEL],
+    visionChain: [FREE_TEST_2_MODEL]
   },
   free_test_3: {
-    chain: [FREE_TEST_3_MODEL, FALLBACK_MODEL, ...FAST_MODEL_CHAIN],
-    visionChain: [FREE_TEST_2_MODEL, FALLBACK_MODEL, ...VISION_MODEL_CHAIN]
+    chain: [FREE_TEST_3_MODEL],
+    visionChain: [FREE_TEST_2_MODEL]
   }
 };
 function getFreeTestModelChain(route, hasVision) {
