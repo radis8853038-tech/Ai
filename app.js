@@ -205,11 +205,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const NORMAL_MAX_TOKENS = 8000;
   const DEEP_THINK_MAX_TOKENS = 6000;
   const MESSAGE_INPUT_TOKEN_BUDGET = 14000;
-  const FIRST_BYTE_TIMEOUT_MS = 120000;
-  const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 150000;
-  const STREAM_STALL_TIMEOUT_MS = 120000;
+  const FIRST_BYTE_TIMEOUT_MS = 60000;
+  const COMPLEX_FIRST_BYTE_TIMEOUT_MS = 60000;
+  const STREAM_STALL_TIMEOUT_MS = 150000;
   const COMPLEX_STREAM_STALL_TIMEOUT_MS = 150000;
-  const INITIAL_STREAM_STALL_TIMEOUT_MS = 120000;
+  const INITIAL_STREAM_STALL_TIMEOUT_MS = 150000;
   const COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS = 150000;
   const STREAM_MARKDOWN_RENDER_INTERVAL_MS = 32;
   const STREAM_FAST_FORWARD_BACKLOG = 32;
@@ -326,9 +326,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const WEB_SEARCH_ENABLED = true;
   const DYNAMIC_CONTEXT_MARKER = '[ДИНАМИЧЕСКИЙ КОНТЕКСТ]';
   const SOURCE_CONTEXT_MARKER = '[ИСТОЧНИКИ В КОНТЕКСТЕ]';
-  const OUTGOING_VERBATIM_MESSAGES = 15;
-  const OUTGOING_COMPRESSION_RATIO = 6;
-  const OUTGOING_COMPRESSION_MIN_CHARACTERS = 80;
   const REQUEST_LOCK_KEY = 'quasar_request_lock_v1';
   const REQUEST_LOCK_TTL_MS = 120000;
   const DAY_DURATION_MS = 24 * 60 * 60 * 1000;
@@ -8609,11 +8606,14 @@ body{display:grid;place-items:center;padding:24px}
     return { content: text, notices };
   }
 
-  function toApiMessage(message, { applyInputBudget = false } = {}) {
+  function toApiMessage(message, { applyInputBudget = false, includeAttachments = true } = {}) {
     const attachments = getMessageAttachments(message);
-    const messageImages = message.role === 'user'
+    const messageImages = message.role === 'user' && includeAttachments
       ? attachments.filter((item) => item && item.type === 'image')
       : [];
+    if (!includeAttachments && !applyInputBudget) {
+      return { role: message.role, content: message.content || '' };
+    }
     if (applyInputBudget && message.role === 'user') {
       const prepared = prepareUserInputForApi(message);
       if (messageImages.length) {
@@ -8702,39 +8702,12 @@ body{display:grid;place-items:center;padding:24px}
     return null;
   }
 
-  function compressOutgoingText(text) {
-    const original = String(text || '');
-    const targetLength = Math.min(
-      original.length,
-      Math.max(OUTGOING_COMPRESSION_MIN_CHARACTERS, Math.floor(original.length / OUTGOING_COMPRESSION_RATIO))
-    );
-    if (original.length <= targetLength) return original;
-    const withoutBulkyCode = original.replace(/```[\s\S]*?```/g, (block) => {
-      if (block.length < 240) return block;
-      const firstLine = block.split('\n')[0] || '';
-      return `${firstLine.slice(0, 80)}${firstLine.length > 80 ? '…' : ''}`;
-    });
-    if (withoutBulkyCode.length <= targetLength) return withoutBulkyCode;
-    const separator = '\n… ';
-    const available = Math.max(1, targetLength - separator.length);
-    const headLength = Math.max(1, Math.floor(available * 0.6));
-    const tailLength = Math.max(1, available - headLength);
-    return `${withoutBulkyCode.slice(0, headLength).trimEnd()}${separator}${withoutBulkyCode.slice(-tailLength).trimStart()}`.slice(0, targetLength);
-  }
-
   function createOutgoingDialogueWindow(messages) {
-    const prepared = messages.map((message, index) => {
-      const isLatest = index === messages.length - 1;
-      const isVerbatim = index >= Math.max(0, messages.length - OUTGOING_VERBATIM_MESSAGES);
-      const copy = withoutOldImages(message, isLatest);
-      if (isVerbatim) return copy;
-      return { role: copy.role, content: compressOutgoingText(apiMessageText(copy)) };
-    });
+    const prepared = messages.map((message, index) => withoutOldImages(message, index === messages.length - 1));
     if (!prepared.length) return { older: [], recent: [], current: null };
-    const recentStart = Math.max(0, prepared.length - OUTGOING_VERBATIM_MESSAGES);
     return {
-      older: prepared.slice(0, recentStart),
-      recent: prepared.slice(recentStart, -1),
+      older: prepared.slice(0, -1),
+      recent: [],
       current: prepared[prepared.length - 1]
     };
   }
@@ -9774,30 +9747,22 @@ body{display:grid;place-items:center;padding:24px}
   function fitOutgoingRequestMessages(window, systemMessage, sourceMessage, dynamicMessage) {
     const { older, recent, current } = window;
     if (!current) return null;
-    const contextTokens = Number(getPlan().contextTokens) || ANSWER_STATS_CONTEXT_WINDOW_TOKENS;
-    const olderMessages = [...older];
-    const makeMessages = () => [
+    return [
       systemMessage,
-      ...olderMessages,
+      ...older,
       ...recent,
       current,
       ...(sourceMessage ? [sourceMessage] : []),
       dynamicMessage
     ];
-    let messages = makeMessages();
-    while (olderMessages.length && estimateRequestTokens(messages, ANSWER_STATS_CHARACTERS_PER_TOKEN) > contextTokens) {
-      olderMessages.shift();
-      messages = makeMessages();
-    }
-    if (estimateRequestTokens(messages, ANSWER_STATS_CHARACTERS_PER_TOKEN) > contextTokens) return null;
-    return messages;
   }
 
   function buildRequestMessages(chat, assistantId, systemPrompt, contextOptions = {}) {
     const eligibleMessages = chat.messages.filter((message) => message.id !== assistantId && !isFailedAssistantMessage(message));
     const budgetMessage = [...eligibleMessages].reverse().find((message) => message.role === 'user') || null;
     const window = createOutgoingDialogueWindow(eligibleMessages.map((message) => toApiMessage(message, {
-      applyInputBudget: message === budgetMessage
+      applyInputBudget: message === budgetMessage,
+      includeAttachments: message === budgetMessage
     })));
     if (!window.current) return null;
     const systemMessage = { role: 'system', content: systemPrompt || '' };
@@ -9814,7 +9779,10 @@ body{display:grid;place-items:center;padding:24px}
     const budgetMessage = [...eligibleMessages].reverse().find((message) => message.role === 'user') || null;
     const apiMessages = eligibleMessages.map((message) => message.id === assistantMessage.id
       ? { role: 'assistant', content: message.content || message.reasoning || '' }
-      : toApiMessage(message, { applyInputBudget: message === budgetMessage }));
+      : toApiMessage(message, {
+        applyInputBudget: message === budgetMessage,
+        includeAttachments: message === budgetMessage
+      }));
     const window = createOutgoingDialogueWindow(apiMessages);
     if (!window.current || window.current.role !== 'assistant') return null;
     const systemMessage = { role: 'system', content: systemPrompt || '' };
