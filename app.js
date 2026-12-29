@@ -131,7 +131,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     enterSend: true,
     smartScroll: true,
     slashCommands: true,
-    autofocus: true,
+    autofocus: false,
     haptics: true,
     voiceSpeed: '1.0',
     voicePitch: '0.90',
@@ -1544,7 +1544,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     serverProfile = profile;
     writeStorage(STORAGE.serverProfile, profile);
     if (authSession && authSession.source === 'server') {
-      authSession = { ...authSession, email: profile.email, name: profile.name };
+      authSession = { ...authSession, email: profile.email, name: formatDisplayName(profile.name) };
       writeStorage(STORAGE.authSession, authSession);
     }
     applyServerUsage(profile);
@@ -1600,15 +1600,20 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       email,
       normalizedEmail: authAccount.normalizedEmail || normalizeEmailIdentity(email),
       freeLimitBlocked: Boolean(authAccount.freeLimitBlocked),
-      name: authAccount.name.replace(/\s+/g, ' ').trim().slice(0, 40)
+      name: formatDisplayName(authAccount.name).slice(0, 40)
     };
+  }
+
+  function formatDisplayName(value) {
+    const name = String(value || '').replace(/\s+/g, ' ').trim();
+    return name ? name.charAt(0).toUpperCase() + name.slice(1) : '';
   }
 
   function getAuthSession() {
     if (serverToken && serverProfile) {
       return {
         email: serverProfile.email,
-        name: serverProfile.name,
+        name: formatDisplayName(serverProfile.name),
         source: 'server',
         token: serverToken,
         promo_code: authSession && authSession.promo_code || '',
@@ -1620,7 +1625,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     if (!account || !authSession || normalizeEmail(authSession.email) !== account.email) return null;
     return {
       email: account.email,
-      name: account.name,
+      name: formatDisplayName(account.name),
       source: 'local',
       promo_code: authSession.promo_code || '',
       promo_plan: authSession.promo_plan || null,
@@ -1630,7 +1635,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function getAuthDisplayName() {
     const session = getAuthSession();
-    return session ? session.name : '';
+    return session ? formatDisplayName(session.name) : '';
   }
 
   function resetLegacyAuthAccounts() {
@@ -1821,7 +1826,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
           auth: false
         });
         const profile = setServerAuthSession(data && data.token, data);
-        displayName = profile.name;
+        displayName = formatDisplayName(profile.name);
         serverAuthenticated = true;
       } catch (error) {
         if (!isServerUnavailable(error)) {
@@ -1843,7 +1848,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
           return;
         }
         setAuthSession(account);
-        displayName = account.name;
+        displayName = formatDisplayName(account.name);
       }
       refs.loginForm.reset();
       resetAuthPasswordVisibility();
@@ -1913,7 +1918,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
           auth: false
         });
         const profile = setServerAuthSession(data && data.token, data);
-        displayName = profile.name;
+        displayName = formatDisplayName(profile.name);
         serverAuthenticated = true;
       } catch (error) {
         if (!isServerUnavailable(error)) {
@@ -1957,7 +1962,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
           consentDate
         });
         setAuthSession(account);
-        displayName = account.name;
+        displayName = formatDisplayName(account.name);
       }
       refs.registerForm.reset();
       setRegisterConsentError(false);
@@ -1989,7 +1994,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function renderAuthState() {
     const session = getAuthSession();
     const authenticated = Boolean(session);
-    const name = session ? session.name : '';
+    const name = session ? formatDisplayName(session.name) : '';
     if (refs.appShell) refs.appShell.classList.toggle('auth-required', !authenticated);
     if (refs.topbarAuthActions) refs.topbarAuthActions.hidden = authenticated;
     if (refs.welcomeAuthGate) refs.welcomeAuthGate.hidden = authenticated;
@@ -11063,6 +11068,7 @@ body{display:grid;place-items:center;padding:24px}
 
   function handleHeroPointer(event) {
     const scene = refs.welcomeHeroScene;
+    if (!scene) return;
     const rect = scene.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const x = (event.clientX - rect.left) / rect.width - 0.5;
@@ -11072,6 +11078,7 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function resetHeroPointer() {
+    if (!refs.welcomeHeroScene) return;
     refs.welcomeHeroScene.style.setProperty('--hero-ry', '0deg');
     refs.welcomeHeroScene.style.setProperty('--hero-rx', '0deg');
   }
@@ -11405,8 +11412,10 @@ body{display:grid;place-items:center;padding:24px}
         }
       });
     });
-    refs.welcomeHeroScene.addEventListener('pointermove', handleHeroPointer);
-    refs.welcomeHeroScene.addEventListener('pointerleave', resetHeroPointer);
+    if (refs.welcomeHeroScene) {
+      refs.welcomeHeroScene.addEventListener('pointermove', handleHeroPointer);
+      refs.welcomeHeroScene.addEventListener('pointerleave', resetHeroPointer);
+    }
     setupGlassSpotlights();
     setupPremiumInteractions();
     document.querySelectorAll('[data-preview-device]').forEach((button) => {
@@ -13535,12 +13544,12 @@ body{display:grid;place-items:center;padding:24px}
       resetUsageIfNeeded();
       renderProfile();
     }, 30000);
-    if (getActiveChat() && getActiveChat().messages.length) {
-      requestAnimationFrame(() => {
-        beginProgrammaticScroll();
-        refs.conversation.scrollTop = refs.conversation.scrollHeight;
-      });
-    }
+    const clearInitialInputFocus = () => {
+      if (document.activeElement === refs.messageInput) refs.messageInput.blur();
+    };
+    refs.messageInput.autofocus = false;
+    clearInitialInputFocus();
+    requestAnimationFrame(clearInitialInputFocus);
     refreshIcons();
     importSharedChatFromHash();
   }
