@@ -13376,7 +13376,6 @@ body{display:grid;place-items:center;padding:24px}
     if (action === 'playground') openPlayground();
     if (action === 'code-lab') openCodeLab();
     if (action === 'code-studio') openCodeStudio();
-    if (action === 'model-sandbox' && window.QuasarModelSandbox) window.QuasarModelSandbox.open();
     if (action === 'limits' || action === 'buy-plan') openFreeLimits();
     if (action === 'memory') {
       renderMemory();
@@ -14065,7 +14064,7 @@ body{display:grid;place-items:center;padding:24px}
     '/index.html', '/manifest.json', '/sw.js', '/app.js', '/style.css',
     '/interface.css', '/legal.css', '/premium-dark.css', '/ui-polish.css',
     '/redesign.css', '/pwa.css', '/code-tools.js', '/code-studio.js',
-    '/code-lab.js', '/sandbox.js', '/sandbox.css', '/icon.svg', '/icon-192.png', '/icon-512.png'
+    '/code-lab.js', '/icon.svg', '/icon-192.png', '/icon-512.png'
   ];
 
   function isIOS() {
