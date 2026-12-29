@@ -856,6 +856,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     'Enter — новая строка': 'Enter — new line',
     'Quasar Intelligence': 'Quasar Intelligence',
     'Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.': 'An intelligent assistant for code, writing, search, and complex tasks — in one elegant space.',
+    'Мини-инструкция для новичков': 'Quick start guide for newcomers',
+    'Мини-инструкция': 'Quick start guide',
+    'Выбирай режим под задачу': 'Choose a mode for your task',
+    'Обычный чат для вопросов, Quasar Coder для кода и DeepThink для сложной логики.': 'Regular chat for questions, Quasar Coder for code, and DeepThink for complex logic.',
+    'Запускай код в один клик': 'Run code in one click',
+    'Сайты, скрипты, Live Preview, Python в браузере и скачивание проекта в .zip.': 'Websites, scripts, Live Preview, in-browser Python, and project .zip downloads.',
+    'Понятно, поехали!': 'Got it, let’s go!',
     'Перейти к диалогу': 'Skip to conversation',
     'Горячие клавиши': 'Keyboard shortcuts',
     'Количество символов': 'Character count',
@@ -1109,6 +1116,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     modelCodeIcon: $('model-code-icon'),
     modelDropdown: $('model-dropdown'),
     welcomeHeroScene: $('welcome-hero-scene'),
+    neuroCoreCanvas: $('neuro-core-canvas'),
     welcomeGreeting: $('welcome-greeting'),
     welcomeAuthGate: $('welcome-auth-gate'),
     onboardingPanel: $('onboarding-panel'),
@@ -3192,6 +3200,23 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
     const salutation = name ? `${greeting}, ${name}!` : `${greeting}!`;
     refs.welcomeGreeting.textContent = `${salutation} ${greetingPhrase}`;
+  }
+
+  function renderOnboarding() {
+    if (!refs.onboardingPanel) return;
+    const dismissed = readStorage(STORAGE.onboarding, false) === true;
+    const welcomeVisible = refs.welcomeScreen && !refs.welcomeScreen.hidden && refs.conversation.classList.contains('welcome-active');
+    refs.onboardingPanel.hidden = dismissed || !welcomeVisible;
+  }
+
+  function showOnboarding() {
+    writeStorage(STORAGE.onboarding, false);
+    const chat = getActiveChat();
+    if (chat && chat.messages.length > 0) {
+      newChat();
+      return;
+    }
+    renderOnboarding();
   }
 
   function dismissOnboarding() {
@@ -7437,6 +7462,7 @@ body{display:grid;place-items:center;padding:24px}
     renderModelSelector();
     renderMode();
     renderConversation();
+    renderOnboarding();
     updateConversationProgress();
     renderAttachmentPreview();
     renderComposerState();
@@ -11051,6 +11077,265 @@ body{display:grid;place-items:center;padding:24px}
     refs.welcomeHeroScene.style.setProperty('--hero-rx', '0deg');
   }
 
+  function setupNeuroCore() {
+    const canvas = refs.neuroCoreCanvas;
+    const scene = refs.welcomeHeroScene;
+    if (!canvas || !scene || !refs.welcomeScreen || !refs.conversation) return;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const points = [];
+    const rings = [
+      { radius: 1.18, tiltX: 1.1, tiltZ: 0.2, accent: false, points: [] },
+      { radius: 1.34, tiltX: 0.45, tiltZ: -0.55, accent: true, points: [] },
+      { radius: 1.48, tiltX: 1.45, tiltZ: 0.85, accent: false, points: [] }
+    ];
+    const pointCount = 84;
+    for (let index = 0; index < pointCount; index += 1) {
+      const y = 1 - (index / (pointCount - 1)) * 2;
+      const radius = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = Math.PI * (3 - Math.sqrt(5)) * index;
+      points.push({
+        x: Math.cos(theta) * radius,
+        y,
+        z: Math.sin(theta) * radius,
+        accent: index % 5 === 0,
+        size: 0.75 + (index % 7) * 0.08
+      });
+    }
+    rings.forEach((ring) => {
+      const segments = 48;
+      for (let index = 0; index < segments; index += 1) {
+        const angle = (index / segments) * Math.PI * 2;
+        const x = Math.cos(angle) * ring.radius;
+        const y = Math.sin(angle) * ring.radius;
+        const y1 = y * Math.cos(ring.tiltX);
+        const z1 = y * Math.sin(ring.tiltX);
+        ring.points.push({
+          x: x * Math.cos(ring.tiltZ) - y1 * Math.sin(ring.tiltZ),
+          y: x * Math.sin(ring.tiltZ) + y1 * Math.cos(ring.tiltZ),
+          z: z1
+        });
+      }
+    });
+    let size = 160;
+    let ratio = 1;
+    let theme = '';
+    let sprites = null;
+    let rotation = 0.35;
+    let tiltX = 0.22;
+    let tiltY = 0;
+    let targetTiltX = 0.22;
+    let targetTiltY = 0;
+    let speed = 1;
+    let targetSpeed = 1;
+    let frameId = null;
+    let lastTime = 0;
+    let running = false;
+
+    function makeSprite(light, accent) {
+      const sprite = document.createElement('canvas');
+      sprite.width = 32;
+      sprite.height = 32;
+      const spriteContext = sprite.getContext('2d');
+      const gradient = spriteContext.createRadialGradient(16, 16, 0, 16, 16, 16);
+      if (light) {
+        gradient.addColorStop(0, accent ? 'rgba(100, 116, 139, 0.95)' : 'rgba(51, 65, 85, 0.95)');
+        gradient.addColorStop(0.22, accent ? 'rgba(148, 163, 184, 0.65)' : 'rgba(100, 116, 139, 0.55)');
+        gradient.addColorStop(1, 'rgba(148, 163, 184, 0)');
+      } else {
+        gradient.addColorStop(0, accent ? 'rgba(204, 251, 241, 1)' : 'rgba(248, 250, 252, 1)');
+        gradient.addColorStop(0.18, accent ? 'rgba(94, 234, 212, 0.95)' : 'rgba(226, 232, 240, 0.9)');
+        gradient.addColorStop(0.45, accent ? 'rgba(45, 212, 191, 0.35)' : 'rgba(148, 163, 184, 0.32)');
+        gradient.addColorStop(1, 'rgba(148, 163, 184, 0)');
+      }
+      spriteContext.fillStyle = gradient;
+      spriteContext.fillRect(0, 0, 32, 32);
+      return sprite;
+    }
+
+    function syncTheme() {
+      const nextTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+      if (nextTheme === theme && sprites) return;
+      theme = nextTheme;
+      sprites = {
+        core: makeSprite(theme === 'light', false),
+        accent: makeSprite(theme === 'light', true)
+      };
+      if (!running && isVisible()) draw(0);
+    }
+
+    function rotate(point, ax, ay, az) {
+      const cosY = Math.cos(ay);
+      const sinY = Math.sin(ay);
+      const x1 = point.x * cosY + point.z * sinY;
+      const z1 = -point.x * sinY + point.z * cosY;
+      const cosX = Math.cos(ax);
+      const sinX = Math.sin(ax);
+      const y1 = point.y * cosX - z1 * sinX;
+      const z2 = point.y * sinX + z1 * cosX;
+      const cosZ = Math.cos(az);
+      const sinZ = Math.sin(az);
+      return {
+        x: x1 * cosZ - y1 * sinZ,
+        y: x1 * sinZ + y1 * cosZ,
+        z: z2
+      };
+    }
+
+    function project(point, ax, ay, az) {
+      const rotated = rotate(point, ax, ay, az);
+      const perspective = 5 / (5 - rotated.z);
+      return {
+        x: size / 2 + rotated.x * size * 0.225 * perspective,
+        y: size / 2 + rotated.y * size * 0.225 * perspective,
+        z: rotated.z,
+        scale: perspective
+      };
+    }
+
+    function drawSegment(segment) {
+      context.beginPath();
+      context.moveTo(segment.a.x, segment.a.y);
+      context.lineTo(segment.b.x, segment.b.y);
+      if (theme === 'light') {
+        context.strokeStyle = segment.accent ? 'rgba(100, 116, 139, 0.38)' : 'rgba(148, 163, 184, 0.32)';
+      } else {
+        context.strokeStyle = segment.accent ? 'rgba(94, 234, 212, 0.38)' : 'rgba(203, 213, 225, 0.3)';
+      }
+      context.lineWidth = Math.max(0.45, 0.7 * segment.scale * (size / 160));
+      context.globalAlpha = 0.55 + Math.min(0.35, Math.abs(segment.z) * 0.2);
+      context.stroke();
+    }
+
+    function draw(time) {
+      if (!sprites) return;
+      context.clearRect(0, 0, size, size);
+      const ax = tiltX + Math.sin(time * 0.00045) * 0.06;
+      const ay = rotation;
+      const az = tiltY * 0.35;
+      const segments = [];
+      rings.forEach((ring) => {
+        const projected = ring.points.map((point) => project(point, ax, ay, az));
+        for (let index = 0; index < projected.length; index += 1) {
+          const a = projected[index];
+          const b = projected[(index + 1) % projected.length];
+          segments.push({ a, b, z: (a.z + b.z) / 2, scale: (a.scale + b.scale) / 2, accent: ring.accent });
+        }
+      });
+      context.lineCap = 'round';
+      segments.filter((segment) => segment.z < 0).forEach(drawSegment);
+      const projectedPoints = points.map((point) => ({
+        ...project(point, ax, ay, az),
+        accent: point.accent,
+        size: point.size
+      })).sort((a, b) => a.z - b.z);
+      projectedPoints.forEach((point) => {
+        const sprite = point.accent ? sprites.accent : sprites.core;
+        const dimension = (point.accent ? 14 : 11) * point.size * point.scale * (size / 160);
+        context.globalAlpha = theme === 'light' ? 0.68 : 0.88;
+        context.drawImage(sprite, point.x - dimension / 2, point.y - dimension / 2, dimension, dimension);
+      });
+      context.globalAlpha = 1;
+      segments.filter((segment) => segment.z >= 0).forEach(drawSegment);
+      context.globalAlpha = 1;
+    }
+
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      size = rect.width;
+      ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const width = Math.round(size * ratio);
+      const height = Math.round(rect.height * ratio);
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      }
+      if (!running) draw(0);
+    }
+
+    function isVisible() {
+      return !refs.welcomeScreen.hidden
+        && !refs.welcomeScreen.classList.contains('welcome-leaving')
+        && refs.conversation.classList.contains('welcome-active')
+        && !document.hidden;
+    }
+
+    function frame(time) {
+      if (!running) return;
+      const delta = lastTime ? Math.min(48, time - lastTime) : 16;
+      lastTime = time;
+      rotation += delta * 0.00055 * speed;
+      speed += (targetSpeed - speed) * 0.08;
+      tiltX += (targetTiltX - tiltX) * 0.08;
+      tiltY += (targetTiltY - tiltY) * 0.08;
+      draw(time);
+      frameId = requestAnimationFrame(frame);
+    }
+
+    function start() {
+      if (running || reducedMotion.matches || !isVisible()) return;
+      running = true;
+      lastTime = 0;
+      frameId = requestAnimationFrame(frame);
+    }
+
+    function stop() {
+      running = false;
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      frameId = null;
+    }
+
+    function sync() {
+      if (!isVisible()) {
+        stop();
+        return;
+      }
+      resize();
+      if (reducedMotion.matches) {
+        stop();
+        draw(0);
+      } else {
+        start();
+      }
+    }
+
+    function onPointerMove(event) {
+      const rect = scene.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = (event.clientX - rect.left) / rect.width - 0.5;
+      const y = (event.clientY - rect.top) / rect.height - 0.5;
+      targetTiltY = x * 0.9;
+      targetTiltX = 0.22 + y * 0.7;
+      targetSpeed = 1.8;
+    }
+
+    function onPointerLeave() {
+      targetTiltX = 0.22;
+      targetTiltY = 0;
+      targetSpeed = 1;
+    }
+
+    scene.addEventListener('pointermove', onPointerMove);
+    scene.addEventListener('pointerdown', onPointerMove);
+    scene.addEventListener('pointerleave', onPointerLeave);
+    scene.addEventListener('pointerup', onPointerLeave);
+    scene.addEventListener('pointercancel', onPointerLeave);
+    const welcomeObserver = new MutationObserver(sync);
+    welcomeObserver.observe(refs.welcomeScreen, { attributes: true, attributeFilter: ['hidden', 'class'] });
+    welcomeObserver.observe(refs.conversation, { attributes: true, attributeFilter: ['class'] });
+    const themeObserver = new MutationObserver(syncTheme);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('resize', resize);
+    window.addEventListener('pagehide', stop);
+    if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', sync);
+    syncTheme();
+    sync();
+  }
+
   function setupGlassSpotlights() {
     const finePointer = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -11568,6 +11853,17 @@ body{display:grid;place-items:center;padding:24px}
       if (action === 'delete') requestDeleteChat(chatId);
       if (action === 'delete-confirm') deleteChat(chatId);
       if (action === 'cancel-delete') cancelDeleteChat();
+    });
+    document.querySelectorAll('[data-onboarding-prompt]').forEach((card) => {
+      card.addEventListener('click', () => {
+        refs.messageInput.value = currentLanguage === 'en' && card.dataset.onboardingPromptEn
+          ? card.dataset.onboardingPromptEn
+          : card.dataset.onboardingPrompt;
+        autoResizeInput();
+        renderComposerState();
+        saveInputDraft();
+        refs.messageInput.focus();
+      });
     });
     document.querySelectorAll('[data-prompt]').forEach((card) => {
       card.addEventListener('click', () => {
@@ -12849,6 +13145,7 @@ body{display:grid;place-items:center;padding:24px}
     if (action === 'auth-register') openAuth('register');
     if (action === 'logout') logout();
     if (action === 'new-chat') newChat();
+    if (action === 'onboarding') showOnboarding();
     if (action === 'history') openHistoryWorkspace();
     if (action === 'projects') openProjectsWorkspace();
     if (action === 'playground') openPlayground();
@@ -13503,6 +13800,7 @@ body{display:grid;place-items:center;padding:24px}
     refs.messageInput.setAttribute('enterkeyhint', window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'enter' : 'send');
     syncViewportHeight();
     renderAll();
+    setupNeuroCore();
     restoreInputDraft();
     applySettings();
     workspaceSyncReady = true;
