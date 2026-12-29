@@ -1605,21 +1605,18 @@ function applyTierLimits(payload, limits, clientMode = payload.model) {
     || Boolean(payload.thinking && typeof payload.thinking === 'object' && payload.thinking.type === 'enabled')
     || ['think', 'deepthink', 'quasar-deepthink'].includes(clientMode);
   const reasoningEnabled = hasReasoningLevel ? reasoningLevel !== 'off' : isLegacyDeepThinkRequest;
-  const isDeepThinkRequest = reasoningEnabled;
+  const isDeepThinkRequest = hasReasoningLevel ? reasoningLevel === 'diamond' : isLegacyDeepThinkRequest;
   const isCoderRequest = payload.coder === true
     || payload.selectedModel === 'coder'
     || ['coder', 'quasar-coder'].includes(clientMode)
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
   if (isCoderRequest) ensureCoderDiffRule(payload);
   if (hasReasoningLevel) ensureReasoningLevelInstruction(payload, reasoningLevel);
-  const isDeepThinkMode = hasReasoningLevel ? reasoningLevel === 'diamond' : isLegacyDeepThinkRequest;
-  const modelChain = isDeepThinkMode
+  const modelChain = isDeepThinkRequest
     ? THINK_MODEL_CHAIN
     : isCoderRequest
       ? CODER_MODEL_CHAIN
-      : hasReasoningLevel && reasoningLevel === 'smart'
-        ? THINK_MODEL_CHAIN
-        : FAST_MODEL_CHAIN;
+      : FAST_MODEL_CHAIN;
   payload.model = modelChain[0];
   const tokenLimit = hasReasoningLevel
     ? limits.maxTokens || NORMAL_MAX_TOKENS
@@ -1771,7 +1768,7 @@ export default {
     }
     const tierResult = applyTierLimits(payload, limits, clientMode);
     payload.messages = trimMessages(payload.messages, limits, true);
-    const { isDeepThinkRequest, isCoderRequest } = tierResult;
+    const { isDeepThinkRequest, isCoderRequest, reasoningEnabled } = tierResult;
     const isComplexUpstreamRequest = tierResult.isDeepThinkRequest || tierResult.isCoderRequest || proRequested;
 
     if (vision) {
@@ -1787,7 +1784,7 @@ export default {
       }
     }
     payload.stream = true;
-    if (!isDeepThinkRequest) {
+    if (!reasoningEnabled) {
       for (const field of ['reasoning', 'reasoning_content', 'include_reasoning', 'think']) {
         delete payload[field];
       }
@@ -2079,7 +2076,7 @@ export default {
           const contentType = selected.headers.get('Content-Type') || 'application/json';
           const isEventStream = contentType.toLowerCase().includes('text/event-stream');
           if (isEventStream && selected.body) {
-            const streamTransform = createBrandFilterTransform(cleanupUpstream, tierResult.isDeepThinkRequest, reasoningStates);
+            const streamTransform = createBrandFilterTransform(cleanupUpstream, reasoningEnabled, reasoningStates);
             const filteredBody = selected.body.pipeThrough(streamTransform);
             const reader = filteredBody.getReader();
             activeReader = reader;
@@ -2119,9 +2116,9 @@ export default {
           }
           let responsePayload;
           try {
-            responsePayload = normalizeReasoningPayload(JSON.parse(text), tierResult.isDeepThinkRequest, reasoningStates);
+            responsePayload = normalizeReasoningPayload(JSON.parse(text), reasoningEnabled, reasoningStates);
           } catch (error) {
-            responsePayload = normalizeReasoningPayload({ choices: [{ delta: { content: text } }] }, tierResult.isDeepThinkRequest, reasoningStates);
+            responsePayload = normalizeReasoningPayload({ choices: [{ delta: { content: text } }] }, reasoningEnabled, reasoningStates);
           }
           if (getResponseUsageCharacters(responsePayload) === 0) {
             const error = new Error('EMPTY_RESPONSE');
@@ -2131,10 +2128,10 @@ export default {
           if (!responsePayload.usage || typeof responsePayload.usage !== 'object') {
             responsePayload.usage = estimateResponseUsage(upstreamPayload, responsePayload);
           }
-          responsePayload = filterStreamPayloadBrands(responsePayload, tierResult.isDeepThinkRequest);
+          responsePayload = filterStreamPayloadBrands(responsePayload, reasoningEnabled);
           enqueueText(`data: ${JSON.stringify(filterThirdPartyAiBrands(JSON.stringify(responsePayload)))}\n\n`);
-          for (const pendingPayload of flushReasoningPayloads(reasoningStates, tierResult.isDeepThinkRequest)) {
-            const filtered = filterThirdPartyAiBrands(JSON.stringify(filterStreamPayloadBrands(pendingPayload, tierResult.isDeepThinkRequest)));
+          for (const pendingPayload of flushReasoningPayloads(reasoningStates, reasoningEnabled)) {
+            const filtered = filterThirdPartyAiBrands(JSON.stringify(filterStreamPayloadBrands(pendingPayload, reasoningEnabled)));
             enqueueText(`data: ${filtered}\n\n`);
           }
           enqueueText('data: [DONE]\n\n');

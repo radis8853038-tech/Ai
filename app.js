@@ -249,6 +249,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function isReasoningEnabled(level = reasoningLevel) {
     return Boolean(REASONING_LEVEL_CONFIG[level] && REASONING_LEVEL_CONFIG[level].enabled);
   }
+  function getMessageReasoningLevel(message) {
+    if (!message) return 'off';
+    if (REASONING_LEVEL_CONFIG[message.reasoningLevel]) return message.reasoningLevel;
+    if (message.mode === 'think' || message.generationMode === 'DeepThink'
+      || (!message.mode && message.finishReason === 'length')) return 'diamond';
+    return 'off';
+  }
   const MODEL_CONFIG = {
     v1: {
       label: 'Quasar v1.0',
@@ -6536,7 +6543,12 @@ body{display:grid;place-items:center;padding:24px}
     if (activeGeneration.retryStatus) return t(activeGeneration.retryStatus);
     if (state.message.siteStatus === 'loading') return t('Подключаюсь к источникам...');
     const message = state.message;
-    if (message.mode === 'think') return t('Глубокий анализ задачи...');
+    const messageReasoningLevel = getMessageReasoningLevel(message);
+    if (isReasoningEnabled(messageReasoningLevel)) {
+      if (messageReasoningLevel === 'diamond') return t('Глубокий анализ задачи...');
+      if (messageReasoningLevel === 'smart') return t('Изучаю детали задачи...');
+      return t('Анализирую запрос...');
+    }
     if (message.selectedModel === 'coder') return t('Пишу и проверяю код...');
     return t('Quasar печатает...');
   }
@@ -6562,7 +6574,7 @@ body{display:grid;place-items:center;padding:24px}
         });
       }
       const message = activeGeneration.state.message;
-      const isThink = message.mode === 'think';
+      const isThink = shouldShowReasoning(message);
       const isCoder = message.selectedModel === 'coder';
       island.classList.toggle('is-thinking', isThink);
       island.classList.toggle('is-coder', isCoder && !isThink);
@@ -6693,9 +6705,7 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function shouldShowReasoning(message) {
-    return Boolean(message && (message.mode === 'think'
-      || (!message.mode && message.finishReason === 'length')
-      || message.generationMode === 'DeepThink'));
+    return isReasoningEnabled(getMessageReasoningLevel(message));
   }
 
   function createThinkingBlock(message) {
