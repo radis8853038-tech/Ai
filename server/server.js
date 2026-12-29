@@ -1383,7 +1383,7 @@ app.post('/api/user/consume', requireAuth, (req, res) => {
   if (body.model !== undefined && !['v1', 'coder'].includes(body.model)) {
     throw httpError(400, 'VALIDATION_ERROR', 'Неизвестная модель запроса.');
   }
-  if (body.reasoningLevel !== undefined && !['fast', 'smart', 'diamond'].includes(body.reasoningLevel)) {
+  if (body.reasoningLevel !== undefined && !['off', 'fast', 'smart', 'diamond'].includes(body.reasoningLevel)) {
     throw httpError(400, 'VALIDATION_ERROR', 'Неизвестный уровень интеллекта.');
   }
   const mode = body.mode || 'quick';
@@ -1395,7 +1395,7 @@ app.post('/api/user/consume', requireAuth, (req, res) => {
     throw httpError(400, 'VALIDATION_ERROR', 'Некорректное количество вложений.');
   }
   const increments = { general: 0, coder: 0, think: 0, uploads };
-  const deepThink = reasoningLevel ? reasoningLevel === 'diamond' : mode === 'think';
+  const deepThink = reasoningLevel === 'diamond' || (!reasoningLevel && mode === 'think');
   if (model === 'coder') increments.coder += 1;
   if (deepThink) increments.think += 1;
   if (model !== 'coder' && !deepThink) increments.general += 1;
