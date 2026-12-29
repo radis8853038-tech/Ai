@@ -12,6 +12,7 @@ const SSE_HEARTBEAT_INTERVAL_MS = 5000;
 const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 12000;
 const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
 const REASONING_DEADLINE_MS = 30000;
+const FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS = 5000;
 const PRIMARY_MODEL = 'gemini-2-5-flash-thinking';
 const REASONING_EFFORT_MODEL_IDS = new Set([PRIMARY_MODEL]);
 const DEFAULT_MODEL = 'deepseek-v4-pro';
@@ -1776,6 +1777,7 @@ export default {
     const { isDeepThinkRequest, isCoderRequest, reasoningEnabled: tierReasoningEnabled } = tierResult;
     const reasoningEnabled = vision ? false : tierReasoningEnabled;
     const isReasoningUpstreamRequest = !vision && (tierResult.isDeepThinkRequest || tierReasoningEnabled);
+    const isFastReasoningRequest = isReasoningUpstreamRequest && !visionRequested && !isCoderRequest && (tierResult.reasoningLevel === 'fast' || tierResult.reasoningLevel === 'smart');
     const isComplexUpstreamRequest = !vision && (tierResult.isDeepThinkRequest || tierResult.isCoderRequest || proRequested);
 
     if (vision) {
@@ -1883,7 +1885,10 @@ export default {
       if (isReasoningUpstreamRequest) {
         const remaining = reasoningDeadline - Date.now();
         if (remaining <= 0) throw createReasoningTimeout();
-        return Math.min(attemptTimeout, remaining);
+        const timeoutMs = isFastReasoningRequest
+          ? Math.min(attemptTimeout, FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS)
+          : attemptTimeout;
+        return Math.min(timeoutMs, remaining);
       }
       return attemptTimeout;
     };
@@ -2042,8 +2047,10 @@ export default {
         streamController.close();
       } catch (error) {}
     };
-    const getStreamTimeout = () => {
-      const timeoutMs = tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS;
+    const getStreamTimeout = (hasOutput = false) => {
+      const timeoutMs = isFastReasoningRequest && !hasOutput
+        ? FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS
+        : tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS;
       if (isReasoningUpstreamRequest) {
         const remaining = reasoningDeadline - Date.now();
         if (remaining <= 0) throw createReasoningTimeout();
@@ -2114,7 +2121,7 @@ export default {
             const reader = filteredBody.getReader();
             activeReader = reader;
             while (true) {
-              const { done, value } = await readWithStreamTimeout(reader.read(), getStreamTimeout());
+              const { done, value } = await readWithStreamTimeout(reader.read(), getStreamTimeout(streamedOutputCharacters > 0));
               if (done) break;
               if (value && value.byteLength > 0) {
                 sseLineBuffer += sseDecoder.decode(value, { stream: true });
