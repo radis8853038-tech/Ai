@@ -2293,3 +2293,32 @@ html[data-theme="light"] {
 .free-limit-notice .welcome-auth-gate-copy p {
   color: var(--text-soft);
 }
+
+.markdown-body .code-block {
+  width: min(70%, 720px);
+  min-width: min(100%, 300px);
+  max-width: 100%;
+}
+
+.markdown-body .code-block .code-head,
+.markdown-body .code-block .code-body {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.markdown-body .code-block .code-body {
+  width: 100%;
+  overflow: hidden;
+}
+
+.markdown-body .code-block .code-body pre {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+  overscroll-behavior-x: contain;
+  white-space: pre;
+}
+
+.markdown-body .code-block .code-body pre code {
+  white-space: pre;
+}
