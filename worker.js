@@ -18,11 +18,11 @@ const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
 const VISION_MODEL_CHAIN = [VISION_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2', FALLBACK_MODEL];
 const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фото]';
 const MODEL_CHAIN = [DEFAULT_MODEL, FALLBACK_MODEL];
-const FAST_MODEL_CHAIN = [FALLBACK_MODEL, PRIMARY_MODEL, 'deepseek-v4-1-flash-route-2', 'deepseek-v4-flash-route-2'];
+const FAST_MODEL_CHAIN = ['gemini-2-5-flash-thinking', FALLBACK_MODEL, DEFAULT_MODEL];
 const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, DEFAULT_MODEL];
 const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
 const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
-const THINK_MODEL_CHAIN = [FALLBACK_MODEL, DEFAULT_MODEL, PRIMARY_MODEL];
+const THINK_MODEL_CHAIN = [FALLBACK_MODEL, DEFAULT_MODEL, 'gemini-2-5-flash-thinking'];
 const REASONING_LEVEL_CONFIG = {
   fast: {
     effort: 'low',
@@ -1607,7 +1607,13 @@ function applyTierLimits(payload, limits, clientMode = payload.model) {
     || String(payload.messages[0] && payload.messages[0].content || '').includes('Quasar Coder');
   if (isCoderRequest) ensureCoderDiffRule(payload);
   if (hasReasoningLevel) ensureReasoningLevelInstruction(payload, reasoningLevel);
-  const modelChain = hasReasoningLevel ? FAST_MODEL_CHAIN : isDeepThinkRequest ? THINK_MODEL_CHAIN : isCoderRequest ? CODER_MODEL_CHAIN : FAST_MODEL_CHAIN;
+  const modelChain = hasReasoningLevel
+    ? reasoningLevel === 'fast' ? FAST_MODEL_CHAIN : THINK_MODEL_CHAIN
+    : isDeepThinkRequest
+      ? THINK_MODEL_CHAIN
+      : isCoderRequest
+        ? CODER_MODEL_CHAIN
+        : FAST_MODEL_CHAIN;
   payload.model = modelChain[0];
   const tokenLimit = hasReasoningLevel
     ? limits.maxTokens || NORMAL_MAX_TOKENS
