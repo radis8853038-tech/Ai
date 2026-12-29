@@ -16193,3 +16193,140 @@ html.hide-message-time .message-time {
 #welcome-screen .welcome-hero-scene {
   display: none;
 }
+
+#welcome-screen .neuro-core {
+  position: relative;
+  width: 160px;
+  height: 160px;
+  margin: 0 auto 4px;
+}
+
+#welcome-screen .neuro-core-canvas {
+  display: block;
+  width: 160px;
+  height: 160px;
+  touch-action: pan-y;
+}
+
+#welcome-screen .welcome-onboarding:not([hidden]) {
+  display: block;
+  width: 100%;
+  max-width: 680px;
+  margin: 14px auto 0;
+}
+
+#welcome-screen .welcome-onboarding-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+#welcome-screen .welcome-onboarding-card {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--glass-line, var(--border));
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--glass-surface-strong, var(--panel-raised)), var(--glass-surface, var(--panel)));
+  box-shadow: var(--ui-shadow-soft, var(--shadow)), inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, 0.06));
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  cursor: pointer;
+  transition: transform 0.2s var(--ease-spring), border-color 0.2s ease, background 0.2s ease;
+}
+
+#welcome-screen .welcome-onboarding-card:hover,
+#welcome-screen .welcome-onboarding-card:focus-visible {
+  border-color: var(--glass-line-strong, var(--border-strong));
+  transform: translateY(-2px);
+}
+
+#welcome-screen .welcome-onboarding-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--glass-surface-soft, var(--accent-soft));
+  font-size: 15px;
+}
+
+#welcome-screen .welcome-onboarding-copy {
+  min-width: 0;
+}
+
+#welcome-screen .welcome-onboarding-copy strong,
+#welcome-screen .welcome-onboarding-copy small {
+  display: block;
+}
+
+#welcome-screen .welcome-onboarding-copy strong {
+  color: var(--text-soft, var(--text));
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+#welcome-screen .welcome-onboarding-copy small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+#welcome-screen .welcome-onboarding-done {
+  width: 100%;
+  min-height: 38px;
+  margin-top: 10px;
+}
+
+html[data-theme="light"] #welcome-screen .welcome-onboarding-card {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.72), rgba(248, 250, 252, 0.58));
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+@media (max-width: 640px) {
+  .conversation.welcome-active #welcome-screen {
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .conversation.welcome-active #welcome-screen .welcome-content {
+    max-height: none;
+  }
+
+  #welcome-screen .neuro-core,
+  #welcome-screen .neuro-core-canvas {
+    width: 144px;
+    height: 144px;
+  }
+
+  #welcome-screen .welcome-onboarding-cards {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  #welcome-screen .welcome-onboarding-card {
+    padding: 10px;
+  }
+}
+
+@media (max-height: 700px) {
+  #welcome-screen .neuro-core,
+  #welcome-screen .neuro-core-canvas {
+    width: 112px;
+    height: 112px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #welcome-screen .welcome-onboarding-card {
+    transition: none;
+  }
+}

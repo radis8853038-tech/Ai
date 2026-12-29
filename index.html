@@ -39,7 +39,7 @@
   <link rel="preconnect" href="https://myquasar.ru" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
-  <link rel="stylesheet" href="style.css?v=90">
+  <link rel="stylesheet" href="style.css?v=91">
   <link rel="stylesheet" href="interface.css?v=6">
   <link rel="stylesheet" href="legal.css?v=2">
   <link rel="stylesheet" href="premium-dark.css?v=1">
@@ -181,6 +181,7 @@
               <button type="button" role="menuitem" data-profile-action="auth-register" id="profile-auth-register" hidden><span aria-hidden="true">✨</span><span data-i18n="Регистрация">Регистрация</span></button>
               <button type="button" role="menuitem" data-profile-action="logout" id="profile-logout" hidden><span aria-hidden="true">↪</span><span data-i18n="Выйти">Выйти</span></button>
               <button type="button" role="menuitem" data-profile-action="new-chat"><span aria-hidden="true">➕</span><span data-i18n="Новый чат">Новый чат</span></button>
+              <button type="button" role="menuitem" data-profile-action="onboarding"><span aria-hidden="true">?</span><span data-i18n="Мини-инструкция">Мини-инструкция</span></button>
               <button type="button" role="menuitem" data-profile-action="history"><span aria-hidden="true">🗂</span><span data-i18n="История диалогов">История диалогов</span></button>
               <button type="button" role="menuitem" data-profile-action="projects"><span aria-hidden="true">📁</span><span data-i18n="Проекты">Проекты</span></button>
               <button type="button" role="menuitem" data-profile-action="playground"><span aria-hidden="true">💻</span><span data-i18n="Песочница кода">Песочница кода</span></button>
@@ -367,6 +368,9 @@
         <div class="welcome" id="welcome-screen">
           <div class="welcome-glow" aria-hidden="true"></div>
           <div class="welcome-content">
+            <div class="neuro-core" id="welcome-hero-scene">
+              <canvas class="neuro-core-canvas" id="neuro-core-canvas" width="160" height="160" aria-hidden="true"></canvas>
+            </div>
             <p class="welcome-subtitle welcome-greeting" id="welcome-greeting">Чем помочь сегодня?</p>
             <p class="welcome-description" data-i18n="Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.">Умный ассистент для кода, текста, поиска и сложных задач — в одном элегантном пространстве.</p>
             <div class="welcome-auth-gate" id="welcome-auth-gate" hidden>
@@ -383,17 +387,24 @@
               <span><i data-lucide="zap" aria-hidden="true"></i><span data-i18n="Мгновенные ответы">Мгновенные ответы</span></span>
               <span><i data-lucide="brain" aria-hidden="true"></i><span data-i18n="Глубокий разбор">Глубокий разбор</span></span>
             </div>
-            <aside class="onboarding-panel" id="onboarding-panel" aria-labelledby="onboarding-title" hidden>
-              <div class="onboarding-head">
-                <div><h2 id="onboarding-title">Как начать</h2></div>
-                <button class="icon-button" id="onboarding-close" type="button" aria-label="Закрыть подсказки" data-i18n-aria-label="Закрыть подсказки"><i data-lucide="x"></i></button>
+            <aside class="welcome-onboarding" id="onboarding-panel" aria-label="Мини-инструкция для новичков" data-i18n-aria-label="Мини-инструкция для новичков" hidden>
+              <div class="welcome-onboarding-cards">
+                <button class="welcome-onboarding-card" type="button" data-onboarding-prompt="Помоги выбрать режим: обычный чат, Quasar Coder или DeepThink" data-onboarding-prompt-en="Help me choose a mode: regular chat, Quasar Coder, or DeepThink">
+                  <span class="welcome-onboarding-icon" aria-hidden="true">⚡</span>
+                  <span class="welcome-onboarding-copy">
+                    <strong data-i18n="Выбирай режим под задачу">Выбирай режим под задачу</strong>
+                    <small data-i18n="Обычный чат для вопросов, Quasar Coder для кода и DeepThink для сложной логики.">Обычный чат для вопросов, Quasar Coder для кода и DeepThink для сложной логики.</small>
+                  </span>
+                </button>
+                <button class="welcome-onboarding-card" type="button" data-onboarding-prompt="Напиши одностраничный сайт с живым превью и кнопкой скачивания .zip" data-onboarding-prompt-en="Build a one-page website with live preview and a .zip download button">
+                  <span class="welcome-onboarding-icon" aria-hidden="true">💻</span>
+                  <span class="welcome-onboarding-copy">
+                    <strong data-i18n="Запускай код в один клик">Запускай код в один клик</strong>
+                    <small data-i18n="Сайты, скрипты, Live Preview, Python в браузере и скачивание проекта в .zip.">Сайты, скрипты, Live Preview, Python в браузере и скачивание проекта в .zip.</small>
+                  </span>
+                </button>
               </div>
-              <ol class="onboarding-steps">
-                <li><span>1</span><p><strong>Выбирай режим под задачу</strong><small>Обычный чат, Quasar Coder или DeepThink.</small></p></li>
-                <li><span>2</span><p><strong>Запускай код в один клик</strong><small>Открой живое превью и проверь результат.</small></p></li>
-                <li><span>3</span><p><strong>Используй поиск и ссылки</strong><small>Находи нужное в истории и сохраняй ответы.</small></p></li>
-              </ol>
-              <button class="primary-button onboarding-done" id="onboarding-done" type="button" data-i18n="Понятно, поехали!">Понятно, поехали!</button>
+              <button class="primary-button welcome-onboarding-done" id="onboarding-done" type="button" data-i18n="Понятно, поехали!">Понятно, поехали!</button>
             </aside>
           </div>
         </div>
@@ -1044,7 +1055,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
   <script defer src="code-tools.js?v=1"></script>
-  <script defer src="app.js?v=140"></script>
+  <script defer src="app.js?v=141"></script>
   <script defer src="code-lab.js?v=2"></script>
   <script defer src="code-studio.js?v=5"></script>
 </body>
