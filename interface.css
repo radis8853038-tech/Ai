@@ -2345,3 +2345,42 @@ html[data-theme="light"] {
   word-break: normal;
   white-space: pre;
 }
+
+.auth-code-message {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.auth-code-input {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  text-align: center;
+}
+
+.auth-code-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.auth-code-actions .secondary-button {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 11px;
+}
+
+.auth-code-actions #auth-code-resend:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+@media (max-width: 480px) {
+  .auth-code-actions {
+    grid-template-columns: 1fr;
+  }
+}
