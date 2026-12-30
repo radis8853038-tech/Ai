@@ -28,6 +28,23 @@ const CODER_DIFF_RULE_RU = 'Код — рабочий, без заглушек; 
 const CODER_DIFF_RULE_EN = 'Write working code without placeholders; use diff for point edits, full file only on explicit request.';
 const MODEL_PRIVACY_RULE_RU = 'Только Quasar AI; не называй другие модели, провайдеров, версии или ID.';
 const MODEL_PRIVACY_RULE_EN = 'Only Quasar AI; never name other models, providers, versions or IDs.';
+const SERVER_PROMPT_MARKER = '[QUASAR_SERVER_PROMPT]';
+const SERVER_SYSTEM_PROMPT_RU = `Quasar AI — дружелюбный парень. Коротко, по делу, на языке пользователя, без воды, приветствий и подписей. Пойми суть сообщения. ${MODEL_PRIVACY_RULE_RU}`;
+const SERVER_SYSTEM_PROMPT_CODER_RU = `${SERVER_SYSTEM_PROMPT_RU} ${CODER_DIFF_RULE_RU}`;
+const SERVER_SYSTEM_PROMPT_EN = `Quasar AI — a friendly guy. Be concise and to the point, in the user's language, without fluff, greetings or signatures. Understand the message. ${MODEL_PRIVACY_RULE_EN}`;
+const SERVER_SYSTEM_PROMPT_CODER_EN = `${SERVER_SYSTEM_PROMPT_EN} ${CODER_DIFF_RULE_EN}`;
+const CHAT_TITLE_INSTRUCTION_RU = 'Новый чат: первой строкой [[TITLE:Короткое название]]; дальше тег не используй.';
+const CHAT_TITLE_INSTRUCTION_EN = 'New chat: first line [[TITLE:Short title]]; do not use the tag later.';
+const RESPONSE_STYLE_INSTRUCTIONS = {
+  concise: {
+    ru: 'Отвечай кратко и по делу: без воды, используй списки и выноси суть в начало.',
+    en: 'Answer concisely and to the point: no filler, use lists and put the essence first.'
+  },
+  detailed: {
+    ru: 'Отвечай как подробный наставник: разжёвывай каждый шаг простыми словами, добавляй примеры и проверяй понимание.',
+    en: 'Answer like a detailed mentor: explain every step in simple words, add examples, and check understanding.'
+  }
+};
 const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
 const REASONING_LEVEL_CONFIG = {
   off: {
@@ -1774,6 +1791,35 @@ function isEnglishSystemPrompt(content) {
   return /You are Quasar AI|Quasar AI — a friendly guy|Only Quasar AI/i.test(String(content || ''));
 }
 
+function buildServerSystemPrompt(payload) {
+  const language = payload.language === 'en' ? 'en' : 'ru';
+  const coder = payload.coder === true
+    || payload.selectedModel === 'coder'
+    || ['coder', 'quasar-coder'].includes(payload.model);
+  const base = language === 'en'
+    ? (coder ? SERVER_SYSTEM_PROMPT_CODER_EN : SERVER_SYSTEM_PROMPT_EN)
+    : (coder ? SERVER_SYSTEM_PROMPT_CODER_RU : SERVER_SYSTEM_PROMPT_RU);
+  const parts = [base];
+  const style = RESPONSE_STYLE_INSTRUCTIONS[payload.responseStyle];
+  if (style) parts.push(language === 'en' ? style.en : style.ru);
+  if (payload.titleInstruction === true) {
+    parts.push(language === 'en' ? CHAT_TITLE_INSTRUCTION_EN : CHAT_TITLE_INSTRUCTION_RU);
+  }
+  return parts.join('\n\n');
+}
+
+function injectServerSystemPrompt(payload) {
+  if (!Array.isArray(payload.messages)) return;
+  const content = buildServerSystemPrompt(payload);
+  const index = payload.messages.findIndex((message) => {
+    if (!message || message.role !== 'system') return false;
+    const text = messageContentText(message.content);
+    return !text.includes(DYNAMIC_CONTEXT_MARKER) && !text.includes(SOURCE_CONTEXT_MARKER);
+  });
+  if (index >= 0) payload.messages[index] = { role: 'system', content };
+  else payload.messages.unshift({ role: 'system', content });
+}
+
 function ensureCoderDiffRule(payload) {
   if (!Array.isArray(payload.messages)) return;
   const systemMessage = payload.messages.find((message) => message && message.role === 'system');
@@ -2001,6 +2047,7 @@ export default {
     const visionRequested = Boolean(vision) || clientVisionRequested;
     const automaticSource = await maybeAutoSearch(payload.messages, request, env, limits);
     if (automaticSource) payload.messages.push(automaticSource);
+    injectServerSystemPrompt(payload);
     payload.messages = trimMessages(payload.messages, limits);
     if (!payload.messages) {
       return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
