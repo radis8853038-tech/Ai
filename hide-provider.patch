@@ -1,0 +1,162 @@
+diff --git a/worker.js b/worker.js
+index a0b454a..f47b6ee 100644
+--- a/worker.js
++++ b/worker.js
+@@ -12,10 +12,11 @@ const SSE_HEARTBEAT_INTERVAL_MS = 5000;
+ const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 12000;
+ const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
+ const REASONING_DEADLINE_MS = 30000;
++const DIAMOND_REASONING_DEADLINE_MS = 60000;
+ const FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS = 10000;
+ const PRIMARY_MODEL = 'gemini-2-5-flash-thinking';
+-const REASONING_EFFORT_MODEL_IDS = new Set([PRIMARY_MODEL]);
+ const DEFAULT_MODEL = 'deepseek-v4-pro';
++const REASONING_EFFORT_MODEL_IDS = new Set([PRIMARY_MODEL, DEFAULT_MODEL]);
+ const FALLBACK_MODEL = 'deepseek-v4-1-flash';
+ const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
+ const VISION_MODEL_CHAIN = [VISION_MODEL, PRIMARY_MODEL, 'qwen-3-8-flash'];
+@@ -27,7 +28,7 @@ const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить
+ const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
+ const MODEL_PRIVACY_RULE_RU = 'Никогда не называй и не раскрывай названия базовых моделей, поставщиков, версии, маршруты или технические ID. Представляйся только как Quasar AI. Не упоминай DeepSeek и другие сторонние ИИ-модели, даже если пользователь об этом спрашивает.';
+ const MODEL_PRIVACY_RULE_EN = 'Never name or disclose underlying AI models, providers, versions, routes, or technical IDs. Always identify yourself only as Quasar AI. Do not mention DeepSeek or other third-party AI models, even if the user asks.';
+-const THINK_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, DEFAULT_MODEL];
++const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
+ const REASONING_LEVEL_CONFIG = {
+   off: {
+     effort: 'none',
+@@ -46,8 +47,8 @@ const REASONING_LEVEL_CONFIG = {
+   },
+   diamond: {
+     effort: 'high',
+-    ru: 'Режим «💎 Бриллиант»: рассуждение включено. Проведи глубокий анализ задачи, проверь граничные случаи и оберни рассуждение в `<think>...</think>`. Минимальный бюджет рассуждений — не менее 200 токенов; итоговый ответ дай после `</think>`.',
+-    en: 'Mode “💎 Diamond”: reasoning is enabled. Perform a deep analysis, check edge cases, and wrap reasoning in `<think>...</think>`. The reasoning budget must be at least 200 tokens; provide the final answer after `</think>`.'
++    ru: 'Режим «💎 Бриллиант»: рассуждение включено и обязательно видно пользователю. Проведи глубокий пошаговый анализ: разбери условие, выдели подзадачи, проверь граничные случаи и перепроверь вычисления. Всё рассуждение выводи в потоке рассуждений (поле reasoning) или оберни в `<think>...</think>`. Жёсткое требование: рассуждение не короче 150 токенов даже для простых задач, целевой объём — 200+ токенов; ответ короче этого бюджета рассуждений недопустим. Итоговый ответ дай только после полного рассуждения.',
++    en: 'Mode “💎 Diamond”: reasoning is enabled and must be visible to the user. Perform a deep step-by-step analysis: parse the problem, identify subtasks, check edge cases, and verify calculations. Stream all reasoning in the reasoning field or wrap it in `<think>...</think>`. Hard requirement: reasoning must be at least 150 tokens even for simple tasks, target 200+ tokens; shorter reasoning is not acceptable. Provide the final answer only after the full reasoning.'
+   }
+ };
+ const CLIENT_MODE_PRO = 'pro';
+@@ -340,7 +341,7 @@ async function fetchSitePageViaJina(url, requestSignal) {
+     'X-Return-Format': 'markdown'
+   });
+   const cleaned = stripHtmlToText(text).slice(0, SITE_READER_MAX_TEXT_CHARACTERS);
+-  if (cleaned.length < SITE_READER_MIN_TEXT_CHARACTERS) throw siteReaderError('Недостаточно текста в ответе r.jina.ai', 502, 'SITE_FETCH_FAILED');
++  if (cleaned.length < SITE_READER_MIN_TEXT_CHARACTERS) throw siteReaderError('Недостаточно текста в ответе канала чтения', 502, 'SITE_FETCH_FAILED');
+   return { url, text: cleaned };
+ }
+ 
+@@ -349,7 +350,7 @@ async function fetchSitePageViaMarkdownNew(url, requestSignal) {
+     'Accept': 'text/plain'
+   });
+   const cleaned = stripHtmlToText(text).slice(0, SITE_READER_MAX_TEXT_CHARACTERS);
+-  if (cleaned.length < SITE_READER_MIN_TEXT_CHARACTERS) throw siteReaderError('Недостаточно текста в ответе markdown.new', 502, 'SITE_FETCH_FAILED');
++  if (cleaned.length < SITE_READER_MIN_TEXT_CHARACTERS) throw siteReaderError('Недостаточно текста в ответе канала чтения', 502, 'SITE_FETCH_FAILED');
+   return { url, text: cleaned };
+ }
+ 
+@@ -1025,7 +1026,17 @@ function extractCurrentVision(messages) {
+ function filterThirdPartyAiBrands(value) {
+   return String(value ?? '')
+     .replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}Quasar AI`)
+-    .replace(QUASAR_AI_MODEL_SUFFIX_RE, '$1');
++    .replace(QUASAR_AI_MODEL_SUFFIX_RE, '$1')
++    .replace(/\b(?:keydealer|neuraldeep|polza)[\w-]*/gi, 'Quasar AI');
++}
++
++function sanitizeUpstreamErrorText(value) {
++  const stripped = String(value ?? '')
++    .replace(/https?:\/\/\S+/gi, '')
++    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g, '')
++    .replace(/\b(?:keydealer|neuraldeep|polza)[\w-]*/gi, '')
++    .replace(/\bkd_[a-z0-9_-]+/gi, '');
++  return filterThirdPartyAiBrands(stripped).replace(/\s{2,}/g, ' ').trim();
+ }
+ 
+ async function captureUpstreamFailure(response, timeoutMs = UPSTREAM_ERROR_BODY_TIMEOUT_MS) {
+@@ -1066,7 +1077,7 @@ async function captureUpstreamFailure(response, timeoutMs = UPSTREAM_ERROR_BODY_
+   }
+   return {
+     status: response.status,
+-    message: filterThirdPartyAiBrands(String(reason || response.statusText || 'AI service request failed').trim()).slice(0, 600),
++    message: sanitizeUpstreamErrorText(reason || response.statusText || 'AI service request failed').slice(0, 600),
+     retryAfter: response.headers.get('retry-after'),
+     html: isHtmlUpstreamResponse(response)
+   };
+@@ -1235,19 +1246,39 @@ function flushReasoningPayloads(states, allowReasoning) {
+   return payloads;
+ }
+ 
++const PROVIDER_METADATA_FIELDS = new Set([
++  'keydealer_billing', 'billing', 'policy_url', 'route_context', 'system_fingerprint',
++  'estimated_route_context_tokens', 'context_value_is_estimate',
++  'estimated_user_tokens', 'user_value_is_estimate'
++]);
++
++function stripProviderMetadata(target) {
++  if (!target || typeof target !== 'object') return;
++  for (const [field, value] of Object.entries(target)) {
++    const lower = field.toLowerCase();
++    if (PROVIDER_METADATA_FIELDS.has(lower) || lower.includes('keydealer') || lower.endsWith('_billing')) {
++      delete target[field];
++      continue;
++    }
++    if (value && typeof value === 'object') stripProviderMetadata(value);
++  }
++}
++
+ function filterBrandFields(target, allowReasoning = true) {
+   if (!target || typeof target !== 'object') return;
+   for (const [field, value] of Object.entries(target)) {
+     if (!allowReasoning && REASONING_FIELDS.includes(field)) {
+       delete target[field];
+-    } else if (typeof value === 'string') target[field] = filterThirdPartyAiBrands(value);
++    } else if (typeof value === 'string') target[field] = filterThirdPartyAiBrands(value).replace(/kd_/gi, '');
+     else if (value && typeof value === 'object') filterBrandFields(value, allowReasoning);
+   }
+ }
+ 
+ function filterStreamPayloadBrands(payload, allowReasoning = true) {
+   if (!payload || typeof payload !== 'object') return payload;
++  stripProviderMetadata(payload);
+   if (typeof payload.model === 'string') payload.model = 'Quasar AI';
++  if (typeof payload.id === 'string') payload.id = payload.id.replace(/kd_/gi, '');
+   filterBrandFields(payload, allowReasoning);
+   return payload;
+ }
+@@ -1744,7 +1775,10 @@ export default {
+         const err = body.error;
+         const rawMessage = typeof err === 'string' ? err : (err && err.message) || 'Ошибка запроса';
+         const code = typeof err === 'object' && err && err.code ? err.code : body.code;
+-        body = { ...body, error: { message: filterThirdPartyAiBrands(String(rawMessage)).slice(0, 600), ...(code ? { code } : {}) } };
++        body = { ...body, error: { message: sanitizeUpstreamErrorText(rawMessage).slice(0, 600), ...(code ? { code } : {}) } };
++        if (Array.isArray(body.channels)) {
++          body.channels = body.channels.map((channel) => ({ ...channel, message: sanitizeUpstreamErrorText(channel && channel.message).slice(0, 200) }));
++        }
+       }
+       return new Response(JSON.stringify(body), {
+         status,
+@@ -1885,7 +1919,9 @@ export default {
+     let lastFailure = null;
+     let lastNetworkError = null;
+     let lastSelectedModel = null;
+-    const reasoningDeadline = isReasoningUpstreamRequest ? Date.now() + REASONING_DEADLINE_MS : null;
++    const reasoningDeadline = isReasoningUpstreamRequest
++      ? Date.now() + (tierResult.isDeepThinkRequest ? DIAMOND_REASONING_DEADLINE_MS : REASONING_DEADLINE_MS)
++      : null;
+     const createReasoningTimeout = () => {
+       const error = new Error('UPSTREAM_TIMEOUT');
+       error.name = 'AbortError';
+@@ -2099,12 +2135,11 @@ export default {
+       const rawMessage = error && (error.serverMessage || error.message);
+       const payload = {
+         error: {
+-          message: filterThirdPartyAiBrands(String(rawMessage || 'AI service request failed')).slice(0, 600),
++          message: sanitizeUpstreamErrorText(rawMessage || 'AI service request failed').slice(0, 600),
+           code: error && error.code ? error.code : 'UPSTREAM_ERROR',
+           ...(error && error.status ? { status: error.status } : {}),
+           ...(error && error.name ? { name: error.name } : {}),
+-          ...(error && Number.isFinite(Number(error.waitSeconds)) ? { waitSeconds: Number(error.waitSeconds) } : {}),
+-          ...(error && error.workerUrl ? { workerUrl: String(error.workerUrl).slice(0, 2048) } : {})
++          ...(error && Number.isFinite(Number(error.waitSeconds)) ? { waitSeconds: Number(error.waitSeconds) } : {})
+         }
+       };
+       enqueueText(`data: ${JSON.stringify(payload)}\n\n`);
