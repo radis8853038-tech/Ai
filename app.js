@@ -233,6 +233,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const SITE_READ_MAX_SOURCES = 5;
   const DIRECT_SITE_MAX_SOURCES = 3;
   const SITE_PER_SITE_CHARACTERS = 16000;
+  const SITE_READER_MIN_TEXT_CHARACTERS = 80;
   const SITE_READER_MAX_TOKENS = 8000;
   const SITE_READER_COMPRESSION_RATIO = 4;
   const SITE_READER_MAX_CHARACTERS = Math.floor(SITE_READER_MAX_TOKENS * ANSWER_STATS_CHARACTERS_PER_TOKEN);
@@ -8422,7 +8423,7 @@ body{display:grid;place-items:center;padding:24px}
       try {
         const result = await channels[index]();
         const text = String(result.text || '').trim();
-        if (text.length < 250) throw new Error('EMPTY_SITE');
+        if (text.length < SITE_READER_MIN_TEXT_CHARACTERS) throw new Error('EMPTY_SITE');
         return { text: compressSiteReaderText(text, SITE_PER_SITE_CHARACTERS), url: result.url };
       } catch (error) {
         if (controller.signal.aborted || error.name === 'AbortError') throw error;
@@ -8446,7 +8447,7 @@ body{display:grid;place-items:center;padding:24px}
       if (cached) return cached;
       const { text, url: resolvedUrl } = await fetchSiteThroughPublicGateways(url, controller);
       const cleanText = compressSiteReaderText(text, SITE_PER_SITE_CHARACTERS);
-      if (cleanText.trim().length < 250) throw new Error('EMPTY_SITE');
+      if (cleanText.trim().length < SITE_READER_MIN_TEXT_CHARACTERS) throw new Error('EMPTY_SITE');
       const source = { url: resolvedUrl, domain: getSiteDomain(resolvedUrl), text: cleanText };
       webPageCache.set(url, source);
       return source;
@@ -8530,7 +8531,7 @@ body{display:grid;place-items:center;padding:24px}
       url: normalizeSiteUrl(source && source.url).slice(0, 2048),
       domain: getSiteDomain(source && source.url),
       text: String(source && source.text || '').slice(0, SITE_PER_SITE_CHARACTERS)
-    })).filter((source) => source.url && source.text.trim().length >= 250) : [];
+    })).filter((source) => source.url && source.text.trim().length >= SITE_READER_MIN_TEXT_CHARACTERS) : [];
     const errors = Array.isArray(data.errors) ? data.errors.map((error) => serializeSiteError({
       code: error && error.code,
       message: error && error.message,
