@@ -40,7 +40,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" onerror="this.onerror=null;this.href='https://unpkg.com/katex@0.16.11/dist/katex.min.css'">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css">
   <link rel="stylesheet" href="style.css?v=94">
-  <link rel="stylesheet" href="interface.css?v=10">
+  <link rel="stylesheet" href="interface.css?v=11">
   <link rel="stylesheet" href="legal.css?v=2">
   <link rel="stylesheet" href="premium-dark.css?v=1">
   <link rel="stylesheet" href="ui-polish.css?v=1">
@@ -816,6 +816,19 @@
           <p class="auth-switch"><span data-i18n="Уже есть аккаунт?">Уже есть аккаунт?</span><button type="button" data-auth-switch="login" data-i18n="Войти">Войти</button></p>
         </form>
       </div>
+      <div class="auth-panel" id="auth-code-panel" hidden>
+        <form class="auth-form" id="email-code-form" novalidate>
+          <p class="auth-code-message" id="auth-code-message" role="status"></p>
+          <label class="field-label" for="email-code" data-i18n="6-значный код">6-значный код</label>
+          <input class="text-input auth-code-input" id="email-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+          <p class="auth-error" id="email-code-error" role="alert" hidden></p>
+          <button class="primary-button auth-submit" id="auth-code-submit" type="submit" data-i18n="Подтвердить">Подтвердить</button>
+          <div class="auth-code-actions">
+            <button class="secondary-button" id="auth-code-resend" type="button" disabled>Отправить код повторно через 60 сек</button>
+            <button class="secondary-button" id="auth-code-back" type="button" data-i18n="Назад">Назад</button>
+          </div>
+        </form>
+      </div>
       <p class="auth-note" data-i18n="Аккаунт, тариф, лимиты и история диалогов синхронизируются на защищённом сервере в РФ (152-ФЗ).">Аккаунт, тариф, лимиты и история диалогов синхронизируются на защищённом сервере в РФ (152-ФЗ).</p>
     </section>
   </div>
@@ -1071,7 +1084,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jszip@3.10.1/dist/jszip.min.js'"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
   <script defer src="code-tools.js?v=1"></script>
-  <script defer src="app.js?v=153"></script>
+  <script defer src="app.js?v=154"></script>
   <script defer src="code-lab.js?v=2"></script>
   <script defer src="code-studio.js?v=5"></script>
 </body>

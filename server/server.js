@@ -9,6 +9,7 @@ const https = require('node:https');
 const express = require('express');
 const Database = require('better-sqlite3');
 const bcrypt = require('bcryptjs');
+const nodemailer = require('nodemailer');
 
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -25,6 +26,10 @@ if (DB_PATH === WEB_ROOT || DB_PATH.startsWith(`${WEB_ROOT}/`)) {
 const OFFER_VERSION = process.env.OFFER_VERSION || 'v1.0';
 const POLICY_VERSION = process.env.POLICY_VERSION || 'v1.0';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
+const EMAIL_CODE_RESEND_MS = 60 * 1000;
+const EMAIL_CODE_MAX_ATTEMPTS = 5;
+const EMAIL_CODE_CLEANUP_MS = 24 * 60 * 60 * 1000;
 const UPLOAD_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const UPLOAD_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_CHATS_PER_SYNC = 500;
@@ -179,6 +184,26 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_upload_events_user_created ON upload_events(user_id, created_at);
   CREATE UNIQUE INDEX IF NOT EXISTS idx_upload_events_user_key ON upload_events(user_id, event_key);
+  CREATE TABLE IF NOT EXISTS email_codes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,
+    normalized_email TEXT NOT NULL,
+    purpose TEXT NOT NULL CHECK(purpose IN ('register', 'login')),
+    code_hash TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    last_sent_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_email_codes_lookup ON email_codes(normalized_email, purpose, expires_at);
+  CREATE TABLE IF NOT EXISTS email_send_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    normalized_email TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_email_send_log_lookup ON email_send_log(normalized_email, created_at);
 `);
 
 db.exec(`
@@ -1312,8 +1337,150 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', db: 'connected' });
 });
 
-app.post('/api/auth/register', authRateLimit('register'), asyncRoute(async (req, res) => {
-  const body = req.body && typeof req.body === 'object' ? req.body : {};
+let mailTransporter = null;
+
+function smtpConfig() {
+  const host = cleanEnv(process.env.SMTP_HOST);
+  const port = Number.parseInt(cleanEnv(process.env.SMTP_PORT) || '587', 10);
+  const user = cleanEnv(process.env.SMTP_USER);
+  const pass = cleanEnv(process.env.SMTP_PASS);
+  const from = cleanEnv(process.env.SMTP_FROM) || user;
+  const secureValue = cleanEnv(process.env.SMTP_SECURE).toLowerCase();
+  const secure = secureValue ? ['1', 'true', 'yes'].includes(secureValue) : port === 465;
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65535 || !user || !pass || !from) return null;
+  return { host, port, user, pass, from, secure };
+}
+
+function getMailTransporter() {
+  const config = smtpConfig();
+  if (!config) {
+    throw httpError(503, 'EMAIL_NOT_CONFIGURED', 'Почтовый сервис временно недоступен. Попробуйте ещё раз.');
+  }
+  if (!mailTransporter) {
+    mailTransporter = nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      requireTLS: !config.secure,
+      auth: { user: config.user, pass: config.pass },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000
+    });
+  }
+  return { transporter: mailTransporter, config };
+}
+
+function emailCodeHash(normalizedEmail, purpose, code) {
+  return crypto.createHash('sha256').update(`${purpose}:${normalizedEmail}:${code}`).digest('hex');
+}
+
+function cleanupEmailCodes(now = Date.now()) {
+  const cutoff = now - EMAIL_CODE_CLEANUP_MS;
+  db.prepare('DELETE FROM email_codes WHERE expires_at < ?').run(cutoff);
+  db.prepare('DELETE FROM email_send_log WHERE created_at < ?').run(cutoff);
+}
+
+async function deliverEmailCode({ email, normalizedEmail, purpose, payload }) {
+  const mail = getMailTransporter();
+  const code = String(crypto.randomInt(100000, 1000000));
+  const now = Date.now();
+  const normalized = normalizeEmail(normalizedEmail || email);
+  const canonicalEmail = normalizeEmailInput(email);
+  let codeId = null;
+  let logId = null;
+  db.transaction(() => {
+    cleanupEmailCodes(now);
+    const lastSend = db.prepare(`
+      SELECT created_at FROM email_send_log
+      WHERE normalized_email = ?
+      ORDER BY created_at DESC LIMIT 1
+    `).get(normalized);
+    if (lastSend && now - Number(lastSend.created_at) < EMAIL_CODE_RESEND_MS) {
+      throw httpError(429, 'EMAIL_RATE_LIMITED', 'Письмо уже отправлено. Подождите 60 секунд.');
+    }
+    db.prepare('DELETE FROM email_codes WHERE normalized_email = ? AND purpose = ?').run(normalized, purpose);
+    const result = db.prepare(`
+      INSERT INTO email_codes (
+        email, normalized_email, purpose, code_hash, payload_json,
+        attempts, created_at, expires_at, last_sent_at
+      ) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)
+    `).run(
+      canonicalEmail,
+      normalized,
+      purpose,
+      emailCodeHash(normalized, purpose, code),
+      JSON.stringify(payload || {}),
+      now,
+      now + EMAIL_CODE_TTL_MS,
+      now
+    );
+    codeId = Number(result.lastInsertRowid);
+    const logResult = db.prepare(`
+      INSERT INTO email_send_log (normalized_email, purpose, created_at) VALUES (?, ?, ?)
+    `).run(normalized, purpose, now);
+    logId = Number(logResult.lastInsertRowid);
+  })();
+  try {
+    const login = purpose === 'login';
+    await mail.transporter.sendMail({
+      from: mail.config.from,
+      to: canonicalEmail,
+      subject: login ? `Код для входа в Quasar AI: ${code}` : `Код для регистрации в Quasar AI: ${code}`,
+      text: `${code}\n\n${login ? 'Используйте этот код для входа в Quasar AI.' : 'Используйте этот код для подтверждения регистрации в Quasar AI.'}\nКод действует 10 минут.`
+    });
+  } catch (error) {
+    if (codeId !== null) db.prepare('DELETE FROM email_codes WHERE id = ?').run(codeId);
+    if (logId !== null) db.prepare('DELETE FROM email_send_log WHERE id = ?').run(logId);
+    if (error && error.status) throw error;
+    throw httpError(502, 'EMAIL_SEND_FAILED', 'Не удалось отправить письмо. Попробуйте ещё раз.');
+  }
+}
+
+function parseEmailCodePayload(row) {
+  let payload;
+  try {
+    payload = JSON.parse(row.payload_json || '{}');
+  } catch {
+    throw httpError(400, 'INVALID_EMAIL_REQUEST', 'Запрос истёк. Начните заново.');
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw httpError(400, 'INVALID_EMAIL_REQUEST', 'Запрос истёк. Начните заново.');
+  }
+  return payload;
+}
+
+function verifyEmailCode(email, purpose, code) {
+  const normalizedEmail = normalizeEmail(email);
+  const row = db.prepare(`
+    SELECT * FROM email_codes
+    WHERE normalized_email = ? AND purpose = ?
+    ORDER BY id DESC LIMIT 1
+  `).get(normalizedEmail, purpose);
+  if (!row) throw httpError(400, 'INVALID_CODE', 'Неверный или истёкший код.');
+  if (Number(row.expires_at) <= Date.now()) {
+    db.prepare('DELETE FROM email_codes WHERE id = ?').run(row.id);
+    throw httpError(410, 'CODE_EXPIRED', 'Срок действия кода истёк. Запросите новый код.');
+  }
+  const expected = Buffer.from(String(row.code_hash), 'hex');
+  const actual = Buffer.from(emailCodeHash(normalizedEmail, purpose, code), 'hex');
+  const matches = expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+  if (!matches) {
+    const attempts = Number(row.attempts || 0) + 1;
+    if (attempts >= EMAIL_CODE_MAX_ATTEMPTS) {
+      db.prepare('DELETE FROM email_codes WHERE id = ?').run(row.id);
+      throw httpError(429, 'CODE_ATTEMPTS_EXCEEDED', 'Слишком много неверных попыток. Запросите новый код.');
+    }
+    db.prepare('UPDATE email_codes SET attempts = ? WHERE id = ?').run(attempts, row.id);
+    throw httpError(400, 'INVALID_CODE', 'Неверный код. Попробуйте ещё раз.');
+  }
+  const deleted = db.prepare('DELETE FROM email_codes WHERE id = ? AND code_hash = ?').run(row.id, row.code_hash);
+  if (!deleted.changes) throw httpError(400, 'INVALID_CODE', 'Код уже использован. Запросите новый код.');
+  return row;
+}
+
+function registrationFromRequest(req) {
+  const body = objectValue(req.body) || {};
   const ip = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 255);
   const registrationIp = normalizeRegistrationIp(ip);
   const website = String(body.website || body.company_name || '').trim();
@@ -1337,21 +1504,39 @@ app.post('/api/auth/register', authRateLimit('register'), asyncRoute(async (req,
     throw httpError(400, 'CONSENT_REQUIRED', 'Подтвердите согласие на обработку персональных данных.');
   }
   if (db.prepare('SELECT id FROM users WHERE lower(email) = ? OR normalized_email = ? LIMIT 1').get(email, normalizedEmail)) {
-    return sendEmailExists(res);
+    throw httpError(409, 'EMAIL_EXISTS', EMAIL_EXISTS_MESSAGE);
   }
-  const passwordHash = await bcrypt.hash(password, 12);
-  const now = new Date().toISOString();
   const userAgent = String(req.get('user-agent') || '').slice(0, 500);
   const deviceHash = String(body.device_hash || '').trim().slice(0, 128) || null;
-  const registrationIpSubnet = getRegistrationIpSubnet(registrationIp);
   const consentType = body.consentType === 'payment' ? 'payment' : 'registration';
   const policyVersion = String(body.policyVersion || POLICY_VERSION).replace(/\s+/g, ' ').trim().slice(0, 80) || POLICY_VERSION;
   const consentText = String(body.consentText || 'Согласие на обработку персональных данных при регистрации.')
     .replace(/\s+/g, ' ').trim().slice(0, 5000);
-  let user;
+  return {
+    email,
+    normalizedEmail,
+    name,
+    password,
+    ip,
+    userAgent,
+    deviceHash,
+    registrationIp,
+    registrationIpSubnet: getRegistrationIpSubnet(registrationIp),
+    consentType,
+    policyVersion,
+    consentText
+  };
+}
+
+function createUserFromRegistration(data) {
+  const passwordHash = String(data.passwordHash || '');
+  if (!passwordHash) throw httpError(400, 'INVALID_EMAIL_REQUEST', 'Запрос истёк. Начните заново.');
+  const now = new Date().toISOString();
+  const email = normalizeEmailInput(data.email);
+  const normalizedEmail = normalizeEmail(data.normalizedEmail || data.email);
+  const registrationIp = normalizeRegistrationIp(data.registrationIp || data.ip || 'unknown');
   try {
-    user = db.transaction(() => {
-      const freeLimitBlocked = 0;
+    return db.transaction(() => {
       const result = db.prepare(`
         INSERT INTO users (
           email, normalized_email, name, password_hash, plan, subscription_expires_at,
@@ -1361,23 +1546,22 @@ app.post('/api/auth/register', authRateLimit('register'), asyncRoute(async (req,
         ) VALUES (
           $email, $normalizedEmail, $name, $passwordHash, 'free', NULL,
           $now, $now, $now, $ip, $offerVersion, $userAgent, $consentType, $consentText,
-          $deviceHash, $registrationIp, $registrationIpSubnet, $freeLimitBlocked
+          $deviceHash, $registrationIp, $registrationIpSubnet, 0
         )
       `).run({
         email,
         normalizedEmail,
-        name,
+        name: String(data.name || '').replace(/\s+/g, ' ').trim(),
         passwordHash,
         now,
-        ip,
+        ip: String(data.ip || registrationIp).slice(0, 255),
         offerVersion: OFFER_VERSION,
-        userAgent,
-        consentType,
-        consentText,
-        deviceHash,
+        userAgent: String(data.userAgent || '').slice(0, 500),
+        consentType: data.consentType === 'payment' ? 'payment' : 'registration',
+        consentText: String(data.consentText || '').slice(0, 5000),
+        deviceHash: data.deviceHash ? String(data.deviceHash).slice(0, 128) : null,
         registrationIp,
-        registrationIpSubnet,
-        freeLimitBlocked
+        registrationIpSubnet: getRegistrationIpSubnet(registrationIp)
       });
       const userId = Number(result.lastInsertRowid);
       db.prepare(`
@@ -1390,37 +1574,117 @@ app.post('/api/auth/register', authRateLimit('register'), asyncRoute(async (req,
           user_id, consent_date, consent_ip, consent_user_agent, consent_type,
           consent_offer_version, policy_version, consent_text, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(userId, now, ip, userAgent, consentType, OFFER_VERSION, policyVersion, consentText, now);
+      `).run(
+        userId,
+        now,
+        String(data.ip || registrationIp).slice(0, 255),
+        String(data.userAgent || '').slice(0, 500),
+        data.consentType === 'payment' ? 'payment' : 'registration',
+        OFFER_VERSION,
+        String(data.policyVersion || POLICY_VERSION).slice(0, 80),
+        String(data.consentText || '').slice(0, 5000),
+        now
+      );
       return db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
     })();
   } catch (error) {
-    if (isUniqueConstraintError(error)) return sendEmailExists(res);
+    if (isUniqueConstraintError(error)) throw httpError(409, 'EMAIL_EXISTS', EMAIL_EXISTS_MESSAGE);
     throw error;
   }
-  sendProfile(res, user, createSession(user.id), 201);
-}));
+}
 
-app.post('/api/auth/login', authRateLimit('login'), asyncRoute(async (req, res) => {
-  const body = req.body && typeof req.body === 'object' ? req.body : {};
+async function handleRegisterInit(req, res) {
+  const data = registrationFromRequest(req);
+  const passwordHash = await bcrypt.hash(data.password, 12);
+  const { password, ...payload } = data;
+  payload.passwordHash = passwordHash;
+  await deliverEmailCode({
+    email: data.email,
+    normalizedEmail: data.normalizedEmail,
+    purpose: 'register',
+    payload
+  });
+  res.json({ step: 'verify_code', email: data.email, purpose: 'register', retryAfter: 60 });
+}
+
+async function handleRegisterConfirm(req, res) {
+  const body = objectValue(req.body) || {};
   const email = normalizeEmailInput(body.email);
-  const normalizedEmail = normalizeEmail(body.email);
+  const code = String(body.code || '').trim();
+  if (!validEmail(email) || !/^\d{6}$/.test(code)) {
+    throw httpError(400, 'INVALID_CODE', 'Введите 6-значный код.');
+  }
+  const row = verifyEmailCode(email, 'register', code);
+  const payload = parseEmailCodePayload(row);
+  const data = { ...payload, email: row.email, normalizedEmail: row.normalized_email };
+  if (db.prepare('SELECT id FROM users WHERE lower(email) = ? OR normalized_email = ? LIMIT 1').get(data.email, data.normalizedEmail)) {
+    throw httpError(409, 'EMAIL_EXISTS', EMAIL_EXISTS_MESSAGE);
+  }
+  const user = createUserFromRegistration(data);
+  sendProfile(res, user, createSession(user.id), 201);
+}
+
+function findUserByEmail(email) {
+  const normalizedEmail = normalizeEmail(email);
+  return db.prepare(`
+    SELECT * FROM users WHERE lower(email) = ? OR normalized_email = ?
+    ORDER BY CASE WHEN lower(email) = ? THEN 0 ELSE 1 END LIMIT 1
+  `).get(normalizeEmailInput(email), normalizedEmail, normalizeEmailInput(email));
+}
+
+async function handleLoginInit(req, res) {
+  const body = objectValue(req.body) || {};
+  const email = normalizeEmailInput(body.email);
   const password = String(body.password || '');
   if (!validEmail(email) || !password) {
     throw httpError(400, 'VALIDATION_ERROR', 'Введите email и пароль.');
   }
-  const user = db.prepare(`
-    SELECT * FROM users WHERE lower(email) = ? OR normalized_email = ?
-    ORDER BY CASE WHEN lower(email) = ? THEN 0 ELSE 1 END LIMIT 1
-  `).get(email, normalizedEmail, email);
+  const user = findUserByEmail(email);
   const passwordMatches = user ? await bcrypt.compare(password, user.password_hash) : false;
   if (!passwordMatches) {
-    throw httpError(401, 'INVALID_CREDENTIALS', 'Неверная почта или пароль.');
+    throw httpError(401, 'INVALID_CREDENTIALS', 'Неверный email или пароль.');
+  }
+  if (Number(user.is_banned)) throw httpError(403, 'ACCOUNT_BANNED', 'Аккаунт заблокирован.');
+  await deliverEmailCode({
+    email: user.email,
+    normalizedEmail: normalizeEmail(user.email),
+    purpose: 'login',
+    payload: { userId: user.id }
+  });
+  res.json({ step: 'verify_code', email: user.email, purpose: 'login', retryAfter: 60 });
+}
+
+async function handleLoginConfirm(req, res) {
+  const body = objectValue(req.body) || {};
+  const email = normalizeEmailInput(body.email);
+  const code = String(body.code || '').trim();
+  if (!validEmail(email) || !/^\d{6}$/.test(code)) {
+    throw httpError(400, 'INVALID_CODE', 'Введите 6-значный код.');
+  }
+  const row = verifyEmailCode(email, 'login', code);
+  const payload = parseEmailCodePayload(row);
+  const userId = Number(payload.userId);
+  const user = Number.isSafeInteger(userId) ? db.prepare('SELECT * FROM users WHERE id = ?').get(userId) : null;
+  if (!user || normalizeEmail(user.email) !== normalizeEmail(row.email)) {
+    throw httpError(401, 'INVALID_CREDENTIALS', 'Неверный email или пароль.');
   }
   if (Number(user.is_banned)) throw httpError(403, 'ACCOUNT_BANNED', 'Аккаунт заблокирован.');
   db.prepare('UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?')
     .run(Date.now(), new Date().toISOString(), user.id);
   sendProfile(res, user, createSession(user.id));
-}));
+}
+
+const registerInitHandler = asyncRoute(handleRegisterInit);
+const registerConfirmHandler = asyncRoute(handleRegisterConfirm);
+const loginInitHandler = asyncRoute(handleLoginInit);
+const loginConfirmHandler = asyncRoute(handleLoginConfirm);
+
+app.post('/api/auth/register-init', authRateLimit('register'), registerInitHandler);
+app.post('/api/auth/register-confirm', authRateLimit('register'), registerConfirmHandler);
+app.post('/api/auth/register', authRateLimit('register'), registerInitHandler);
+app.post('/api/auth/login-init', authRateLimit('login'), loginInitHandler);
+app.post('/api/auth/login-confirm', authRateLimit('login'), loginConfirmHandler);
+app.post('/api/auth/login', authRateLimit('login'), loginInitHandler);
 
 app.get('/api/user/me', requireAuth, (req, res) => {
   sendProfile(res, req.user);

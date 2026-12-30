@@ -1408,13 +1408,13 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function serverErrorMessage(error, fallback) {
     if (error && error.serverMessage) return error.serverMessage;
-    if (error && error.status === 401) return 'Неверная почта или пароль.';
+    if (error && error.status === 401) return 'Неверный email или пароль.';
     if (error && error.status === 409) return 'Аккаунт с этим почтовым ящиком уже существует. Войдите в него или восстановите доступ.';
     return fallback;
   }
 
   async function apiRequest(path, options = {}) {
-    const { auth = true, headers: extraHeaders = {}, signal: externalSignal = null, ...fetchOptions } = options;
+    const { auth = true, headers: extraHeaders = {}, signal: externalSignal = null, timeout = 10000, ...fetchOptions } = options;
     const headers = {
       ...(fetchOptions.body ? { 'Content-Type': 'application/json' } : {}),
       ...extraHeaders
@@ -1426,7 +1426,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       if (externalSignal.aborted) controller.abort();
       else externalSignal.addEventListener('abort', abortFromCaller, { once: true });
     }
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const timeoutId = setTimeout(() => controller.abort(), timeout);
     try {
       const response = await fetch(`/api${path}`, {
         ...fetchOptions,
@@ -1780,6 +1780,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function clearAuthErrors() {
     setAuthError('login');
     setAuthError('register');
+    setEmailCodeError();
     setRegisterConsentError(false);
   }
 
@@ -1806,6 +1807,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   }
 
   function setAuthMode(mode) {
+    resetEmailCodeFlow();
     authMode = mode === 'register' ? 'register' : 'login';
     const loginActive = authMode === 'login';
     const loginPanel = $('auth-login-panel');
@@ -1833,10 +1835,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
 
   function setAuthBusy(busy) {
     authBusy = busy;
-    [refs.loginForm, refs.registerForm].forEach((form) => {
+    [refs.loginForm, refs.registerForm, $('email-code-form')].forEach((form) => {
       const button = form && form.querySelector('[type="submit"]');
       if (button) button.disabled = busy;
     });
+    updateEmailCodeTimer();
   }
 
   function isValidAuthEmail(value) {
@@ -1851,6 +1854,126 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       { opacity: 0.25, transform: 'translateY(8px)' },
       { opacity: 1, transform: 'translateY(0)' }
     ], { duration: 380, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+  }
+
+  function setEmailCodeError(message = '') {
+    const element = $('email-code-error');
+    if (!element) return;
+    element.textContent = message ? t(message) : '';
+    element.hidden = !message;
+  }
+
+  function stopEmailCodeTimer() {
+    if (emailCodeTimer) clearInterval(emailCodeTimer);
+    emailCodeTimer = null;
+    emailCodeResendAt = 0;
+  }
+
+  function updateEmailCodeTimer() {
+    const button = $('auth-code-resend');
+    if (!button) return;
+    const remaining = Math.max(0, Math.ceil((emailCodeResendAt - Date.now()) / 1000));
+    button.disabled = !pendingEmailAuth || authBusy || remaining > 0;
+    button.textContent = remaining > 0
+      ? `Отправить код повторно через ${remaining} сек`
+      : 'Отправить код повторно';
+    if (!remaining && emailCodeTimer) {
+      clearInterval(emailCodeTimer);
+      emailCodeTimer = null;
+    }
+  }
+
+  function startEmailCodeTimer() {
+    stopEmailCodeTimer();
+    emailCodeResendAt = Date.now() + 60000;
+    updateEmailCodeTimer();
+    emailCodeTimer = setInterval(updateEmailCodeTimer, 1000);
+  }
+
+  function resetEmailCodeFlow() {
+    stopEmailCodeTimer();
+    pendingEmailAuth = null;
+    const panel = $('auth-code-panel');
+    if (panel) panel.hidden = true;
+    const tabs = document.querySelector('#auth-modal .auth-tabs');
+    if (tabs) tabs.hidden = false;
+    const input = $('email-code');
+    if (input) input.value = '';
+    setEmailCodeError();
+  }
+
+  function showEmailCodeStep(purpose, email) {
+    const login = purpose !== 'register';
+    authMode = login ? 'login' : 'register';
+    const loginPanel = $('auth-login-panel');
+    const registerPanel = $('auth-register-panel');
+    const tabs = document.querySelector('#auth-modal .auth-tabs');
+    const panel = $('auth-code-panel');
+    if (loginPanel) loginPanel.hidden = true;
+    if (registerPanel) registerPanel.hidden = true;
+    if (tabs) tabs.hidden = true;
+    if (panel) panel.hidden = false;
+    const message = $('auth-code-message');
+    if (message) {
+      message.textContent = login
+        ? `Для защиты аккаунта мы отправили 6-значный код входа на ${email}`
+        : `Для защиты аккаунта мы отправили 6-значный код регистрации на ${email}`;
+    }
+    const submit = $('auth-code-submit');
+    if (submit) submit.textContent = t(login ? 'Подтвердить вход' : 'Подтвердить регистрацию');
+    if (refs.authTitle) refs.authTitle.textContent = t('Подтверждение email');
+    const input = $('email-code');
+    if (input) {
+      input.value = '';
+      setTimeout(() => input.focus(), 60);
+    }
+    setEmailCodeError();
+    startEmailCodeTimer();
+  }
+
+  async function requestLoginCode(email, password) {
+    const data = await apiRequest('/auth/login-init', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+      auth: false,
+      timeout: 20000
+    });
+    if (!data || data.step !== 'verify_code') throw new Error('INVALID_RESPONSE');
+    return data;
+  }
+
+  async function requestRegisterCode(payload) {
+    const data = await apiRequest('/auth/register-init', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      auth: false,
+      timeout: 20000
+    });
+    if (!data || data.step !== 'verify_code') throw new Error('INVALID_RESPONSE');
+    return data;
+  }
+
+  function finishServerAuth(data, purpose) {
+    const profile = setServerAuthSession(data && data.token, data);
+    const displayName = formatDisplayName(profile.name);
+    if (refs.loginForm) refs.loginForm.reset();
+    if (refs.registerForm) refs.registerForm.reset();
+    setRegisterConsentError(false);
+    resetAuthPasswordVisibility();
+    stopEmailCodeTimer();
+    pendingEmailAuth = null;
+    const codePanel = $('auth-code-panel');
+    if (codePanel) codePanel.hidden = true;
+    closeModal('auth-modal');
+    renderProfile();
+    renderComposerState();
+    renderWelcomeGreeting();
+    animateWelcomeGreeting();
+    loadServerData();
+    showToast(purpose === 'register'
+      ? 'Аккаунт создан. Добро пожаловать, {name}!'
+      : 'Вход выполнен. С возвращением, {name}!', 'success', null, { name: displayName });
+    continuePendingPayment();
   }
 
   async function handleLogin(event) {
@@ -1869,51 +1992,11 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     }
     setAuthBusy(true);
     try {
-      let displayName = '';
-      let serverAuthenticated = false;
-      try {
-        const data = await apiRequest('/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ email, password }),
-          auth: false
-        });
-        const profile = setServerAuthSession(data && data.token, data);
-        displayName = formatDisplayName(profile.name);
-        serverAuthenticated = true;
-      } catch (error) {
-        if (!isServerUnavailable(error)) {
-          setAuthError('login', serverErrorMessage(error, 'Не удалось выполнить вход. Попробуйте ещё раз.'));
-          return;
-        }
-        const account = getAuthAccount();
-        if (!account || (account.email !== email && normalizeEmailIdentity(account.email) !== normalizeEmailIdentity(email))) {
-          setAuthError('login', 'Неверная почта или пароль.');
-          return;
-        }
-        if (!globalThis.crypto || !globalThis.crypto.subtle) {
-          setAuthError('login', 'Локальное хранение паролей не поддерживается этим браузером.');
-          return;
-        }
-        const passwordHash = await hashAuthPassword(password, account.salt);
-        if (passwordHash !== account.passwordHash) {
-          setAuthError('login', 'Неверная почта или пароль.');
-          return;
-        }
-        setAuthSession(account);
-        displayName = formatDisplayName(account.name);
-      }
-      refs.loginForm.reset();
-      resetAuthPasswordVisibility();
-      closeModal('auth-modal');
-      renderProfile();
-      renderComposerState();
-      renderWelcomeGreeting();
-      animateWelcomeGreeting();
-      if (serverAuthenticated) loadServerData();
-      showToast('Вход выполнен. С возвращением, {name}!', 'success', null, { name: displayName });
-      continuePendingPayment();
+      const data = await requestLoginCode(email, password);
+      pendingEmailAuth = { purpose: 'login', email: data.email || email, password };
+      showEmailCodeStep('login', pendingEmailAuth.email);
     } catch (error) {
-      setAuthError('login', 'Не удалось выполнить вход. Попробуйте ещё раз.');
+      setAuthError('login', serverErrorMessage(error, 'Не удалось отправить код для входа. Попробуйте ещё раз.'));
     } finally {
       setAuthBusy(false);
     }
@@ -1959,79 +2042,81 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       setAuthError('register', 'Пароли не совпадают.');
       return;
     }
+    const payload = {
+      email,
+      password,
+      name,
+      website,
+      consent: true,
+      offerVersion: 'v1.0',
+      policyVersion: 'v1.0',
+      consentType: 'registration',
+      consentText
+    };
     setAuthBusy(true);
     try {
-      let displayName = '';
-      let serverAuthenticated = false;
-      try {
-        const data = await apiRequest('/auth/register', {
-          method: 'POST',
-          body: JSON.stringify({ email, password, name, website, consent: true, offerVersion: 'v1.0', policyVersion: 'v1.0', consentType: 'registration', consentText }),
-          auth: false
-        });
-        const profile = setServerAuthSession(data && data.token, data);
-        displayName = formatDisplayName(profile.name);
-        serverAuthenticated = true;
-      } catch (error) {
-        if (!isServerUnavailable(error)) {
-          setAuthError('register', serverErrorMessage(error, 'Не удалось создать аккаунт. Попробуйте ещё раз.'));
-          return;
-        }
-        if (!globalThis.crypto || !globalThis.crypto.subtle) {
-          setAuthError('register', 'Локальное хранение паролей не поддерживается этим браузером.');
-          return;
-        }
-        const existing = getAuthAccount();
-        if (existing && (existing.email === email || normalizeEmailIdentity(existing.email) === normalizeEmailIdentity(email))) {
-          setAuthError('register', 'Аккаунт с этим почтовым ящиком уже существует. Войдите в него или восстановите доступ.');
-          return;
-        }
-        const salt = bytesToBase64(globalThis.crypto.getRandomValues(new Uint8Array(16)));
-        const passwordHash = await hashAuthPassword(password, salt);
-        const consentDate = new Date().toISOString();
-        const account = {
-          name,
-          email,
-          normalizedEmail: normalizeEmailIdentity(email),
-          salt,
-          passwordHash,
-          createdAt: Date.now(),
-          consentAccepted: true,
-          consentDate,
-          consentVersion: 'v1.0',
-          ...getPromoProfile()
-        };
-        authAccount = account;
-        writeStorage(STORAGE.authAccount, account);
-        writeStorage(STORAGE.guestConsentPending, {
-          guestId: createId(),
-          email,
-          consent: true,
-          consentType: 'registration',
-          offerVersion: 'v1.0',
-          policyVersion: 'v1.0',
-          consentText,
-          consentDate
-        });
-        setAuthSession(account);
-        displayName = formatDisplayName(account.name);
-      }
-      refs.registerForm.reset();
-      setRegisterConsentError(false);
-      resetAuthPasswordVisibility();
-      closeModal('auth-modal');
-      renderProfile();
-      renderComposerState();
-      renderWelcomeGreeting();
-      animateWelcomeGreeting();
-      if (serverAuthenticated) loadServerData();
-      showToast('Аккаунт создан. Добро пожаловать, {name}!', 'success', null, { name: displayName });
-      continuePendingPayment();
+      const data = await requestRegisterCode(payload);
+      const canonicalEmail = data.email || email;
+      pendingEmailAuth = {
+        purpose: 'register',
+        email: canonicalEmail,
+        payload: { ...payload, email: canonicalEmail }
+      };
+      showEmailCodeStep('register', canonicalEmail);
     } catch (error) {
-      setAuthError('register', 'Не удалось создать аккаунт. Попробуйте ещё раз.');
+      setAuthError('register', serverErrorMessage(error, 'Не удалось отправить код для регистрации. Попробуйте ещё раз.'));
     } finally {
       setAuthBusy(false);
     }
+  }
+
+  async function handleEmailCodeConfirm(event) {
+    event.preventDefault();
+    if (authBusy || !pendingEmailAuth) return;
+    const input = $('email-code');
+    const code = String(input ? input.value : '').replace(/\D/g, '').slice(0, 6);
+    clearAuthErrors();
+    if (!/^\d{6}$/.test(code)) {
+      setEmailCodeError('Введите 6-значный код.');
+      return;
+    }
+    const pending = pendingEmailAuth;
+    setAuthBusy(true);
+    try {
+      const path = pending.purpose === 'register' ? '/auth/register-confirm' : '/auth/login-confirm';
+      const data = await apiRequest(path, {
+        method: 'POST',
+        body: JSON.stringify({ email: pending.email, code }),
+        auth: false
+      });
+      finishServerAuth(data, pending.purpose);
+    } catch (error) {
+      setEmailCodeError(serverErrorMessage(error, 'Неверный или истёкший код. Попробуйте ещё раз.'));
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleEmailCodeResend() {
+    if (authBusy || !pendingEmailAuth || Date.now() < emailCodeResendAt) return;
+    const pending = pendingEmailAuth;
+    setAuthBusy(true);
+    try {
+      const data = pending.purpose === 'register'
+        ? await requestRegisterCode(pending.payload)
+        : await requestLoginCode(pending.email, pending.password);
+      pending.email = data.email || pending.email;
+      if (pending.purpose === 'register') pending.payload = { ...pending.payload, email: pending.email };
+      showEmailCodeStep(pending.purpose, pending.email);
+    } catch (error) {
+      setEmailCodeError(serverErrorMessage(error, 'Не удалось отправить код повторно. Попробуйте ещё раз.'));
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  function handleEmailCodeBack() {
+    setAuthMode(pendingEmailAuth && pendingEmailAuth.purpose === 'register' ? 'register' : 'login');
   }
 
   function logout() {
@@ -2559,6 +2644,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let suppressServerMemorySync = false;
   let authMode = 'login';
   let authBusy = false;
+  let pendingEmailAuth = null;
+  let emailCodeTimer = null;
+  let emailCodeResendAt = 0;
   let pendingPaymentPlan = null;
   let paymentBusy = false;
   if (typeof serverToken !== 'string') serverToken = '';
@@ -11835,6 +11923,19 @@ body{display:grid;place-items:center;padding:24px}
     });
     if (refs.loginForm) refs.loginForm.addEventListener('submit', handleLogin);
     if (refs.registerForm) refs.registerForm.addEventListener('submit', handleRegister);
+    const emailCodeForm = $('email-code-form');
+    if (emailCodeForm) emailCodeForm.addEventListener('submit', handleEmailCodeConfirm);
+    const emailCodeResend = $('auth-code-resend');
+    if (emailCodeResend) emailCodeResend.addEventListener('click', handleEmailCodeResend);
+    const emailCodeBack = $('auth-code-back');
+    if (emailCodeBack) emailCodeBack.addEventListener('click', handleEmailCodeBack);
+    const emailCodeInput = $('email-code');
+    if (emailCodeInput) {
+      emailCodeInput.addEventListener('input', () => {
+        emailCodeInput.value = emailCodeInput.value.replace(/\D/g, '').slice(0, 6);
+        setEmailCodeError();
+      });
+    }
     document.querySelectorAll('[data-auth-tab]').forEach((tab) => {
       tab.addEventListener('click', () => setAuthMode(tab.dataset.authTab));
       tab.addEventListener('keydown', (event) => {
