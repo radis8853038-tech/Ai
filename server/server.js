@@ -1371,6 +1371,77 @@ function getMailTransporter() {
   return { transporter: mailTransporter, config };
 }
 
+function useUnisenderWebApi() {
+  const transport = cleanEnv(process.env.EMAIL_TRANSPORT).toLowerCase();
+  if (transport === 'smtp') return false;
+  if (['unisender-api', 'webapi', 'web-api'].includes(transport)) return true;
+  return cleanEnv(process.env.SMTP_HOST).toLowerCase().includes('unisender.ru');
+}
+
+function sendUnisenderWebApiEmail({ email, subject, text }) {
+  const apiKey = cleanEnv(process.env.UNISENDER_API_KEY || process.env.SMTP_PASS);
+  const from = cleanEnv(process.env.SMTP_FROM);
+  const angle = /<([^>]+)>/.exec(from);
+  const fromEmail = cleanEnv(angle ? angle[1] : from);
+  const fromName = angle ? cleanEnv(from.slice(0, angle.index)).replace(/^["']|["']$/g, '') : '';
+  if (!apiKey || !validEmail(fromEmail)) {
+    throw httpError(503, 'EMAIL_NOT_CONFIGURED', 'Почтовый сервис временно недоступен. Попробуйте ещё раз.');
+  }
+  const endpoint = cleanEnv(process.env.UNISENDER_API_URL)
+    || 'https://goapi.unisender.ru/ru/transactional/api/v1/email/send.json';
+  let url;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    throw httpError(503, 'EMAIL_NOT_CONFIGURED', 'Почтовый сервис временно недоступен. Попробуйте ещё раз.');
+  }
+  const allowedHosts = new Set(['goapi.unisender.ru', 'go1.unisender.ru', 'go2.unisender.ru']);
+  if (url.protocol !== 'https:' || !allowedHosts.has(url.hostname)) {
+    throw httpError(503, 'EMAIL_NOT_CONFIGURED', 'Почтовый сервис временно недоступен. Попробуйте ещё раз.');
+  }
+  const payload = JSON.stringify({
+    message: {
+      recipients: [{ email }],
+      body: { plaintext: text },
+      subject,
+      from_email: fromEmail,
+      ...(fromName ? { from_name: fromName } : {})
+    }
+  });
+  return new Promise((resolve, reject) => {
+    const request = https.request(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-API-KEY': apiKey,
+        'Content-Length': Buffer.byteLength(payload)
+      }
+    }, (response) => {
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk) => {
+        if (body.length < 65536) body += chunk;
+      });
+      response.on('error', reject);
+      response.on('end', () => {
+        let result = {};
+        try {
+          result = JSON.parse(body);
+        } catch {}
+        if (response.statusCode >= 200 && response.statusCode < 300 && result.status === 'success') {
+          resolve(result);
+        } else {
+          reject(new Error('UNISENDER_API_ERROR'));
+        }
+      });
+    });
+    request.setTimeout(15000, () => request.destroy(new Error('TIMEOUT')));
+    request.on('error', reject);
+    request.end(payload);
+  });
+}
+
 function emailCodeHash(normalizedEmail, purpose, code) {
   return crypto.createHash('sha256').update(`${purpose}:${normalizedEmail}:${code}`).digest('hex');
 }
@@ -1382,7 +1453,8 @@ function cleanupEmailCodes(now = Date.now()) {
 }
 
 async function deliverEmailCode({ email, normalizedEmail, purpose, payload }) {
-  const mail = getMailTransporter();
+  const webApi = useUnisenderWebApi();
+  const mail = webApi ? null : getMailTransporter();
   const code = String(crypto.randomInt(100000, 1000000));
   const now = Date.now();
   const normalized = normalizeEmail(normalizedEmail || email);
@@ -1423,12 +1495,18 @@ async function deliverEmailCode({ email, normalizedEmail, purpose, payload }) {
   })();
   try {
     const login = purpose === 'login';
-    await mail.transporter.sendMail({
-      from: mail.config.from,
-      to: canonicalEmail,
-      subject: login ? `Код для входа в Quasar AI: ${code}` : `Код для регистрации в Quasar AI: ${code}`,
-      text: `${code}\n\n${login ? 'Используйте этот код для входа в Quasar AI.' : 'Используйте этот код для подтверждения регистрации в Quasar AI.'}\nКод действует 10 минут.`
-    });
+    const subject = login ? `Код для входа в Quasar AI: ${code}` : `Код для регистрации в Quasar AI: ${code}`;
+    const text = `${code}\n\n${login ? 'Используйте этот код для входа в Quasar AI.' : 'Используйте этот код для подтверждения регистрации в Quasar AI.'}\nКод действует 10 минут.`;
+    if (webApi) {
+      await sendUnisenderWebApiEmail({ email: canonicalEmail, subject, text });
+    } else {
+      await mail.transporter.sendMail({
+        from: mail.config.from,
+        to: canonicalEmail,
+        subject,
+        text
+      });
+    }
   } catch (error) {
     if (codeId !== null) db.prepare('DELETE FROM email_codes WHERE id = ?').run(codeId);
     if (logId !== null) db.prepare('DELETE FROM email_send_log WHERE id = ?').run(logId);
