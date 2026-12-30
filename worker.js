@@ -169,6 +169,9 @@ const SITE_READER_MAX_REDIRECTS = 5;
 const SITE_READER_MAX_HTML_BYTES = 5242880;
 const SITE_READER_MAX_URL_LENGTH = 2048;
 const SITE_READER_MAX_TEXT_CHARACTERS = 15000;
+const SITE_READER_MAX_TOKENS = 8000;
+const SITE_READER_COMPRESSION_RATIO = 4;
+const SITE_READER_MAX_CHARACTERS = Math.floor(SITE_READER_MAX_TOKENS * 3.2);
 const SITE_READER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 const SEARCH_USER_AGENT = 'Mozilla/5.0';
 const SEARCH_TIMEOUT_MS = 8000;
@@ -540,7 +543,7 @@ async function handleSiteRead(request, payload, jsonResponse, limits = TIER_LIMI
   try {
     const serverReader = serverReaderForRequest(request, env, payload.url);
     const result = await fetchSitePage(payload.url, request.signal, { serverReader });
-    const text = String(result.text || '').slice(0, limits.sourceContextCharacters);
+    const text = compressSiteReaderText(result.text, sourceContextBudget(limits));
     if (text.length < SITE_READER_MIN_TEXT_CHARACTERS) throw siteReaderError('Пустой ответ сайта', 502, 'SITE_FETCH_FAILED');
     return jsonResponse({ url: String(result.url || '').slice(0, SITE_READER_MAX_URL_LENGTH), text }, 200);
   } catch (error) {
@@ -705,7 +708,7 @@ async function handleWebSearch(request, payload, jsonResponse, limits = TIER_LIM
       return jsonResponse({ error: 'Пустой поисковый запрос', code: 'EMPTY_QUERY' }, 400);
     }
     const results = await webSearch(query, request.signal);
-    return jsonResponse({ results: fitSearchResults(results, limits.sourceContextCharacters) }, 200);
+    return jsonResponse({ results: fitSearchResults(results, sourceContextBudget(limits)) }, 200);
   } catch (error) {
     if (error.name === 'AbortError' && request.signal.aborted) {
       return jsonResponse({ error: 'Запрос отменён', code: 'ABORTED' }, 400);
@@ -719,7 +722,7 @@ async function handleWebSearch(request, payload, jsonResponse, limits = TIER_LIM
 
 async function performAutoSearch(query, request, env, limits) {
   const rawResults = await webSearch(query, request.signal);
-  const results = fitSearchResults(rawResults, Math.min(3000, Math.max(1000, Math.floor(limits.sourceContextCharacters * 0.25))));
+  const results = fitSearchResults(rawResults, Math.min(3000, Math.max(1000, Math.floor(sourceContextBudget(limits) * 0.25))));
   const settled = await Promise.all(results.map(async (result) => {
     try {
       const serverReader = serverReaderForRequest(request, env, result.url);
@@ -732,13 +735,13 @@ async function performAutoSearch(query, request, env, limits) {
   }));
   const sources = [];
   const errors = [];
-  let remaining = limits.sourceContextCharacters;
+  let remaining = sourceContextBudget(limits);
   settled.forEach(({ result, read, error }) => {
     if (error) {
       errors.push({ url: result.url, code: error.code || 'SITE_READ_FAILED', message: String(error.message || '').slice(0, 300) });
       return;
     }
-    const text = String(read.text || '').slice(0, Math.max(0, remaining));
+    const text = compressSiteReaderText(read.text, Math.max(0, remaining));
     if (text.length < SITE_READER_MIN_TEXT_CHARACTERS) {
       errors.push({ url: result.url, code: 'SITE_BUDGET_EXCEEDED', message: 'Бюджет чтения источников исчерпан.' });
       return;
@@ -786,7 +789,8 @@ function formatAutoSearchContext(result, limits) {
     errors ? `Ошибки чтения: ${errors}` : '',
     'Если страница закрыта от автоматического чтения, скажите пользователю скопировать текст вручную.'
   ].filter(Boolean).join('\n\n');
-  return { role: 'system', content: `${SOURCE_CONTEXT_MARKER}\n${body.slice(0, limits.sourceContextCharacters)}` };
+  const budget = Math.max(0, sourceContextBudget(limits) - SOURCE_CONTEXT_MARKER.length - 1);
+  return { role: 'system', content: `${SOURCE_CONTEXT_MARKER}\n${compressSiteReaderText(body, budget)}` };
 }
 
 async function maybeAutoSearch(messages, request, env, limits) {
@@ -812,13 +816,13 @@ async function maybeAutoSearch(messages, request, env, limits) {
     }));
     const sources = [];
     const errors = [];
-    let remaining = limits.sourceContextCharacters;
+    let remaining = sourceContextBudget(limits);
     settled.forEach(({ url, read, error }) => {
       if (error) {
         errors.push({ url, code: error.code || 'SITE_READ_FAILED', message: String(error.message || '').slice(0, 300) });
         return;
       }
-      const sourceText = String(read.text || '').slice(0, Math.max(0, remaining));
+      const sourceText = compressSiteReaderText(read.text, Math.max(0, remaining));
       if (sourceText.length < SITE_READER_MIN_TEXT_CHARACTERS) {
         errors.push({ url, code: 'SITE_BUDGET_EXCEEDED', message: 'Бюджет чтения источников исчерпан.' });
         return;
@@ -1516,12 +1520,12 @@ function capDynamicContextMessage(content, limits) {
 }
 
 function capSourceContextMessage(content, limits, maximumCharacters = limits.sourceContextCharacters) {
-  const budget = Math.max(0, Math.min(limits.sourceContextCharacters, maximumCharacters));
+  const budget = Math.max(0, sourceContextBudget(limits, maximumCharacters) - SOURCE_CONTEXT_MARKER.length - 1);
   if (!budget) return null;
   const text = messageContentText(content);
   const markerIndex = text.indexOf(SOURCE_CONTEXT_MARKER);
   const body = markerIndex >= 0 ? text.slice(markerIndex + SOURCE_CONTEXT_MARKER.length) : text;
-  return { role: 'system', content: `${SOURCE_CONTEXT_MARKER}\n${body.slice(0, budget)}` };
+  return { role: 'system', content: `${SOURCE_CONTEXT_MARKER}\n${compressSiteReaderText(body, budget)}` };
 }
 
 function capUserMessageContent(content, limits) {
@@ -1638,6 +1642,19 @@ function shortenContextText(text, targetLength) {
   return `${original.slice(0, headLength).trimEnd()}${separator}${original.slice(-tailLength).trimStart()}`.slice(0, target);
 }
 
+function compressSiteReaderText(text, maximumCharacters) {
+  const original = String(text || '');
+  const maximum = Math.max(0, Math.floor(maximumCharacters));
+  if (original.length <= maximum) return original;
+  if (!maximum) return '';
+  const target = Math.max(1, Math.min(maximum, Math.floor(original.length / SITE_READER_COMPRESSION_RATIO)));
+  return shortenContextText(original, target);
+}
+
+function sourceContextBudget(limits, maximumCharacters = Number.POSITIVE_INFINITY) {
+  return Math.max(0, Math.min(limits.sourceContextCharacters, SITE_READER_MAX_CHARACTERS, maximumCharacters));
+}
+
 function compressOldMessage(message) {
   if (!message || !['user', 'assistant'].includes(message.role)) return null;
   const stripped = stripContextAttachments(message);
@@ -1740,7 +1757,7 @@ function trimMessages(messages, limits, skipCompression = false) {
     sourceMessage = capSourceContextMessage(sourceMessage ? `${sourceMessage.content}\n${source}` : source, limits);
   }
   const currentUserCharacters = lastUserMessage ? messageContentText(lastUserMessage.content).length : 0;
-  const sourceAllowance = Math.max(0, Math.min(limits.sourceContextCharacters, MESSAGE_INPUT_CHARACTERS - currentUserCharacters));
+  const sourceAllowance = sourceContextBudget(limits, MESSAGE_INPUT_CHARACTERS - currentUserCharacters);
   sourceMessage = sourceMessage ? capSourceContextMessage(sourceMessage.content, limits, sourceAllowance) : null;
   let dynamicMessage = dynamicSource ? capDynamicContextMessage(dynamicSource.content, limits) : null;
   const systemDynamicIndex = systemMessage.content.indexOf(DYNAMIC_CONTEXT_MARKER);

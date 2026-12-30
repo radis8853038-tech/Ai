@@ -55,6 +55,9 @@ const READER_MAX_URL_LENGTH = 2048;
 const READER_MIN_TEXT_CHARACTERS = 250;
 const READER_RATE_WINDOW_MS = 60000;
 const READER_RATE_MAX_REQUESTS = 10;
+const READER_MAX_TOKENS = 8000;
+const READER_COMPRESSION_RATIO = 4;
+const READER_MAX_CHARACTERS = Math.floor(READER_MAX_TOKENS * 3.2);
 const READER_BUDGET_CHARACTERS = { free: 6000, day: 12000, pro: 16000 };
 const FREE_TOKEN_POOL_INITIAL = 200000;
 const FREE_TOKEN_POOL_LOW_THRESHOLD = 30000;
@@ -583,7 +586,22 @@ function requestReaderUrl(url) {
   });
 }
 
+function compressReaderText(text, maximumCharacters) {
+  const original = String(text || '');
+  const maximum = Math.max(0, Math.floor(maximumCharacters));
+  if (original.length <= maximum) return original;
+  if (!maximum) return '';
+  const target = Math.max(1, Math.min(maximum, Math.floor(original.length / READER_COMPRESSION_RATIO)));
+  if (target < 80) return original.slice(0, target);
+  const separator = '\n… ';
+  const available = Math.max(1, target - separator.length);
+  const headLength = Math.max(1, Math.floor(available * 0.6));
+  const tailLength = Math.max(1, available - headLength);
+  return `${original.slice(0, headLength).trimEnd()}${separator}${original.slice(-tailLength).trimStart()}`.slice(0, target);
+}
+
 async function fetchReaderPage(initialUrl, budget) {
+  const maximumCharacters = Math.min(READER_MAX_CHARACTERS, Math.max(0, Math.floor(Number(budget) || 0)));
   let currentUrl = parseReaderUrl(initialUrl);
   for (let redirectCount = 0; ; redirectCount += 1) {
     const response = await requestReaderUrl(currentUrl);
@@ -605,7 +623,7 @@ async function fetchReaderPage(initialUrl, budget) {
       throw httpError(415, 'READER_TYPE_UNSUPPORTED', 'Поддерживаются только текстовые страницы.');
     }
     const title = extractReaderTitle(response.body);
-    const text = cleanReaderHtml(response.body).slice(0, Math.max(0, budget));
+    const text = compressReaderText(cleanReaderHtml(response.body), maximumCharacters);
     if (text.length < READER_MIN_TEXT_CHARACTERS) {
       throw httpError(502, 'READER_UNAVAILABLE', 'Страница не содержит достаточно текста для автоматического чтения.');
     }
@@ -2172,7 +2190,7 @@ app.post('/api/reader/fetch', requireAuth, asyncRoute(async (req, res) => {
   consumeReaderRateLimit(req.user.id);
   const body = objectValue(req.body) || {};
   const plan = resolveUserPlan(req.user).plan.id;
-  const budget = READER_BUDGET_CHARACTERS[plan] || READER_BUDGET_CHARACTERS.free;
+  const budget = Math.min(READER_MAX_CHARACTERS, READER_BUDGET_CHARACTERS[plan] || READER_BUDGET_CHARACTERS.free);
   const result = await fetchReaderPage(body.url, budget);
   res.json({ url: result.url, title: result.title || '', text: result.text });
 }));
@@ -2418,7 +2436,11 @@ module.exports = {
   parseReaderUrl,
   cleanReaderHtml,
   extractReaderTitle,
+  compressReaderText,
   fetchReaderPage,
+  READER_MAX_TOKENS,
+  READER_COMPRESSION_RATIO,
+  READER_MAX_CHARACTERS,
   READER_BUDGET_CHARACTERS,
   estimateTokens,
   compressOldMessage,
