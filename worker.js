@@ -24,31 +24,31 @@ const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фот
 const FAST_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
 const CHAT_MODEL_CHAIN = [FALLBACK_MODEL, PRIMARY_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
 const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'glm-5-3-flash', DEFAULT_MODEL];
-const CODER_DIFF_RULE_RU = 'Если нужно точечно изменить уже присланный файл длиннее 80 строк, по умолчанию выводи компактный diff или блоки «Было / Стало» с контекстом вокруг изменённых строк, а не перезаписывай весь файл. Выводи файл целиком только при явной просьбе «выведи весь файл целиком».';
-const CODER_DIFF_RULE_EN = 'For a point edit to an already submitted file longer than 80 lines, default to a compact diff or Before / After blocks with context around changed lines instead of rewriting the whole file. Output the entire file only when the user explicitly asks to print the whole file.';
-const MODEL_PRIVACY_RULE_RU = 'Никогда не называй и не раскрывай названия базовых моделей, поставщиков, версии, маршруты или технические ID. Представляйся только как Quasar AI. Не упоминай DeepSeek и другие сторонние ИИ-модели, даже если пользователь об этом спрашивает.';
-const MODEL_PRIVACY_RULE_EN = 'Never name or disclose underlying AI models, providers, versions, routes, or technical IDs. Always identify yourself only as Quasar AI. Do not mention DeepSeek or other third-party AI models, even if the user asks.';
+const CODER_DIFF_RULE_RU = 'Код — рабочий, без заглушек; точечные правки — diff, полный файл только по явной просьбе.';
+const CODER_DIFF_RULE_EN = 'Write working code without placeholders; use diff for point edits, full file only on explicit request.';
+const MODEL_PRIVACY_RULE_RU = 'Только Quasar AI; не называй другие модели, провайдеров, версии или ID.';
+const MODEL_PRIVACY_RULE_EN = 'Only Quasar AI; never name other models, providers, versions or IDs.';
 const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
 const REASONING_LEVEL_CONFIG = {
   off: {
     effort: 'none',
-    ru: 'Режим «Выкл»: рассуждение выключено. Не используй `<think>...</think>` и не выводи цепочку рассуждений; дай только окончательный ответ.',
-    en: 'Mode “Off”: reasoning is disabled. Do not use `<think>...</think>` or reveal a reasoning chain; provide only the final answer.'
+    ru: 'Выкл: без `<think>`, только итоговый ответ.',
+    en: 'Off: no `<think>`, final answer only.'
   },
   fast: {
     effort: 'low',
-    ru: 'Режим «⚡ Быстрый»: рассуждение включено. Обязательно оберни рассуждение в `<think>...</think>`, затем дай чёткий, лаконичный ответ после `</think>`. Минимальный объём ответа — не менее 30 токенов, без лишней воды.',
-    en: 'Mode “⚡ Fast”: reasoning is enabled. Always wrap reasoning in `<think>...</think>`, then answer clearly, concisely, and to the point after `</think>`. The answer must be at least 30 tokens long, without filler.'
+    ru: '⚡ Быстрый: `<think>...</think>` → ответ ≥30 токенов, без воды.',
+    en: 'Fast: `<think>...</think>` → answer ≥30 tokens, no fluff.'
   },
   smart: {
     effort: 'medium',
-    ru: 'Режим «🧠 Умный»: рассуждение включено. Обязательно оберни рассуждение в `<think>...</think>`, затем дай структурированный, аргументированный ответ после `</think>` с проверкой логики и деталей. Минимальный объём ответа — не менее 80 токенов.',
-    en: 'Mode “🧠 Smart”: reasoning is enabled. Always wrap reasoning in `<think>...</think>`, then provide a structured, well-reasoned answer after `</think>` with logic and detail checks. The answer must be at least 80 tokens long.'
+    ru: '🧠 Умный: `<think>...</think>` → структурированный ответ ≥80 токенов.',
+    en: 'Smart: `<think>...</think>` → structured answer ≥80 tokens.'
   },
   diamond: {
     effort: 'high',
-    ru: 'Режим «💎 Бриллиант»: рассуждение включено и обязательно видно пользователю. Проведи глубокий пошаговый анализ: разбери условие, выдели подзадачи, проверь граничные случаи и перепроверь вычисления. Всё рассуждение выводи в потоке рассуждений (поле reasoning) или оберни в `<think>...</think>`. Жёсткое требование: рассуждение не короче 150 токенов даже для простых задач, целевой объём — 200+ токенов; ответ короче этого бюджета рассуждений недопустим. Итоговый ответ дай только после полного рассуждения.',
-    en: 'Mode “💎 Diamond”: reasoning is enabled and must be visible to the user. Perform a deep step-by-step analysis: parse the problem, identify subtasks, check edge cases, and verify calculations. Stream all reasoning in the reasoning field or wrap it in `<think>...</think>`. Hard requirement: reasoning must be at least 150 tokens even for simple tasks, target 200+ tokens; shorter reasoning is not acceptable. Provide the final answer only after the full reasoning.'
+    ru: '💎 Бриллиант: глубокое рассуждение в `<think>...</think>` или поле reasoning ≥150 токенов (цель 200+), затем итог.',
+    en: 'Diamond: deep reasoning in `<think>...</think>` or reasoning field ≥150 tokens (target 200+), then final answer.'
   }
 };
 const CLIENT_MODE_PRO = 'pro';
@@ -1770,12 +1770,16 @@ function trimMessages(messages, limits, skipCompression = false) {
   return result;
 }
 
+function isEnglishSystemPrompt(content) {
+  return /You are Quasar AI|Quasar AI — a friendly guy|Only Quasar AI/i.test(String(content || ''));
+}
+
 function ensureCoderDiffRule(payload) {
   if (!Array.isArray(payload.messages)) return;
   const systemMessage = payload.messages.find((message) => message && message.role === 'system');
   if (!systemMessage || typeof systemMessage.content !== 'string') return;
-  if (systemMessage.content.includes('80 строк') || systemMessage.content.includes('longer than 80 lines')) return;
-  const rule = /You are Quasar AI/i.test(systemMessage.content) ? CODER_DIFF_RULE_EN : CODER_DIFF_RULE_RU;
+  const rule = isEnglishSystemPrompt(systemMessage.content) ? CODER_DIFF_RULE_EN : CODER_DIFF_RULE_RU;
+  if (systemMessage.content.includes(rule)) return;
   systemMessage.content = `${systemMessage.content}\n\n${rule}`.trim();
 }
 
@@ -1783,7 +1787,7 @@ function ensureReasoningLevelInstruction(payload, reasoningLevel) {
   const config = REASONING_LEVEL_CONFIG[reasoningLevel];
   if (!config || !Array.isArray(payload.messages)) return;
   const systemMessage = payload.messages.find((message) => message && message.role === 'system');
-  const english = Boolean(systemMessage && /You are Quasar AI/i.test(systemMessage.content));
+  const english = isEnglishSystemPrompt(systemMessage && systemMessage.content);
   const instruction = english ? config.en : config.ru;
   if (systemMessage && typeof systemMessage.content === 'string') {
     if (!systemMessage.content.includes(instruction)) {
@@ -1814,7 +1818,7 @@ function ensureModelPrivacyInstruction(payload) {
   if (!Array.isArray(payload.messages)) return;
   for (const message of payload.messages) sanitizeAssistantMessageBrands(message);
   const systemMessage = payload.messages.find((message) => message && message.role === 'system');
-  const english = Boolean(systemMessage && /You are Quasar(?: AI)?/i.test(systemMessage.content));
+  const english = isEnglishSystemPrompt(systemMessage && systemMessage.content);
   const instruction = english ? MODEL_PRIVACY_RULE_EN : MODEL_PRIVACY_RULE_RU;
   if (systemMessage && typeof systemMessage.content === 'string') {
     if (!systemMessage.content.includes(instruction)) {
