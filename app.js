@@ -1938,7 +1938,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       auth: false,
       timeout: 20000
     });
-    if (!data || data.step !== 'verify_code') throw new Error('INVALID_RESPONSE');
+    if (!data || typeof data !== 'object') throw new Error('INVALID_RESPONSE');
     return data;
   }
 
@@ -1949,7 +1949,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       auth: false,
       timeout: 20000
     });
-    if (!data || data.step !== 'verify_code') throw new Error('INVALID_RESPONSE');
+    if (!data || typeof data !== 'object') throw new Error('INVALID_RESPONSE');
     return data;
   }
 
@@ -1993,6 +1993,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     setAuthBusy(true);
     try {
       const data = await requestLoginCode(email, password);
+      if (data && data.token) {
+        finishServerAuth(data, 'login');
+        return;
+      }
       pendingEmailAuth = { purpose: 'login', email: data.email || email, password };
       showEmailCodeStep('login', pendingEmailAuth.email);
     } catch (error) {
@@ -2056,6 +2060,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     setAuthBusy(true);
     try {
       const data = await requestRegisterCode(payload);
+      if (data && data.token) {
+        finishServerAuth(data, 'register');
+        return;
+      }
       const canonicalEmail = data.email || email;
       pendingEmailAuth = {
         purpose: 'register',
@@ -2105,6 +2113,10 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       const data = pending.purpose === 'register'
         ? await requestRegisterCode(pending.payload)
         : await requestLoginCode(pending.email, pending.password);
+      if (data && data.token) {
+        finishServerAuth(data, pending.purpose);
+        return;
+      }
       pending.email = data.email || pending.email;
       if (pending.purpose === 'register') pending.payload = { ...pending.payload, email: pending.email };
       showEmailCodeStep(pending.purpose, pending.email);

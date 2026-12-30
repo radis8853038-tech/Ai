@@ -30,6 +30,7 @@ const EMAIL_CODE_TTL_MS = 10 * 60 * 1000;
 const EMAIL_CODE_RESEND_MS = 60 * 1000;
 const EMAIL_CODE_MAX_ATTEMPTS = 5;
 const EMAIL_CODE_CLEANUP_MS = 24 * 60 * 60 * 1000;
+const EMAIL_AUTH_ENABLED = !['0', 'false', 'no', 'off'].includes(String(process.env.EMAIL_AUTH_ENABLED || 'true').trim().toLowerCase());
 const UPLOAD_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const UPLOAD_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_CHATS_PER_SYNC = 500;
@@ -1674,6 +1675,11 @@ function createUserFromRegistration(data) {
 async function handleRegisterInit(req, res) {
   const data = registrationFromRequest(req);
   const passwordHash = await bcrypt.hash(data.password, 12);
+  if (!EMAIL_AUTH_ENABLED) {
+    const user = createUserFromRegistration({ ...data, passwordHash });
+    sendProfile(res, user, createSession(user.id), 201);
+    return;
+  }
   const { password, ...payload } = data;
   payload.passwordHash = passwordHash;
   await deliverEmailCode({
@@ -1686,6 +1692,7 @@ async function handleRegisterInit(req, res) {
 }
 
 async function handleRegisterConfirm(req, res) {
+  if (!EMAIL_AUTH_ENABLED) throw httpError(403, 'EMAIL_AUTH_DISABLED', 'Подтверждение по email временно отключено.');
   const body = objectValue(req.body) || {};
   const email = normalizeEmailInput(body.email);
   const code = String(body.code || '').trim();
@@ -1723,6 +1730,12 @@ async function handleLoginInit(req, res) {
     throw httpError(401, 'INVALID_CREDENTIALS', 'Неверный email или пароль.');
   }
   if (Number(user.is_banned)) throw httpError(403, 'ACCOUNT_BANNED', 'Аккаунт заблокирован.');
+  if (!EMAIL_AUTH_ENABLED) {
+    db.prepare('UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?')
+      .run(Date.now(), new Date().toISOString(), user.id);
+    sendProfile(res, user, createSession(user.id));
+    return;
+  }
   await deliverEmailCode({
     email: user.email,
     normalizedEmail: normalizeEmail(user.email),
@@ -1733,6 +1746,7 @@ async function handleLoginInit(req, res) {
 }
 
 async function handleLoginConfirm(req, res) {
+  if (!EMAIL_AUTH_ENABLED) throw httpError(403, 'EMAIL_AUTH_DISABLED', 'Подтверждение по email временно отключено.');
   const body = objectValue(req.body) || {};
   const email = normalizeEmailInput(body.email);
   const code = String(body.code || '').trim();
