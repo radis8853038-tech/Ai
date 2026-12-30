@@ -883,18 +883,21 @@ function fallbackRateLimitHash(value) {
   return (hash >>> 0).toString(16);
 }
 
-async function getClientKey(request) {
-  const account = (request.headers.get('X-Quasar-Account') || '').trim();
+function getBearerToken(request) {
   const authorization = request.headers.get('Authorization') || '';
-  const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
-  const identity = account || (bearer ? bearer[1].trim() : '');
-  if (identity) {
+  const match = /^Bearer\s+(.+)$/i.exec(authorization);
+  return match ? match[1].trim() : '';
+}
+
+async function getClientKey(request) {
+  const token = getBearerToken(request);
+  if (token) {
     if (globalThis.crypto && globalThis.crypto.subtle) {
-      const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity));
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
       const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
       return `account:${hash}`;
     }
-    return `account:fnv:${fallbackRateLimitHash(identity)}`;
+    return `account:fnv:${fallbackRateLimitHash(token)}`;
   }
   const client = request.headers.get('CF-Connecting-IP');
   return `ip:${client ? client.trim() : 'unknown'}`;
@@ -918,6 +921,133 @@ async function consumeRateLimit(request) {
   timestamps.push(now);
   requestLog.set(key, timestamps);
   return true;
+}
+
+function gatewayEndpoint(env, name, fallback) {
+  return String(env[name] || fallback).trim();
+}
+
+async function fetchGatewayJson(endpoint, options = {}) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(endpoint, { ...options, signal: controller.signal, cache: 'no-store' });
+    let data = null;
+    try {
+      data = await response.json();
+    } catch (error) {}
+    return { response, data };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function gatewayTier(profile) {
+  const tier = profile && profile.plan && profile.plan.id;
+  return ['free', 'day', 'pro'].includes(tier) ? tier : null;
+}
+
+async function resolveGatewayAccess(request, env) {
+  const token = getBearerToken(request);
+  if (!token) return { tier: ACTIVE_TIER, profile: null, token: '' };
+  const endpoint = gatewayEndpoint(env, 'GATEWAY_PROFILE_URL', 'https://myquasar.ru/api/user/me');
+  let result;
+  try {
+    result = await fetchGatewayJson(endpoint, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+    });
+  } catch (error) {
+    return { error: { status: 502, body: { error: { code: 'GATEWAY_UNAVAILABLE', message: 'Не удалось проверить аккаунт.' } } } };
+  }
+  const { response, data } = result;
+  if (!response.ok) {
+    return { error: { status: response.status, body: data || { error: 'Gateway authorization failed' } } };
+  }
+  const tier = gatewayTier(data);
+  if (!tier) {
+    return { error: { status: 502, body: { error: { code: 'GATEWAY_INVALID_PROFILE', message: 'Некорректный ответ сервиса аккаунтов.' } } } };
+  }
+  return { tier, profile: data, token };
+}
+
+function countRequestImages(messages) {
+  return (Array.isArray(messages) ? messages : []).reduce((total, message) => {
+    if (!message || !Array.isArray(message.content)) return total;
+    return total + message.content.filter((part) => part && part.type === 'image_url').length;
+  }, 0);
+}
+
+function gatewayRequestMetadata(payload) {
+  const reasoningLevel = ['off', 'fast', 'smart', 'diamond'].includes(payload.reasoningLevel)
+    ? payload.reasoningLevel
+    : null;
+  const legacyDeepThink = payload.deep_thinking === true
+    || payload.thinking === 'enabled'
+    || Boolean(payload.thinking && typeof payload.thinking === 'object' && payload.thinking.type === 'enabled')
+    || ['think', 'deepthink', 'quasar-deepthink'].includes(payload.model);
+  const coder = payload.coder === true
+    || payload.selectedModel === 'coder'
+    || ['coder', 'quasar-coder'].includes(payload.model);
+  const metadata = {
+    mode: reasoningLevel === 'diamond' || (!reasoningLevel && legacyDeepThink) ? 'think' : 'quick',
+    model: coder ? 'coder' : 'v1',
+    uploads: countRequestImages(payload.messages)
+  };
+  if (reasoningLevel) metadata.reasoningLevel = reasoningLevel;
+  return metadata;
+}
+
+async function consumeGatewayAccess(request, env, payload) {
+  const token = getBearerToken(request);
+  if (!token) return { tier: ACTIVE_TIER, profile: null, token: '' };
+  const gatewayKey = String(env.GATEWAY_API_KEY || '').trim();
+  if (!gatewayKey) {
+    return { error: { status: 503, body: { error: { code: 'GATEWAY_NOT_CONFIGURED', message: 'Сервис лимитов не настроен.' } } } };
+  }
+  const endpoint = gatewayEndpoint(env, 'GATEWAY_CONSUME_URL', 'https://myquasar.ru/api/user/consume');
+  let result;
+  try {
+    result = await fetchGatewayJson(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+        'X-Gateway-Key': gatewayKey
+      },
+      body: JSON.stringify(gatewayRequestMetadata(payload))
+    });
+  } catch (error) {
+    return { error: { status: 502, body: { error: { code: 'GATEWAY_UNAVAILABLE', message: 'Не удалось проверить лимиты.' } } } };
+  }
+  const { response, data } = result;
+  if (!response.ok) {
+    return { error: { status: response.status, body: data || { error: 'Gateway limit check failed' } } };
+  }
+  const tier = gatewayTier(data);
+  if (!tier) {
+    return { error: { status: 502, body: { error: { code: 'GATEWAY_INVALID_PROFILE', message: 'Некорректный ответ сервиса лимитов.' } } } };
+  }
+  return { tier, profile: data, token };
+}
+
+async function settleGatewayUsage(access, env, details) {
+  if (!access || !access.token || access.tier !== 'free') return;
+  const gatewayKey = String(env.GATEWAY_API_KEY || '').trim();
+  if (!gatewayKey) return;
+  const endpoint = gatewayEndpoint(env, 'GATEWAY_CONSUME_URL', 'https://myquasar.ru/api/user/consume');
+  try {
+    await fetchGatewayJson(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${access.token}`,
+        'X-Gateway-Key': gatewayKey
+      },
+      body: JSON.stringify({ settle: true, ...details })
+    });
+  } catch (error) {}
 }
 
 function messageContentText(content) {
@@ -1830,18 +1960,18 @@ export default {
       return jsonResponse({ error: 'Invalid JSON body' }, 400);
     }
 
-    const actionTier = payload && payload.tier === 'day' ? 'day' : payload && (payload.tier === 'pro' || payload.tier === 'promo') ? 'pro' : ACTIVE_TIER;
-    const actionLimits = TIER_LIMITS[actionTier] || TIER_LIMITS[ACTIVE_TIER];
-
-    if (payload && payload.action === 'autoSearch') {
-      return handleAutoSearch(request, payload, jsonResponse, actionLimits, env);
-    }
-
-    if (payload && payload.action === 'readSite') {
-      return handleSiteRead(request, payload, jsonResponse, actionLimits, env);
-    }
-
-    if (payload && payload.action === 'webSearch') {
+    const gatewayAction = payload && typeof payload === 'object'
+      && ['autoSearch', 'readSite', 'webSearch'].includes(payload.action);
+    if (gatewayAction) {
+      const gatewayAccess = await resolveGatewayAccess(request, env);
+      if (gatewayAccess.error) return jsonResponse(gatewayAccess.error.body, gatewayAccess.error.status);
+      const actionLimits = TIER_LIMITS[gatewayAccess.tier] || TIER_LIMITS[ACTIVE_TIER];
+      if (payload.action === 'autoSearch') {
+        return handleAutoSearch(request, payload, jsonResponse, actionLimits, env);
+      }
+      if (payload.action === 'readSite') {
+        return handleSiteRead(request, payload, jsonResponse, actionLimits, env);
+      }
       return handleWebSearch(request, payload, jsonResponse, actionLimits);
     }
 
@@ -1855,12 +1985,14 @@ export default {
     if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) {
       return jsonResponse({ error: 'Field "messages" must be an array' }, 400);
     }
+    const gatewayAccess = await consumeGatewayAccess(request, env, payload);
+    if (gatewayAccess.error) return jsonResponse(gatewayAccess.error.body, gatewayAccess.error.status);
     const clientMode = typeof payload.model === 'string' ? payload.model : '';
     const proRequested = clientMode === CLIENT_MODE_PRO || clientMode === 'quasar-pro';
     const clientVisionRequested = clientMode === CLIENT_MODE_VISION || clientMode === 'quasar-vision';
-    const requestedTier = payload.tier === 'day' ? 'day' : payload.tier === 'pro' || payload.tier === 'promo' ? 'pro' : ACTIVE_TIER;
-
-    const limits = TIER_LIMITS[requestedTier] || TIER_LIMITS[ACTIVE_TIER];
+    const limits = TIER_LIMITS[gatewayAccess.tier] || TIER_LIMITS[ACTIVE_TIER];
+    const gatewayInputCharacters = getRequestUsageCharacters(payload.messages);
+    const gatewayImageCount = countRequestImages(payload.messages);
     const vision = extractCurrentVision(payload.messages);
     const visionRequested = Boolean(vision) || clientVisionRequested;
     const automaticSource = await maybeAutoSearch(payload.messages, request, env, limits);
@@ -2243,13 +2375,21 @@ export default {
               error.code = 'EMPTY_RESPONSE';
               throw error;
             }
+            let settlementUsage = receivedUsage;
             if (!receivedUsage) {
               const fallbackUsage = estimateUsageFromCharacters(
                 getRequestUsageCharacters(upstreamPayload.messages),
                 streamedOutputCharacters
               );
+              settlementUsage = fallbackUsage;
               enqueueText(`data: ${JSON.stringify({ usage: fallbackUsage })}\n\n`);
             }
+            await settleGatewayUsage(gatewayAccess, env, {
+              usage: settlementUsage,
+              inputCharacters: gatewayInputCharacters,
+              outputCharacters: streamedOutputCharacters,
+              images: gatewayImageCount
+            });
             return;
           }
           const text = await readWithStreamTimeout(selected.text().catch(() => ''), getStreamTimeout());
@@ -2279,6 +2419,12 @@ export default {
             enqueueText(`data: ${filtered}\n\n`);
           }
           enqueueText('data: [DONE]\n\n');
+          await settleGatewayUsage(gatewayAccess, env, {
+            usage: responsePayload.usage,
+            inputCharacters: gatewayInputCharacters,
+            outputCharacters: getResponseUsageCharacters(responsePayload),
+            images: gatewayImageCount
+          });
           return;
         } catch (error) {
           lastError = error;
