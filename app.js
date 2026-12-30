@@ -37,6 +37,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const CODER_DIFF_RULE_EN = 'Write working code without placeholders; use diff for point edits, full file only on explicit request.';
   const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} ${CODER_DIFF_RULE_EN}`;
   const CHAT_TITLE_TAG = '[[TITLE:';
+  const SERVER_PROMPT_MARKER = '[QUASAR_SERVER_PROMPT]';
   const CHAT_TITLE_INSTRUCTION = 'Новый чат: первой строкой [[TITLE:Короткое название]]; дальше тег не используй.';
   const STORAGE = {
     chats: 'quasar_chats_v1',
@@ -9897,7 +9898,7 @@ body{display:grid;place-items:center;padding:24px}
       includeAttachments: message === budgetMessage
     })));
     if (!window.current) return null;
-    const systemMessage = { role: 'system', content: systemPrompt || '' };
+    const systemMessage = { role: 'system', content: SERVER_PROMPT_MARKER };
     const sourceMessage = createSourceContextMessage(eligibleMessages[eligibleMessages.length - 1]);
     const dynamicMessage = createDynamicContextMessage(getDynamicContext(chat, contextOptions));
     return fitOutgoingRequestMessages(window, systemMessage, sourceMessage, dynamicMessage);
@@ -9917,7 +9918,7 @@ body{display:grid;place-items:center;padding:24px}
       }));
     const window = createOutgoingDialogueWindow(apiMessages);
     if (!window.current || window.current.role !== 'assistant') return null;
-    const systemMessage = { role: 'system', content: systemPrompt || '' };
+    const systemMessage = { role: 'system', content: SERVER_PROMPT_MARKER };
     const sourceMessage = createSourceContextMessage([...chat.messages.slice(0, messageIndex)].reverse().find((message) => message.role === 'user'));
     const dynamicMessage = createDynamicContextMessage(getDynamicContext(chat, { ...contextOptions, language, continuation: true }));
     return fitOutgoingRequestMessages(window, systemMessage, sourceMessage, dynamicMessage);
@@ -10214,6 +10215,9 @@ body{display:grid;place-items:center;padding:24px}
         body: JSON.stringify({
           model: requestModel,
           reasoningLevel: requestReasoningLevel,
+          language: requestLanguage,
+          responseStyle: appSettings.responseStyle,
+          titleInstruction: titleInstruction === true,
           messages: requestMessages,
           stream: true,
           max_tokens: NORMAL_MAX_TOKENS,
