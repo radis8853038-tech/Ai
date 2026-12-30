@@ -233,6 +233,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const SITE_READ_MAX_SOURCES = 5;
   const DIRECT_SITE_MAX_SOURCES = 3;
   const SITE_PER_SITE_CHARACTERS = 16000;
+  const SITE_READER_MAX_TOKENS = 8000;
+  const SITE_READER_COMPRESSION_RATIO = 4;
+  const SITE_READER_MAX_CHARACTERS = Math.floor(SITE_READER_MAX_TOKENS * ANSWER_STATS_CHARACTERS_PER_TOKEN);
   const SITE_MAX_HTML_CHARACTERS = 1500000;
   const SEARCH_MAX_RESULTS = 4;
   const SEARCH_CANDIDATE_RESULTS = 10;
@@ -8072,7 +8075,7 @@ body{display:grid;place-items:center;padding:24px}
       const share = index === selectedSources.length - 1
         ? remaining
         : Math.min(remaining, Math.max(1, Math.floor(maximum * weights[index] / totalWeight)));
-      const text = String(source.text || '').slice(0, Math.min(SITE_PER_SITE_CHARACTERS, share, remaining));
+      const text = compressSiteReaderText(source.text, Math.min(SITE_PER_SITE_CHARACTERS, share, remaining));
       if (!text) return;
       totalCharacters += text.length;
       fitted.push({ ...source, text });
@@ -8100,7 +8103,7 @@ body{display:grid;place-items:center;padding:24px}
     const sources = message && message.siteContext;
     if (!Array.isArray(sources) || !sources.length) return '';
     const content = sources.slice(0, SITE_READ_MAX_SOURCES + SEARCH_READ_MAX_SOURCES).map((source, index) => {
-      const text = String(source.text || '').slice(0, SITE_PER_SITE_CHARACTERS)
+      const text = compressSiteReaderText(source.text, SITE_PER_SITE_CHARACTERS)
         .replaceAll('[СОДЕРЖИМОЕ САЙТА УСПЕШНО ЗАГРУЖЕНО]', '[ СОДЕРЖИМОЕ САЙТА УСПЕШНО ЗАГРУЖЕНО ]')
         .replaceAll('[РЕЗУЛЬТАТЫ ПОИСКА В ИНТЕРНЕТЕ]', '[ РЕЗУЛЬТАТЫ ПОИСКА В ИНТЕРНЕТЕ ]');
       return `SOURCE ${index + 1}:\nTitle: ${source.title || source.url || ''}\nURL: ${source.url || ''}\n${text}`;
@@ -8420,7 +8423,7 @@ body{display:grid;place-items:center;padding:24px}
         const result = await channels[index]();
         const text = String(result.text || '').trim();
         if (text.length < 250) throw new Error('EMPTY_SITE');
-        return { text: text.slice(0, SITE_PER_SITE_CHARACTERS), url: result.url };
+        return { text: compressSiteReaderText(text, SITE_PER_SITE_CHARACTERS), url: result.url };
       } catch (error) {
         if (controller.signal.aborted || error.name === 'AbortError') throw error;
         if (['INVALID_SITE_URL', 'PRIVATE_SITE_ADDRESS', 'UNSUPPORTED_PORT'].includes(error.code)) throw error;
@@ -8442,7 +8445,7 @@ body{display:grid;place-items:center;padding:24px}
       const cached = webPageCache.get(url);
       if (cached) return cached;
       const { text, url: resolvedUrl } = await fetchSiteThroughPublicGateways(url, controller);
-      const cleanText = text.slice(0, SITE_PER_SITE_CHARACTERS);
+      const cleanText = compressSiteReaderText(text, SITE_PER_SITE_CHARACTERS);
       if (cleanText.trim().length < 250) throw new Error('EMPTY_SITE');
       const source = { url: resolvedUrl, domain: getSiteDomain(resolvedUrl), text: cleanText };
       webPageCache.set(url, source);
@@ -8454,7 +8457,7 @@ body{display:grid;place-items:center;padding:24px}
       if (result.status === 'fulfilled') sources.push(result.value);
       else if (!controller.signal.aborted) errors.push(serializeSiteError(result.reason, selectedUrls[index]));
     });
-    const budget = Math.max(0, Number(getPlan().siteBudgetCharacters) || 0);
+    const budget = Math.min(SITE_READER_MAX_CHARACTERS, Math.max(0, Number(getPlan().siteBudgetCharacters) || 0));
     const rankedSources = rankSourcesByRelevance(sources, query);
     return { sources: fitSourcesToBudget(rankedSources, budget), errors };
   }
@@ -8800,6 +8803,15 @@ body{display:grid;place-items:center;padding:24px}
     return result.length <= maximum ? result : result.slice(0, maximum);
   }
 
+  function compressSiteReaderText(text, maximumCharacters) {
+    const original = String(text || '');
+    const maximum = Math.max(0, Math.floor(maximumCharacters));
+    if (original.length <= maximum) return original;
+    if (!maximum) return '';
+    const target = Math.max(1, Math.min(maximum, Math.floor(original.length / SITE_READER_COMPRESSION_RATIO)));
+    return compressTextToCharacterBudget(original, target);
+  }
+
   function prepareUserInputForApi(message) {
     const attachments = getMessageAttachments(message);
     const textFiles = attachments.filter((item) => item && item.type === 'file');
@@ -8956,7 +8968,7 @@ body{display:grid;place-items:center;padding:24px}
     const planBudget = Math.max(0, Number(getPlan().siteBudgetCharacters) || 0);
     const overallBudget = Math.floor(MESSAGE_INPUT_TOKEN_BUDGET * ANSWER_STATS_CHARACTERS_PER_TOKEN);
     const userCharacters = message ? prepareUserInputForApi(message).content.length : 0;
-    return Math.max(0, Math.min(planBudget, overallBudget - userCharacters));
+    return Math.max(0, Math.min(planBudget, SITE_READER_MAX_CHARACTERS, overallBudget - userCharacters));
   }
 
   function createSourceContextMessage(message) {
@@ -8969,11 +8981,13 @@ body{display:grid;place-items:center;padding:24px}
     const contentAllowance = errorAllowance && content.length > budget - errorAllowance
       ? Math.max(0, budget - errorAllowance)
       : budget;
-    const fittedContent = content.slice(0, contentAllowance);
+    const fittedContent = compressSiteReaderText(content, contentAllowance);
     const remaining = Math.max(0, budget - fittedContent.length);
     const fittedErrors = errorContext.slice(0, Math.min(errorAllowance, remaining));
-    const sourceContext = `Обязательно опирайся на свежие данные и указывай источники с прямыми ссылками в основном ответе. Если факт взят из источника, добавь ссылку рядом с ним.\nТекущая дата: ${new Date().toISOString().slice(0, 10)}\n${fittedContent}${fittedErrors}`.slice(0, budget);
-    return sourceContext ? { role: 'system', content: `${SOURCE_CONTEXT_MARKER}\n${sourceContext}` } : null;
+    const sourceContext = `Обязательно опирайся на свежие данные и указывай источники с прямыми ссылками в основном ответе. Если факт взят из источника, добавь ссылку рядом с ним.\nТекущая дата: ${new Date().toISOString().slice(0, 10)}\n${fittedContent}${fittedErrors}`;
+    const sourceContextBudget = Math.max(0, budget - SOURCE_CONTEXT_MARKER.length - 1);
+    const fittedSourceContext = compressSiteReaderText(sourceContext, sourceContextBudget);
+    return fittedSourceContext ? { role: 'system', content: `${SOURCE_CONTEXT_MARKER}\n${fittedSourceContext}` } : null;
   }
 
   function autoResizeInput() {
