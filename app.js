@@ -8252,7 +8252,7 @@ body{display:grid;place-items:center;padding:24px}
         'Content-Type': 'application/json',
         ...(serverToken ? { Authorization: `Bearer ${serverToken}` } : {})
       },
-      body: JSON.stringify({ action, tier: getPlan().id === 'day' ? 'day' : getPlan().id === 'free' ? 'free' : 'pro', ...payload }),
+      body: JSON.stringify({ action, ...payload }),
       signal: controller.signal,
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
@@ -9011,39 +9011,9 @@ body{display:grid;place-items:center;padding:24px}
 
   async function consumeDailyLimits(required = getRequiredDailyLimits(), { mode = currentMode, model = selectedModel, reasoningLevel: level = reasoningLevel, uploads = 0, uploadEventTimestamps = [] } = {}) {
     if (getPlan().unlimited) return true;
-    const freeTokenPool = isFreeTokenPoolAccount();
     if (isServerAuthenticated()) {
-      try {
-        const data = await apiRequest('/user/consume', {
-          method: 'POST',
-          body: JSON.stringify(freeTokenPool ? { mode, model, reasoningLevel: level, uploads, checkOnly: true } : { mode, model, reasoningLevel: level, uploads })
-        });
-        applyServerProfile(data);
-        if (uploads > 0) markUploadEventsSynced(uploadEventTimestamps);
-        renderProfile();
-        if (freeTokenPool && data.freeTokenPoolExhausted) {
-          openLimitExhausted();
-          return false;
-        }
-        return true;
-      } catch (error) {
-        if (error.data) applyServerProfile(error.data);
-        if (freeTokenPool && isServerUnavailable(error)) {
-          showToast('Не удалось проверить бесплатный пакет. Проверьте соединение.', 'error');
-          return false;
-        }
-        if (!isServerUnavailable(error)) {
-          if (error.status === 401) {
-            clearAuthSession();
-            requireAuth('login');
-          } else if (error.code === 'LIMIT_EXCEEDED' || error.code === 'FREE_TOKEN_POOL_EXHAUSTED' || error.status === 429) {
-            openLimitExhausted();
-          } else {
-            showToast(serverErrorMessage(error, 'Не удалось списать лимит. Попробуйте ещё раз.'), 'error');
-          }
-          return false;
-        }
-      }
+      if (uploads > 0) markUploadEventsSynced(uploadEventTimestamps);
+      return true;
     }
     required.forEach((item) => {
       usage[item.key] = (Number(usage[item.key]) || 0) + 1;
@@ -9051,55 +9021,6 @@ body{display:grid;place-items:center;padding:24px}
     saveUsage();
     renderProfile();
     return true;
-  }
-
-  function getFreeTokenPoolInputCharacters(messages) {
-    return (Array.isArray(messages) ? messages : []).reduce((total, message) => total + apiMessageText(message).length, 0);
-  }
-
-  function countFreeTokenPoolImages(messages) {
-    return (Array.isArray(messages) ? messages : []).reduce((total, message) => {
-      if (!message || !Array.isArray(message.content)) return total;
-      return total + message.content.filter((part) => part && part.type === 'image_url').length;
-    }, 0);
-  }
-
-  async function settleFreeTokenPool(state) {
-    if (!isFreeTokenPoolAccount() || state.freePoolSettled) return;
-    state.freePoolSettled = true;
-    const requestMessages = Array.isArray(state.requestMessages) ? state.requestMessages : [];
-    const outputText = [state.reasoning, state.content].filter(Boolean).join('\n');
-    const apiUsage = state.apiUsage && typeof state.apiUsage === 'object' ? state.apiUsage : {};
-    const reasoningTokens = apiUsage.reasoning_tokens ?? apiUsage.reasoningTokens
-      ?? estimateTextTokens(state.reasoning, ANSWER_STATS_CHARACTERS_PER_TOKEN);
-    try {
-      const data = await apiRequest('/user/consume', {
-        method: 'POST',
-        body: JSON.stringify({
-          settle: true,
-          usage: {
-            prompt_tokens: apiUsage.prompt_tokens,
-            completion_tokens: apiUsage.completion_tokens,
-            total_tokens: apiUsage.total_tokens,
-            reasoning_tokens: reasoningTokens
-          },
-          inputCharacters: getFreeTokenPoolInputCharacters(requestMessages),
-          outputCharacters: outputText.length,
-          images: countFreeTokenPoolImages(requestMessages)
-        })
-      });
-      applyServerProfile(data);
-      renderProfile();
-      if (data.freeTokenPoolExhausted) openLimitExhausted();
-    } catch (error) {
-      if (error.data) {
-        applyServerProfile(error.data);
-        renderProfile();
-      }
-      if (!isServerUnavailable(error)) {
-        showToast('Не удалось обновить бесплатный пакет. Проверьте соединение.', 'warning');
-      }
-    }
   }
 
   function acquireRequestLock() {
@@ -10289,11 +10210,10 @@ body{display:grid;place-items:center;padding:24px}
       const response = await fetchWithBusyRetry(PROXY_URL, {
         method: 'POST',
         mode: 'cors',
-        headers: { 'Content-Type': 'application/json', ...workerRateLimitHeaders },
+        headers: { 'Content-Type': 'application/json', ...workerRateLimitHeaders, ...(serverToken ? { Authorization: `Bearer ${serverToken}` } : {}) },
         body: JSON.stringify({
           model: requestModel,
           reasoningLevel: requestReasoningLevel,
-          tier: getPlan().id === 'day' ? 'day' : getPlan().id === 'free' ? 'free' : 'pro',
           messages: requestMessages,
           stream: true,
           max_tokens: NORMAL_MAX_TOKENS,
@@ -10321,7 +10241,6 @@ body{display:grid;place-items:center;padding:24px}
       aiResponseStarted = true;
       refreshGatewayIndicator();
       await consumeResponse(response, state, controller);
-      await settleFreeTokenPool(state);
       if (isRegeneration) {
         regenerationMessage.variants.push({
           content: state.content,
@@ -10346,7 +10265,6 @@ body{display:grid;place-items:center;padding:24px}
     } catch (error) {
       requestError = error;
       finalizeStream(state);
-      if (aiResponseStarted) await settleFreeTokenPool(state);
       const hasNewResponse = state.content !== initialContent || state.reasoning !== initialReasoning;
       const errorCode = getErrorCode(error);
       if (errorCode === 'NETWORK_ERROR') updateGatewayIndicator('error');

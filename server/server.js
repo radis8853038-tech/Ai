@@ -12,6 +12,7 @@ const bcrypt = require('bcryptjs');
 
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '127.0.0.1';
+const GATEWAY_API_KEY = String(process.env.GATEWAY_API_KEY || '').trim();
 const DEFAULT_DB_PATH = '/var/lib/myquasar-data/quasar.db';
 const DATA_DIR = process.env.QUASAR_DATA_DIR || path.dirname(DEFAULT_DB_PATH);
 const DB_PATH = path.resolve(process.env.QUASAR_DB_PATH || (DATA_DIR === path.dirname(DEFAULT_DB_PATH)
@@ -915,6 +916,56 @@ function requireAuth(req, res, next) {
   next();
 }
 
+function requireGatewayKey(req, res, next) {
+  if (!GATEWAY_API_KEY) {
+    return res.status(503).json({ error: { code: 'GATEWAY_NOT_CONFIGURED', message: 'Сервис лимитов не настроен.' } });
+  }
+  const provided = String(req.get('x-gateway-key') || '').trim();
+  const expectedBuffer = Buffer.from(GATEWAY_API_KEY);
+  const providedBuffer = Buffer.from(provided);
+  if (providedBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, providedBuffer)) {
+    return res.status(403).json({ error: { code: 'GATEWAY_FORBIDDEN', message: 'Доступ запрещён.' } });
+  }
+  next();
+}
+
+const AUTH_RATE_WINDOW_MS = 60 * 1000;
+const AUTH_RATE_MAX_REQUESTS = 10;
+const authRequestLog = new Map();
+
+function authRateLimit(scope) {
+  return (req, res, next) => {
+    const now = Date.now();
+    for (const [key, timestamps] of authRequestLog.entries()) {
+      const fresh = timestamps.filter((timestamp) => now - timestamp < AUTH_RATE_WINDOW_MS);
+      if (fresh.length) authRequestLog.set(key, fresh);
+      else authRequestLog.delete(key);
+    }
+    const ip = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 255);
+    const key = `${scope}:${ip}`;
+    if (!authRequestLog.has(key) && authRequestLog.size >= 10000) {
+      const oldestKey = authRequestLog.keys().next().value;
+      if (oldestKey !== undefined) authRequestLog.delete(oldestKey);
+    }
+    const timestamps = authRequestLog.get(key) || [];
+    if (timestamps.length >= AUTH_RATE_MAX_REQUESTS) {
+      res.set('Retry-After', '60');
+      return res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Слишком много запросов. Попробуйте позже.' } });
+    }
+    timestamps.push(now);
+    authRequestLog.set(key, timestamps);
+    next();
+  };
+}
+
+function recordUploadEvents(userId, uploads) {
+  if (!uploads) return;
+  const now = Date.now();
+  const insertEvent = db.prepare('INSERT INTO upload_events (user_id, created_at, event_key) VALUES (?, ?, ?)');
+  for (let index = 0; index < uploads; index += 1) insertEvent.run(userId, now, crypto.randomUUID());
+  db.prepare('DELETE FROM upload_events WHERE user_id = ? AND created_at < ?').run(userId, now - UPLOAD_MONTH_MS);
+}
+
 const ROBOKASSA_PAYMENT_URL = 'https://auth.robokassa.ru/Merchant/Index.aspx';
 const ROBOKASSA_PLANS = {
   day: { amount: '99.00', description: 'Quasar AI — доступ на 48 часов' },
@@ -1142,7 +1193,7 @@ function getMemoryState(userId) {
   };
 }
 
-app.post('/api/pay/robokassa/create', requireAuth, (req, res) => {
+app.post('/api/pay/robokassa/create', authRateLimit('payment'), requireAuth, (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const plan = robokassaClean(body.plan);
   if (!Object.hasOwn(ROBOKASSA_PLANS, plan)) {
@@ -1261,7 +1312,7 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', db: 'connected' });
 });
 
-app.post('/api/auth/register', asyncRoute(async (req, res) => {
+app.post('/api/auth/register', authRateLimit('register'), asyncRoute(async (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const ip = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 255);
   const registrationIp = normalizeRegistrationIp(ip);
@@ -1349,7 +1400,7 @@ app.post('/api/auth/register', asyncRoute(async (req, res) => {
   sendProfile(res, user, createSession(user.id), 201);
 }));
 
-app.post('/api/auth/login', asyncRoute(async (req, res) => {
+app.post('/api/auth/login', authRateLimit('login'), asyncRoute(async (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const email = normalizeEmailInput(body.email);
   const normalizedEmail = normalizeEmail(body.email);
@@ -1375,7 +1426,7 @@ app.get('/api/user/me', requireAuth, (req, res) => {
   sendProfile(res, req.user);
 });
 
-app.post('/api/user/consume', requireAuth, (req, res) => {
+app.post('/api/user/consume', requireGatewayKey, requireAuth, (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   if (body.mode !== undefined && !['quick', 'think'].includes(body.mode)) {
     throw httpError(400, 'VALIDATION_ERROR', 'Неизвестный режим запроса.');
@@ -1421,6 +1472,7 @@ app.post('/api/user/consume', requireAuth, (req, res) => {
       if (blocked || pool <= 0) {
         return { limitError: { code: 'FREE_TOKEN_POOL_EXHAUSTED', key: 'free_token_pool' } };
       }
+      recordUploadEvents(req.user.id, uploads);
       return { context };
     }
     for (const key of USAGE_KEYS) {
@@ -1464,12 +1516,7 @@ app.post('/api/user/consume', requireAuth, (req, res) => {
       WHERE user_id = ?
     `).run(next.general, next.coder, next.think, next.uploads, todayKey(),
     context.plan.dailyReset ? nextUtcMidnight() : null, req.user.id);
-    if (uploads > 0) {
-      const now = Date.now();
-      const insertEvent = db.prepare('INSERT INTO upload_events (user_id, created_at, event_key) VALUES (?, ?, ?)');
-      for (let index = 0; index < uploads; index += 1) insertEvent.run(req.user.id, now, crypto.randomUUID());
-      db.prepare('DELETE FROM upload_events WHERE user_id = ? AND created_at < ?').run(req.user.id, now - UPLOAD_MONTH_MS);
-    }
+    recordUploadEvents(req.user.id, uploads);
     return { context: ensureUsage(context.user) };
   })();
   if (result.limitError) {
