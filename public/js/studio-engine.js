@@ -26,6 +26,7 @@
     pointerCache: new Map(),
     gesture: null,
     panGesture: null,
+    dragCleanup: null,
     spacePan: false,
     catalogOpen: false,
     inspectorOpen: true,
@@ -336,7 +337,17 @@
     } else {
       state.zoom = next;
     }
-    render();
+    renderCamera();
+  }
+
+  function renderCamera() {
+    if (!world || !wires) return;
+    const transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+    world.style.transform = transform;
+    wires.style.transform = transform;
+    const zoomValue = root && root.querySelector('.studio-zoom-value');
+    if (zoomValue) zoomValue.textContent = `${Math.round(state.zoom * 100)}%`;
+    scheduleWires();
   }
 
   function scheduleWires() {
@@ -352,41 +363,54 @@
       event.preventDefault();
       setZoom(state.zoom + (event.deltaY < 0 ? 0.1 : -0.1), { x: event.clientX, y: event.clientY });
     }, { passive: false });
+
+    const startPinch = () => {
+      if (state.pointerCache.size < 2) return;
+      if (state.dragCleanup) {
+        state.dragCleanup();
+        state.dragCleanup = null;
+      }
+      const [first, second] = [...state.pointerCache.values()].slice(0, 2);
+      const rect = canvas.getBoundingClientRect();
+      state.gesture = {
+        distance: Math.hypot(first.x - second.x, first.y - second.y) || 1,
+        zoom: state.zoom,
+        panX: state.panX,
+        panY: state.panY,
+        midX: (first.x + second.x) / 2,
+        midY: (first.y + second.y) / 2,
+        rectLeft: rect.left,
+        rectTop: rect.top
+      };
+      state.panGesture = null;
+    };
+
     canvas.addEventListener('pointerdown', (event) => {
       if (event.target.closest('.studio-camera-controls,.studio-quick-run,.studio-port')) return;
       const background = event.target === canvas || event.target === wires || event.target === world;
       const panRequested = event.button === 1 || state.spacePan;
-      if (!background && !panRequested) return;
-      event.preventDefault();
+      if (background || panRequested) event.preventDefault();
       state.pointerCache.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
       if (state.pointerCache.size === 1) {
-        state.panGesture = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, panX: state.panX, panY: state.panY };
         state.gesture = null;
+        state.panGesture = background || panRequested
+          ? { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, panX: state.panX, panY: state.panY }
+          : null;
       } else if (state.pointerCache.size === 2) {
-        const [first, second] = [...state.pointerCache.values()];
-        const rect = canvas.getBoundingClientRect();
-        state.gesture = {
-          distance: Math.hypot(first.x - second.x, first.y - second.y) || 1,
-          zoom: state.zoom,
-          panX: state.panX,
-          panY: state.panY,
-          midX: (first.x + second.x) / 2,
-          midY: (first.y + second.y) / 2,
-          rectLeft: rect.left,
-          rectTop: rect.top
-        };
-        state.panGesture = null;
+        startPinch();
       }
       const hadConnection = Boolean(state.connection);
       state.connection = null;
       if (hadConnection) render();
-    });
+    }, true);
+
     const move = (event) => {
       if (!state.pointerCache.has(event.pointerId)) return;
       state.pointerCache.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (state.pointerCache.size >= 2 && state.gesture) {
-        const [first, second] = [...state.pointerCache.values()];
+      if (state.pointerCache.size >= 2) {
+        if (!state.gesture) startPinch();
+        if (!state.gesture) return;
+        const [first, second] = [...state.pointerCache.values()].slice(0, 2);
         const distance = Math.hypot(first.x - second.x, first.y - second.y) || 1;
         const midX = (first.x + second.x) / 2;
         const midY = (first.y + second.y) / 2;
@@ -396,26 +420,30 @@
         state.zoom = next;
         state.panX = midX - state.gesture.rectLeft - worldX * next;
         state.panY = midY - state.gesture.rectTop - worldY * next;
-        render();
+        renderCamera();
       } else if (state.panGesture && state.panGesture.pointerId === event.pointerId) {
         state.panX = state.panGesture.panX + event.clientX - state.panGesture.startX;
         state.panY = state.panGesture.panY + event.clientY - state.panGesture.startY;
-        render();
+        renderCamera();
       }
     };
     const up = (event) => {
       state.pointerCache.delete(event.pointerId);
       if (state.panGesture && state.panGesture.pointerId === event.pointerId) state.panGesture = null;
       if (state.pointerCache.size < 2) state.gesture = null;
-      if (state.pointerCache.size === 1) {
-        const [id, point] = [...state.pointerCache.entries()][0];
-        state.panGesture = { pointerId: id, startX: point.x, startY: point.y, panX: state.panX, panY: state.panY };
+      if (!state.pointerCache.size) {
+        state.panGesture = null;
+        state.gesture = null;
       }
     };
-    canvas.addEventListener('pointermove', move);
-    canvas.addEventListener('pointerup', up);
-    canvas.addEventListener('pointercancel', up);
-    canvas.addEventListener('lostpointercapture', up);
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    window.addEventListener('blur', () => {
+      state.pointerCache.clear();
+      state.gesture = null;
+      state.panGesture = null;
+    });
   }
 
   function bindGlobalShortcuts() {
@@ -677,11 +705,15 @@
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (state.dragCleanup === up) state.dragCleanup = null;
       renderInspector();
       scheduleWires();
     };
+    state.dragCleanup = up;
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up, { once: true });
+    window.addEventListener('pointercancel', up, { once: true });
     render();
   }
 

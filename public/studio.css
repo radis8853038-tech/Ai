@@ -999,3 +999,19 @@ body.studio-open {
     flex-basis: calc(100% - 100px);
   }
 }
+
+.studio-canvas,
+.studio-world,
+.studio-node,
+.studio-node-head,
+.studio-port {
+  touch-action: none;
+}
+
+.studio-canvas {
+  cursor: grab;
+}
+
+.studio-canvas:active {
+  cursor: grabbing;
+}
