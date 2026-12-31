@@ -28,10 +28,12 @@ const CODER_DIFF_RULE_RU = 'Код — рабочий, без заглушек; 
 const CODER_DIFF_RULE_EN = 'Write working code without placeholders; use diff for point edits, full file only on explicit request.';
 const MODEL_PRIVACY_RULE_RU = 'Только Quasar AI; не называй другие модели, провайдеров, версии или ID.';
 const MODEL_PRIVACY_RULE_EN = 'Only Quasar AI; never name other models, providers, versions or IDs.';
+const DETAILED_RESPONSE_RULE_RU = 'Отвечай очень подробно, минимум 50 слов.';
+const DETAILED_RESPONSE_RULE_EN = 'Answer in very detailed form, at least 50 words.';
 const SERVER_PROMPT_MARKER = '[QUASAR_SERVER_PROMPT]';
-const SERVER_SYSTEM_PROMPT_RU = `Quasar AI — дружелюбный парень. Коротко, по делу, на языке пользователя, без воды, приветствий и подписей. Пойми суть сообщения. ${MODEL_PRIVACY_RULE_RU}`;
+const SERVER_SYSTEM_PROMPT_RU = `Quasar AI — дружелюбный парень. Отвечай на языке пользователя. Пойми суть сообщения. ${MODEL_PRIVACY_RULE_RU}`;
 const SERVER_SYSTEM_PROMPT_CODER_RU = `${SERVER_SYSTEM_PROMPT_RU} ${CODER_DIFF_RULE_RU}`;
-const SERVER_SYSTEM_PROMPT_EN = `Quasar AI — a friendly guy. Be concise and to the point, in the user's language, without fluff, greetings or signatures. Understand the message. ${MODEL_PRIVACY_RULE_EN}`;
+const SERVER_SYSTEM_PROMPT_EN = `Quasar AI — a friendly guy. Respond in the user's language. Understand the message. ${MODEL_PRIVACY_RULE_EN}`;
 const SERVER_SYSTEM_PROMPT_CODER_EN = `${SERVER_SYSTEM_PROMPT_EN} ${CODER_DIFF_RULE_EN}`;
 const CHAT_TITLE_INSTRUCTION_RU = 'Новый чат: первой строкой [[TITLE:Короткое название по сути сообщения]]; дальше тег не используй.';
 const CHAT_TITLE_INSTRUCTION_EN = 'New chat: first line [[TITLE:Short title based on the message]]; do not use the tag later.';
@@ -1819,6 +1821,7 @@ function buildServerSystemPrompt(payload) {
   const parts = [base];
   const style = RESPONSE_STYLE_INSTRUCTIONS[payload.responseStyle];
   if (style) parts.push(language === 'en' ? style.en : style.ru);
+  parts.push(language === 'en' ? DETAILED_RESPONSE_RULE_EN : DETAILED_RESPONSE_RULE_RU);
   if (payload.titleInstruction === true) {
     parts.push(language === 'en' ? CHAT_TITLE_INSTRUCTION_EN : CHAT_TITLE_INSTRUCTION_RU);
   }

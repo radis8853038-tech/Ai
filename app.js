@@ -15,7 +15,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   'use strict';
 
   const MODEL_PRIVACY_RULE_RU = 'Только Quasar AI; не называй другие модели, провайдеров, версии или ID.';
-  const SYSTEM_PROMPT_GENERAL = `Quasar AI — дружелюбный парень. Коротко, по делу, на языке пользователя, без воды, приветствий и подписей. Пойми суть сообщения. ${MODEL_PRIVACY_RULE_RU}`;
+  const DETAILED_RESPONSE_RULE_RU = 'Отвечай очень подробно, минимум 50 слов.';
+  const DETAILED_RESPONSE_RULE_EN = 'Answer in very detailed form, at least 50 words.';
+  const SYSTEM_PROMPT_GENERAL = `Quasar AI — дружелюбный парень. Отвечай на языке пользователя. Пойми суть сообщения. ${MODEL_PRIVACY_RULE_RU}`;
   const CODER_DIFF_RULE_RU = 'Код — рабочий, без заглушек; точечные правки — diff, полный файл только по явной просьбе.';
   const SYSTEM_PROMPT_CODER = `${SYSTEM_PROMPT_GENERAL} ${CODER_DIFF_RULE_RU}`;
 
@@ -33,7 +35,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     en: 'Continue without repetition.'
   };
   const MODEL_PRIVACY_RULE_EN = 'Only Quasar AI; never name other models, providers, versions or IDs.';
-  const SYSTEM_PROMPT_GENERAL_EN = `Quasar AI — a friendly guy. Be concise and to the point, in the user's language, without fluff, greetings or signatures. Understand the message. ${MODEL_PRIVACY_RULE_EN}`;
+  const SYSTEM_PROMPT_GENERAL_EN = `Quasar AI — a friendly guy. Respond in the user's language. Understand the message. ${MODEL_PRIVACY_RULE_EN}`;
   const CODER_DIFF_RULE_EN = 'Write working code without placeholders; use diff for point edits, full file only on explicit request.';
   const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} ${CODER_DIFF_RULE_EN}`;
   const CHAT_TITLE_TAG = '[[TITLE:';
@@ -9953,7 +9955,8 @@ body{display:grid;place-items:center;padding:24px}
     const base = language === 'en' ? config.systemPromptEn : config.systemPrompt;
     const preset = RESPONSE_STYLE_PRESETS[appSettings.responseStyle] || RESPONSE_STYLE_PRESETS.balanced;
     const instruction = preset.instruction ? (language === 'en' ? preset.instruction.en : preset.instruction.ru) : '';
-    return `${base || ''}${instruction ? `\n\n${instruction}` : ''}`;
+    const detailedRule = language === 'en' ? DETAILED_RESPONSE_RULE_EN : DETAILED_RESPONSE_RULE_RU;
+    return `${base || ''}${instruction ? `\n\n${instruction}` : ''}\n\n${detailedRule}`;
   }
 
   function fitDynamicContext(parts, maxCharacters) {
