@@ -190,6 +190,10 @@ test('builder assets are wired in order and cached', () => {
   assert.match(swSource, /\/public\/js\/studio-nodes\.js/);
   assert.match(swSource, /\/public\/js\/studio-engine\.js/);
   assert.match(swSource, /\/public\/studio\.css/);
+  assert.match(indexSource, /model-registry\.js\?v=3/);
+  assert.match(indexSource, /studio-engine\.js\?v=3/);
+  assert.match(indexSource, /app\.js\?v=162/);
+  assert.match(indexSource, /studio\.css\?v=2/);
   assert.match(appSource, /window\.QuasarApp/);
   assert.match(appSource, /requestAgentWorkflow/);
   assert.match(engineSource, /опубликован в ваши чаты/);
@@ -239,6 +243,6 @@ test('studio touch UX assets are present and service worker cache is bumped', ()
   assert.match(engineSource, /autoLayout/);
   assert.match(engineSource, /fitGraph/);
   assert.match(engineSource, /temperature/);
-  assert.match(swSource, /quasar-shell-v44/);
-  assert.doesNotMatch(swSource, /quasar-shell-v43/);
+  assert.match(swSource, /quasar-shell-v45/);
+  assert.doesNotMatch(swSource, /quasar-shell-v44/);
 });
