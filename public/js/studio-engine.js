@@ -22,13 +22,32 @@
     runImages: [],
     blockQuery: '',
     blockCategory: 'all',
-    savedWorkflows: []
+    savedWorkflows: [],
+    pointerCache: new Map(),
+    gesture: null,
+    panGesture: null,
+    spacePan: false,
+    catalogOpen: false,
+    inspectorOpen: true,
+    inspectorTab: 'settings',
+    modelQuery: '',
+    quickRunOpen: false,
+    quickRunInput: '',
+    quickRunError: '',
+    wireFrame: 0
   };
   let root = null;
   let canvas = null;
   let wires = null;
   let world = null;
   let inspector = null;
+  let quickPanel = null;
+  let quickForm = null;
+  let quickInput = null;
+  let quickProgress = null;
+  let quickResult = null;
+  let quickActions = null;
+  let quickAttach = null;
   let toastTimer = null;
 
   function el(tag, className = '', text = '') {
@@ -94,29 +113,47 @@
 
   function renderBlockOptions() {
     if (!root) return;
-    const select = root.querySelector('.studio-add-select');
-    if (!select) return;
+    const list = root.querySelector('.studio-block-catalog-list');
+    if (!list) return;
     const query = state.blockQuery.trim().toLowerCase();
     const filtered = BLOCK_LIBRARY.filter((block) =>
       (state.blockCategory === 'all' || block.category === state.blockCategory)
-      && (!query || `${block.label} ${block.category}`.toLowerCase().includes(query)));
-    select.replaceChildren();
+      && (!query || `${block.label} ${block.category} ${block.type}`.toLowerCase().includes(query)));
+    list.replaceChildren();
+    let total = 0;
     CATEGORY_DEFINITIONS.forEach((category) => {
       const items = filtered.filter((block) => block.category === category.id);
       if (!items.length) return;
-      const group = el('optgroup');
-      group.label = `${category.label} (${items.length})`;
+      const section = el('section', 'studio-catalog-category');
+      section.append(el('h3', '', `${category.label} (${items.length})`));
       items.forEach((block) => {
-        const option = el('option', '', `${block.icon} ${block.label}`);
-        option.value = block.id;
-        group.append(option);
+        const card = button('', 'studio-block-card', () => {
+          addNode(block.id);
+          setCatalogOpen(false);
+        });
+        card.append(
+          el('span', 'studio-block-card-icon', block.icon),
+          el('span', 'studio-block-card-label', block.label),
+          el('span', 'studio-block-card-type', block.type)
+        );
+        section.append(card);
+        total += 1;
       });
-      select.append(group);
+      list.append(section);
     });
-    if (!filtered.length) {
-      const option = el('option', '', 'Ничего не найдено');
-      option.value = '';
-      select.append(option);
+    if (!total) list.append(el('p', 'studio-muted', 'Ничего не найдено'));
+    const count = root.querySelector('.studio-catalog-count');
+    if (count) count.textContent = `${total} блоков`;
+  }
+
+  function setCatalogOpen(open) {
+    state.catalogOpen = Boolean(open);
+    const catalog = root && root.querySelector('.studio-block-catalog');
+    if (catalog) catalog.hidden = !state.catalogOpen;
+    if (state.catalogOpen) {
+      renderBlockOptions();
+      const search = root.querySelector('.studio-block-search');
+      if (search) setTimeout(() => search.focus(), 0);
     }
   }
 
@@ -138,7 +175,7 @@
     const actions = el('div', 'studio-header-actions');
     actions.append(
       button('Сохранить', 'studio-button secondary', saveWorkflow),
-      button('▶ Запустить', 'studio-button primary', runWorkflow),
+      button('▶ Запустить', 'studio-button primary studio-run-button', openQuickRun),
       button('Опубликовать в чаты', 'studio-button accent', publishWorkflow),
       button('×', 'studio-button icon', closeStudio)
     );
@@ -146,6 +183,21 @@
     root.append(header);
 
     const toolbar = el('div', 'studio-toolbar');
+    toolbar.append(
+      button('+ Блоки', 'studio-button secondary studio-blocks-button', () => setCatalogOpen(true)),
+      button('Выровнять схему', 'studio-button secondary', autoLayout)
+    );
+    const loadSelect = el('select', 'studio-load-select');
+    loadSelect.setAttribute('aria-label', 'Сохранённые агенты');
+    toolbar.append(loadSelect, button('Открыть', 'studio-button secondary', openSelectedWorkflow));
+    toolbar.append(el('span', 'studio-toolbar-hint', 'Пальцы: один палец — пан, два пальца — зум. Ctrl+Enter — запуск.'));
+    root.append(toolbar);
+
+    const catalog = el('aside', 'studio-block-catalog');
+    catalog.hidden = true;
+    catalog.setAttribute('aria-label', 'Каталог блоков');
+    const catalogHead = el('div', 'studio-catalog-head');
+    catalogHead.append(el('strong', '', 'Блоки'), el('span', 'studio-catalog-count', ''), button('×', 'studio-button icon', () => setCatalogOpen(false)));
     const blockSearch = el('input', 'studio-block-search');
     blockSearch.type = 'search';
     blockSearch.placeholder = 'Поиск из 200 блоков…';
@@ -153,26 +205,19 @@
     blockSearch.addEventListener('input', () => { state.blockQuery = blockSearch.value; renderBlockOptions(); });
     const categorySelect = el('select', 'studio-category-select');
     categorySelect.setAttribute('aria-label', 'Категория блоков');
+    const allCategory = el('option', '', 'Все категории');
+    allCategory.value = 'all';
+    categorySelect.append(allCategory);
     CATEGORY_DEFINITIONS.forEach((category) => {
       const option = el('option', '', category.label);
       option.value = category.id;
       categorySelect.append(option);
     });
-    const allCategory = el('option', '', 'Все категории');
-    allCategory.value = 'all';
-    categorySelect.prepend(allCategory);
+    categorySelect.value = state.blockCategory;
     categorySelect.addEventListener('change', () => { state.blockCategory = categorySelect.value; renderBlockOptions(); });
-    const addSelect = el('select', 'studio-add-select');
-    addSelect.setAttribute('aria-label', 'Добавить блок');
-    toolbar.append(blockSearch, categorySelect, addSelect, button('Добавить блок', 'studio-button secondary', () => addNode(addSelect.value)));
-    const loadSelect = el('select', 'studio-load-select');
-    loadSelect.setAttribute('aria-label', 'Сохранённые агенты');
-    toolbar.append(loadSelect, button('Открыть', 'studio-button secondary', openSelectedWorkflow));
-    toolbar.append(button('−', 'studio-button icon', () => setZoom(state.zoom - 0.1)), button('100%', 'studio-button zoom-value', () => setZoom(1)), button('+', 'studio-button icon', () => setZoom(state.zoom + 0.1)));
-    const hint = el('span', 'studio-toolbar-hint', 'Тяните блоки за заголовок. Нажмите на выходной порт, затем на входной, чтобы соединить.');
-    toolbar.append(hint);
-    root.append(toolbar);
-    renderBlockOptions();
+    const catalogList = el('div', 'studio-block-catalog-list');
+    catalog.append(catalogHead, blockSearch, categorySelect, catalogList);
+    root.append(catalog);
 
     const body = el('div', 'studio-body');
     canvas = el('div', 'studio-canvas');
@@ -180,18 +225,51 @@
     wires = document.createElementNS(SVG_NS, 'svg');
     wires.setAttribute('class', 'studio-wires');
     world = el('div', 'studio-world');
-    canvas.append(wires, world);
-    canvas.addEventListener('wheel', (event) => {
-      if (!event.ctrlKey && !event.metaKey) return;
-      event.preventDefault();
-      setZoom(state.zoom + (event.deltaY < 0 ? 0.1 : -0.1));
-    }, { passive: false });
-    canvas.addEventListener('pointerdown', (event) => {
-      if (event.target === canvas || event.target === wires || event.target === world) {
-        state.connection = null;
-        render();
-      }
+    const camera = el('div', 'studio-camera-controls');
+    camera.append(
+      button('+', 'studio-button icon', () => setZoom(state.zoom + 0.1)),
+      button('−', 'studio-button icon', () => setZoom(state.zoom - 0.1)),
+      button('100%', 'studio-button zoom-value studio-zoom-value', () => setZoom(1)),
+      button('⛶ Вместить всё', 'studio-button secondary', fitGraph)
+    );
+    camera.addEventListener('pointerdown', (event) => event.stopPropagation());
+    canvas.append(wires, world, camera);
+    bindCanvasGestures();
+
+    quickPanel = el('section', 'studio-quick-run');
+    quickPanel.hidden = true;
+    quickPanel.setAttribute('aria-label', 'Быстрый запуск агента');
+    quickForm = el('form', 'studio-quick-form');
+    quickInput = el('input', 'studio-quick-input');
+    quickInput.type = 'text';
+    quickInput.placeholder = 'Напишите запрос для проверки агента...';
+    quickInput.setAttribute('aria-label', 'Запрос для проверки агента');
+    quickAttach = button('📎', 'studio-button icon', () => {
+      const input = quickPanel.querySelector('.studio-quick-file-input');
+      if (input) input.click();
     });
+    const quickFileInput = el('input', 'studio-quick-file-input');
+    quickFileInput.type = 'file';
+    quickFileInput.multiple = true;
+    quickFileInput.accept = 'image/jpeg,image/png,image/webp,.txt,.md,.csv,.json';
+    quickFileInput.hidden = true;
+    quickFileInput.addEventListener('change', quickAttachmentChange);
+    const send = el('button', 'studio-button primary', '▶');
+    send.type = 'submit';
+    quickForm.append(quickAttach, quickFileInput, quickInput, send);
+    quickForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      submitQuickRun();
+    });
+    quickProgress = el('div', 'studio-quick-progress', 'Выполняется…');
+    quickProgress.hidden = true;
+    quickResult = el('pre', 'studio-quick-result');
+    quickResult.hidden = true;
+    quickActions = el('div', 'studio-quick-actions');
+    quickActions.hidden = true;
+    quickPanel.append(quickForm, quickProgress, quickResult, quickActions);
+    canvas.append(quickPanel);
+
     inspector = el('aside', 'studio-inspector');
     inspector.setAttribute('aria-label', 'Инспектор блока');
     body.append(canvas, inspector);
@@ -201,7 +279,10 @@
     root.append(status);
     document.body.append(root);
     bindSidebarButton();
+    bindGlobalShortcuts();
+    renderBlockOptions();
     render();
+    renderQuickRun();
   }
 
   function bindSidebarButton() {
@@ -237,9 +318,171 @@
     document.body.classList.remove('studio-open');
   }
 
-  function setZoom(value) {
-    state.zoom = Math.max(0.45, Math.min(1.8, Math.round(value * 100) / 100));
+  function clampZoom(value) {
+    return Math.max(0.35, Math.min(2, Number(value) || 1));
+  }
+
+  function setZoom(value, anchor = null) {
+    const next = clampZoom(Math.round(value * 100) / 100);
+    if (anchor && canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const x = anchor.x - rect.left;
+      const y = anchor.y - rect.top;
+      const worldX = (x - state.panX) / state.zoom;
+      const worldY = (y - state.panY) / state.zoom;
+      state.zoom = next;
+      state.panX = x - worldX * next;
+      state.panY = y - worldY * next;
+    } else {
+      state.zoom = next;
+    }
     render();
+  }
+
+  function scheduleWires() {
+    if (state.wireFrame) return;
+    state.wireFrame = requestAnimationFrame(() => {
+      state.wireFrame = 0;
+      renderWires();
+    });
+  }
+
+  function bindCanvasGestures() {
+    canvas.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      setZoom(state.zoom + (event.deltaY < 0 ? 0.1 : -0.1), { x: event.clientX, y: event.clientY });
+    }, { passive: false });
+    canvas.addEventListener('pointerdown', (event) => {
+      if (event.target.closest('.studio-camera-controls,.studio-quick-run,.studio-port')) return;
+      const background = event.target === canvas || event.target === wires || event.target === world;
+      const panRequested = event.button === 1 || state.spacePan;
+      if (!background && !panRequested) return;
+      event.preventDefault();
+      state.pointerCache.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
+      if (state.pointerCache.size === 1) {
+        state.panGesture = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, panX: state.panX, panY: state.panY };
+        state.gesture = null;
+      } else if (state.pointerCache.size === 2) {
+        const [first, second] = [...state.pointerCache.values()];
+        const rect = canvas.getBoundingClientRect();
+        state.gesture = {
+          distance: Math.hypot(first.x - second.x, first.y - second.y) || 1,
+          zoom: state.zoom,
+          panX: state.panX,
+          panY: state.panY,
+          midX: (first.x + second.x) / 2,
+          midY: (first.y + second.y) / 2,
+          rectLeft: rect.left,
+          rectTop: rect.top
+        };
+        state.panGesture = null;
+      }
+      const hadConnection = Boolean(state.connection);
+      state.connection = null;
+      if (hadConnection) render();
+    });
+    const move = (event) => {
+      if (!state.pointerCache.has(event.pointerId)) return;
+      state.pointerCache.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (state.pointerCache.size >= 2 && state.gesture) {
+        const [first, second] = [...state.pointerCache.values()];
+        const distance = Math.hypot(first.x - second.x, first.y - second.y) || 1;
+        const midX = (first.x + second.x) / 2;
+        const midY = (first.y + second.y) / 2;
+        const next = clampZoom(state.gesture.zoom * distance / state.gesture.distance);
+        const worldX = (state.gesture.midX - state.gesture.rectLeft - state.gesture.panX) / state.gesture.zoom;
+        const worldY = (state.gesture.midY - state.gesture.rectTop - state.gesture.panY) / state.gesture.zoom;
+        state.zoom = next;
+        state.panX = midX - state.gesture.rectLeft - worldX * next;
+        state.panY = midY - state.gesture.rectTop - worldY * next;
+        render();
+      } else if (state.panGesture && state.panGesture.pointerId === event.pointerId) {
+        state.panX = state.panGesture.panX + event.clientX - state.panGesture.startX;
+        state.panY = state.panGesture.panY + event.clientY - state.panGesture.startY;
+        render();
+      }
+    };
+    const up = (event) => {
+      state.pointerCache.delete(event.pointerId);
+      if (state.panGesture && state.panGesture.pointerId === event.pointerId) state.panGesture = null;
+      if (state.pointerCache.size < 2) state.gesture = null;
+      if (state.pointerCache.size === 1) {
+        const [id, point] = [...state.pointerCache.entries()][0];
+        state.panGesture = { pointerId: id, startX: point.x, startY: point.y, panX: state.panX, panY: state.panY };
+      }
+    };
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('lostpointercapture', up);
+  }
+
+  function bindGlobalShortcuts() {
+    window.addEventListener('keydown', (event) => {
+      const tag = event.target && event.target.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if (event.code === 'Space' && !typing) {
+        state.spacePan = true;
+        canvas.classList.add('space-pan');
+        event.preventDefault();
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && root && !root.hidden) {
+        event.preventDefault();
+        openQuickRun();
+      }
+    });
+    window.addEventListener('keyup', (event) => {
+      if (event.code === 'Space') {
+        state.spacePan = false;
+        canvas.classList.remove('space-pan');
+      }
+    });
+    window.addEventListener('resize', scheduleWires);
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(scheduleWires);
+      observer.observe(canvas);
+    }
+  }
+
+  function fitGraph() {
+    if (!canvas || !state.graph.nodes.length) return;
+    const rect = canvas.getBoundingClientRect();
+    const nodeWidth = 220;
+    const nodeHeight = 180;
+    const minX = Math.min(...state.graph.nodes.map((node) => node.x));
+    const minY = Math.min(...state.graph.nodes.map((node) => node.y));
+    const maxX = Math.max(...state.graph.nodes.map((node) => node.x + nodeWidth));
+    const maxY = Math.max(...state.graph.nodes.map((node) => node.y + nodeHeight));
+    const graphWidth = Math.max(1, maxX - minX);
+    const graphHeight = Math.max(1, maxY - minY);
+    const zoom = clampZoom(Math.min((rect.width - 80) / graphWidth, (rect.height - 80) / graphHeight, 1));
+    state.zoom = zoom;
+    state.panX = (rect.width - graphWidth * zoom) / 2 - minX * zoom;
+    state.panY = (rect.height - graphHeight * zoom) / 2 - minY * zoom;
+    render();
+  }
+
+  function autoLayout() {
+    const start = state.graph.nodes.find((node) => node.type === 'start') || state.graph.nodes[0];
+    const ordered = [];
+    const visited = new Set();
+    const visit = (node) => {
+      if (!node || visited.has(node.id)) return;
+      visited.add(node.id);
+      ordered.push(node);
+      state.graph.edges.filter((edge) => edge.source === node.id).forEach((edge) => {
+        visit(state.graph.nodes.find((item) => item.id === edge.target));
+      });
+    };
+    visit(start);
+    state.graph.nodes.forEach(visit);
+    ordered.forEach((node, index) => {
+      node.x = 60 + index * 260;
+      node.y = 120;
+    });
+    fitGraph();
+    notify('Схема выровнена.', 'success');
   }
 
   function addNode(blockId) {
@@ -267,14 +510,18 @@
     }
     const index = state.graph.nodes.length;
     const id = `${block.type}_${Date.now().toString(36)}`;
-    const node = createBlockNode(block, id, 100 + (index % 4) * 230, 80 + Math.floor(index / 4) * 190);
+    const rect = canvas.getBoundingClientRect();
+    const centerX = (rect.width / 2 - state.panX) / state.zoom;
+    const centerY = (rect.height / 2 - state.panY) / state.zoom;
+    const offset = (index % 5) * 24;
+    const node = createBlockNode(block, id, centerX - 110 + offset, centerY - 90 + offset);
     state.graph.nodes.push(node);
     state.selectedId = id;
     render();
   }
 
   function defaultConfig(type) {
-    if (type === 'agent') return { model: getModel('deepseek-v4-1-flash').id, systemPrompt: 'Выполняй задачу пользователя точно и по существу.', prompt: '{{start.input}}', reasoningLevel: 'fast', maxTokens: 800 };
+    if (type === 'agent') return { model: getModel('deepseek-v4-1-flash').id, systemPrompt: 'Выполняй задачу пользователя точно и по существу.', prompt: '{{start.input}}', reasoningLevel: 'fast', temperature: 0.65, maxTokens: 800 };
     if (type === 'search') return { mode: 'search', query: '{{start.input}}', url: '', domains: '' };
     if (type === 'rag') return { documents: '', query: '{{start.input}}' };
     if (type === 'condition') return { operator: 'contains', value: '' };
@@ -292,7 +539,7 @@
     state.graphErrors = validationErrors.filter((error) => !error.nodeId);
     state.errors = new Map(validationErrors.filter((error) => error.nodeId).map((error) => [error.nodeId, error]));
     renderWorld();
-    renderWires();
+    scheduleWires();
     renderInspector();
     root.querySelector('.studio-title-input').value = state.title;
     root.querySelector('.studio-zoom-value').textContent = `${Math.round(state.zoom * 100)}%`;
@@ -312,7 +559,10 @@
       card.style.top = `${node.y}px`;
       const head = el('header', 'studio-node-head');
       head.append(el('span', 'studio-node-icon', config.icon), el('strong', '', node.config.blockLabel || config.label), el('span', 'studio-node-id', node.id));
-      head.addEventListener('pointerdown', (event) => startDrag(event, node));
+      head.addEventListener('pointerdown', (event) => {
+        event.stopPropagation();
+        startDrag(event, node);
+      });
       card.append(head);
       const ports = el('div', 'studio-node-ports');
       const inputs = el('div', 'studio-ports inputs');
@@ -335,6 +585,7 @@
       card.addEventListener('click', (event) => {
         if (event.target.closest('.studio-port')) return;
         state.selectedId = node.id;
+        state.inspectorOpen = true;
         render();
       });
       world.append(card);
@@ -349,6 +600,18 @@
     portNode.dataset.port = port;
     portNode.dataset.direction = direction;
     portNode.title = `${PORT_LABELS[port] || port}: {{${node.id}.${port}}}`;
+    portNode.addEventListener('pointerdown', (event) => event.stopPropagation());
+    if (state.connection) {
+      const source = state.graph.nodes.find((item) => item.id === state.connection.nodeId);
+      if (direction === 'input') {
+        const compatible = source && source.id !== node.id
+          && NODE_TYPES[source.type].outputs.includes(state.connection.port)
+          && NODE_TYPES[node.type].inputs.includes(port);
+        portNode.classList.toggle('available', Boolean(compatible));
+      } else if (state.connection.nodeId === node.id && state.connection.port === port) {
+        portNode.classList.add('active');
+      }
+    }
     if (direction === 'output') {
       portNode.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -400,6 +663,7 @@
     if (event.button !== 0 || state.running) return;
     event.preventDefault();
     state.selectedId = node.id;
+    state.inspectorOpen = true;
     const startX = event.clientX;
     const startY = event.clientY;
     const originX = node.x;
@@ -408,12 +672,13 @@
       node.x = Math.max(0, Math.min(1600, originX + (moveEvent.clientX - startX) / state.zoom));
       node.y = Math.max(0, Math.min(1200, originY + (moveEvent.clientY - startY) / state.zoom));
       renderWorld();
-      renderWires();
+      scheduleWires();
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       renderInspector();
+      scheduleWires();
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up, { once: true });
@@ -428,14 +693,26 @@
     const portRect = portNode.getBoundingClientRect();
     const canvasRect = canvas.getBoundingClientRect();
     return {
-      x: (portRect.left - canvasRect.left) / state.zoom - state.panX / state.zoom + portRect.width / (2 * state.zoom),
-      y: (portRect.top - canvasRect.top) / state.zoom - state.panY / state.zoom + portRect.height / (2 * state.zoom),
-      cardX: (cardRect.left - canvasRect.left) / state.zoom,
-      cardY: (cardRect.top - canvasRect.top) / state.zoom
+      x: (portRect.left - canvasRect.left - state.panX) / state.zoom + portRect.width / (2 * state.zoom),
+      y: (portRect.top - canvasRect.top - state.panY) / state.zoom + portRect.height / (2 * state.zoom),
+      cardX: (cardRect.left - canvasRect.left - state.panX) / state.zoom,
+      cardY: (cardRect.top - canvasRect.top - state.panY) / state.zoom
+    };
+  }
+
+  function wireGeometry(source, target) {
+    const dx = Math.max(60, Math.abs(target.x - source.x) * 0.45);
+    const control1 = { x: source.x + dx, y: source.y };
+    const control2 = { x: target.x - dx, y: target.y };
+    return {
+      d: `M ${source.x} ${source.y} C ${control1.x} ${control1.y}, ${control2.x} ${control2.y}, ${target.x} ${target.y}`,
+      midX: 0.125 * source.x + 0.375 * control1.x + 0.375 * control2.x + 0.125 * target.x,
+      midY: 0.125 * source.y + 0.375 * control1.y + 0.375 * control2.y + 0.125 * target.y
     };
   }
 
   function renderWires() {
+    if (!wires) return;
     wires.replaceChildren();
     wires.setAttribute('width', '100%');
     wires.setAttribute('height', '100%');
@@ -445,11 +722,45 @@
       if (!sourceNode || !targetNode) continue;
       const source = portPosition(edge.source, edge.sourcePort, 'output');
       const target = portPosition(edge.target, edge.targetPort, 'input');
+      const geometry = wireGeometry(source, target);
+      const event = state.events.get(edge.source);
+      const group = document.createElementNS(SVG_NS, 'g');
+      group.setAttribute('class', 'studio-wire-group');
       const path = document.createElementNS(SVG_NS, 'path');
-      const dx = Math.max(60, Math.abs(target.x - source.x) * 0.45);
-      path.setAttribute('d', `M ${source.x} ${source.y} C ${source.x + dx} ${source.y}, ${target.x - dx} ${target.y}, ${target.x} ${target.y}`);
-      path.setAttribute('class', `studio-wire${state.events.has(edge.source) && state.events.get(edge.source)?.status === 'success' ? ' active' : ''}`);
-      wires.append(path);
+      path.setAttribute('d', geometry.d);
+      path.setAttribute('class', `studio-wire${event?.status === 'success' ? ' active' : ''}${event?.status === 'running' ? ' running' : ''}`);
+      group.append(path);
+      if (event?.status === 'running') {
+        const pulse = document.createElementNS(SVG_NS, 'path');
+        pulse.setAttribute('d', geometry.d);
+        pulse.setAttribute('class', 'studio-wire-pulse');
+        group.append(pulse);
+      }
+      const remove = document.createElementNS(SVG_NS, 'g');
+      remove.setAttribute('class', 'studio-wire-delete');
+      remove.setAttribute('transform', `translate(${geometry.midX} ${geometry.midY})`);
+      remove.setAttribute('role', 'button');
+      remove.setAttribute('tabindex', '0');
+      remove.setAttribute('aria-label', 'Удалить провод');
+      const circle = document.createElementNS(SVG_NS, 'circle');
+      circle.setAttribute('r', '12');
+      const cross = document.createElementNS(SVG_NS, 'text');
+      cross.setAttribute('text-anchor', 'middle');
+      cross.setAttribute('y', '4');
+      cross.textContent = '×';
+      remove.append(circle, cross);
+      const removeEdge = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        state.graph.edges = state.graph.edges.filter((item) => item !== edge);
+        render();
+      };
+      remove.addEventListener('click', removeEdge);
+      remove.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') removeEdge(event);
+      });
+      group.append(remove);
+      wires.append(group);
     }
     if (state.connection) {
       const sourceNode = state.graph.nodes.find((node) => node.id === state.connection.nodeId);
@@ -463,10 +774,164 @@
     }
   }
 
+  function modelSearchField(config) {
+    const wrapper = el('div', 'studio-model-search');
+    const input = el('input');
+    input.type = 'search';
+    input.placeholder = 'Поиск модели, цены или Photo…';
+    input.value = state.modelQuery;
+    const select = el('select', 'studio-model-select');
+    const renderOptions = () => {
+      const query = state.modelQuery.trim().toLowerCase();
+      const models = MODEL_OPTIONS.filter((model) => !query || `${model.id} ${modelOptionLabel(model)}`.toLowerCase().includes(query));
+      select.replaceChildren();
+      models.forEach((model) => {
+        const option = el('option', '', modelOptionLabel(model));
+        option.value = model.id;
+        select.append(option);
+      });
+      if (!models.length) {
+        const option = el('option', '', 'Модель не найдена');
+        option.value = '';
+        select.append(option);
+      }
+      if (models.some((model) => model.id === config.model)) select.value = config.model;
+    };
+    input.addEventListener('input', () => { state.modelQuery = input.value; renderOptions(); });
+    select.addEventListener('change', () => { config.model = select.value; });
+    renderOptions();
+    wrapper.append(input, select);
+    return wrapper;
+  }
+
+  function promptField(config, key, rows) {
+    const wrapper = el('div', 'studio-prompt-field');
+    const input = textareaField(config, key, rows);
+    const chips = el('div', 'studio-variable-chips');
+    const addChip = (label, value) => {
+      chips.append(button(label, 'studio-chip', () => {
+        const start = input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? start;
+        input.value = `${input.value.slice(0, start)}${value}${input.value.slice(end)}`;
+        config[key] = input.value;
+        input.focus();
+      }));
+    };
+    addChip('{{start.input}}', '{{start.input}}');
+    state.graph.nodes.filter((node) => node.id !== state.selectedId).slice(0, 8).forEach((node) => {
+      const port = NODE_TYPES[node.type].outputs[0];
+      if (port) addChip(`{{${node.id}.${port}}}`, `{{${node.id}.${port}}}`);
+    });
+    wrapper.append(input, chips);
+    return wrapper;
+  }
+
+  function tagsField(config, key) {
+    const wrapper = el('div', 'studio-tags-field');
+    const list = el('div', 'studio-tag-list');
+    const input = el('input');
+    input.placeholder = 'домен и Enter';
+    const values = () => String(config[key] || '').split(/[\s,]+/).map((value) => value.trim()).filter(Boolean);
+    const render = () => {
+      list.replaceChildren();
+      values().forEach((value) => {
+        list.append(button(value, 'studio-tag', () => {
+          config[key] = values().filter((item) => item !== value).join(',');
+          render();
+        }));
+      });
+    };
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ',') return;
+      event.preventDefault();
+      const value = input.value.trim().replace(/,$/, '');
+      if (value && !values().includes(value)) {
+        config[key] = [...values(), value].join(',');
+        input.value = '';
+        render();
+      }
+    });
+    render();
+    wrapper.append(list, input);
+    return wrapper;
+  }
+
+  function ragDocumentsField(config) {
+    const wrapper = el('div', 'studio-rag-documents');
+    wrapper.append(textareaField(config, 'documents', 8));
+    const input = el('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = '.txt,.md,.csv,.json,text/plain,text/markdown,text/csv,application/json';
+    input.addEventListener('change', async () => {
+      const additions = [];
+      for (const file of Array.from(input.files || [])) {
+        if (file.size > 200000) continue;
+        try {
+          const text = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('read failed'));
+            reader.readAsText(file);
+          });
+          if (text) additions.push(`[FILE: ${file.name}]\n${text.slice(0, 12000)}`);
+        } catch (error) {}
+      }
+      if (additions.length) {
+        config.documents = `${config.documents || ''}\n\n${additions.join('\n\n')}`.trim().slice(0, 24000);
+        renderInspector();
+        notify('Документы добавлены в базу знаний.', 'success');
+      }
+      input.value = '';
+    });
+    wrapper.append(input);
+    return wrapper;
+  }
+
+  function conditionPreview(node) {
+    const preview = el('div', 'studio-condition-preview');
+    preview.append(
+      el('span', '', 'Если'),
+      el('strong', '', `${node.config.operator || 'contains'}: ${node.config.value || ''}`),
+      el('span', '', 'Иначе — противоположный порт')
+    );
+    return preview;
+  }
+
+  function renderNodeResult(node) {
+    const event = state.events.get(node.id);
+    const wrapper = el('div', 'studio-node-result');
+    wrapper.append(el('h3', '', 'Вход'), el('pre', '', event && event.input ? event.input : 'Пока не выполнен'));
+    wrapper.append(el('h3', '', 'Выход'), el('pre', '', event && event.output ? event.output : 'Пока не выполнен'));
+    if (node.type === 'output' && state.finalOutput) {
+      wrapper.append(el('h3', '', 'Финальный ответ'), el('pre', '', state.finalOutput));
+    }
+    return wrapper;
+  }
+
   function renderInspector() {
     inspector.replaceChildren();
-    inspector.append(el('h2', '', 'Настройки блока'));
+    if (!state.inspectorOpen) {
+      inspector.hidden = true;
+      return;
+    }
+    inspector.hidden = false;
+    const head = el('div', 'studio-inspector-head');
+    head.append(el('h2', '', 'Настройки блока'), button('×', 'studio-button icon', () => {
+      state.inspectorOpen = false;
+      renderInspector();
+    }));
+    inspector.append(head);
     if (state.graphErrors.length) inspector.append(errorCard(state.graphErrors[0]));
+    const tabs = el('div', 'studio-inspector-tabs');
+    tabs.append(
+      button('Настройки', 'studio-button secondary', () => { state.inspectorTab = 'settings'; renderInspector(); }),
+      button('Результат узла', 'studio-button secondary', () => { state.inspectorTab = 'result'; renderInspector(); })
+    );
+    tabs.querySelectorAll('button').forEach((tab, index) => {
+      tab.classList.toggle('active', (index === 0 && state.inspectorTab === 'settings') || (index === 1 && state.inspectorTab === 'result'));
+    });
+    inspector.append(tabs);
     const node = selectedNode();
     if (!node) {
       inspector.append(el('p', 'studio-muted', 'Выберите блок на холсте.'));
@@ -475,25 +940,31 @@
     inspector.append(el('div', 'studio-inspector-id', node.id));
     const error = state.errors.get(node.id) || state.runtimeErrors.get(node.id);
     if (error) inspector.append(errorCard(error));
+    if (state.inspectorTab === 'result') {
+      inspector.append(renderNodeResult(node));
+      inspector.append(button('Удалить блок', 'studio-button danger', () => deleteNode(node.id)));
+      return;
+    }
     const config = el('div', 'studio-config');
     if (node.type === 'agent') {
-      config.append(field('Реальная модель', selectField(node.config, 'model', MODEL_OPTIONS.map((model) => ({ value: model.id, label: modelOptionLabel(model) })))));
+      config.append(field('Реальная модель', modelSearchField(node.config)));
       const selectedModel = getModel(node.config.model);
       if (selectedModel && selectedModel.idVerified === false) config.append(el('p', 'studio-muted', `ID: ${selectedModel.id} — базовый, точное значение не проверено.`));
       config.append(field('Специализация', inputField(node.config, 'specialization')));
-      config.append(field('Системный промпт', textareaField(node.config, 'systemPrompt', 5)));
-      config.append(field('Пользовательский промпт', textareaField(node.config, 'prompt', 5)));
+      config.append(field('Системный промпт', promptField(node.config, 'systemPrompt', 6)));
+      config.append(field('Пользовательский промпт', promptField(node.config, 'prompt', 6)));
       config.append(field('Уровень рассуждений', selectField(node.config, 'reasoningLevel', [
         { value: 'off', label: 'Выкл' }, { value: 'fast', label: 'Быстрый' }, { value: 'smart', label: 'Умный' }, { value: 'diamond', label: 'Бриллиант' }
       ])));
+      config.append(field('Температура', numberField(node.config, 'temperature', 0, 2)));
       config.append(field('Максимум токенов (до 1 600)', numberField(node.config, 'maxTokens', 1, 1600)));
     } else if (node.type === 'search') {
       config.append(field('Режим', selectField(node.config, 'mode', [{ value: 'search', label: 'Поиск в интернете' }, { value: 'read', label: 'Читать страницу по URL' }])));
       config.append(field('Запрос или {{node.output}}', textareaField(node.config, 'query', 3)));
       config.append(field('URL страницы (для Reader)', inputField(node.config, 'url')));
-      config.append(field('Фильтр доменов через запятую', inputField(node.config, 'domains')));
+      config.append(field('Сайты через теги', tagsField(node.config, 'domains')));
     } else if (node.type === 'rag') {
-      config.append(field('Документы для базы знаний', textareaField(node.config, 'documents', 10)));
+      config.append(field('Документы для базы знаний', ragDocumentsField(node.config)));
       config.append(field('Поисковый запрос', textareaField(node.config, 'query', 3)));
     } else if (node.type === 'condition') {
       config.append(field('Оператор', selectField(node.config, 'operator', [
@@ -503,6 +974,7 @@
         { value: 'jsonField', label: 'JSON-поле' }
       ])));
       config.append(field('Значение', inputField(node.config, 'value')));
+      config.append(conditionPreview(node));
     } else if (node.type === 'switch') {
       config.append(field('Ветки в JSON (до 5)', jsonField(node.config, 'cases', 7)));
     } else if (node.type === 'transform') {
@@ -545,12 +1017,6 @@
       }
     }
     inspector.append(config);
-    const event = state.events.get(node.id);
-    const details = el('details', 'studio-node-details');
-    details.append(el('summary', '', 'Инспектор входа и выхода'));
-    details.append(el('h3', '', 'Вход'), el('pre', '', event && event.input ? event.input : 'Пока не выполнен'));
-    details.append(el('h3', '', 'Выход'), el('pre', '', event && event.output ? event.output : 'Пока не выполнен'));
-    inspector.append(details);
     inspector.append(button('Удалить блок', 'studio-button danger', () => deleteNode(node.id)));
   }
 
@@ -878,34 +1344,146 @@
     notify('Агент загружен.', 'success');
   }
 
-  async function runWorkflow() {
+  function hasQuickAttachments() {
+    return state.graph.nodes.some((node) => node.type === 'start' && ['image', 'document'].includes(node.config.inputMode));
+  }
+
+  function openQuickRun() {
+    if (!root || root.hidden) return;
+    state.quickRunOpen = true;
+    state.quickRunError = '';
+    renderQuickRun();
+    if (!state.running && !state.finalOutput) setTimeout(() => quickInput.focus(), 0);
+  }
+
+  function renderQuickRun() {
+    if (!quickPanel) return;
+    if (!quickPanel.querySelector('.studio-quick-close')) {
+      quickPanel.prepend(button('×', 'studio-button icon studio-quick-close', () => {
+        state.quickRunOpen = false;
+        renderQuickRun();
+      }));
+    }
+    quickPanel.hidden = !state.quickRunOpen;
+    if (!state.quickRunOpen) return;
+    quickAttach.hidden = !hasQuickAttachments();
+    quickForm.hidden = state.running || Boolean(state.finalOutput) || Boolean(state.quickRunError);
+    quickProgress.hidden = !state.running;
+    quickResult.hidden = !state.finalOutput && !state.quickRunError;
+    quickActions.hidden = !state.finalOutput && !state.quickRunError;
+    if (state.quickRunError) {
+      quickResult.textContent = state.quickRunError;
+      quickActions.replaceChildren(button('Повторить тест', 'studio-button secondary', openQuickRun));
+    } else if (state.finalOutput) {
+      quickResult.textContent = state.finalOutput;
+      quickActions.replaceChildren(
+        button('Копировать', 'studio-button secondary', async () => {
+          try {
+            await navigator.clipboard.writeText(state.finalOutput);
+            notify('Скопировано.', 'success');
+          } catch (error) {
+            notify('Не удалось скопировать.', 'error');
+          }
+        }),
+        button('Повторить тест', 'studio-button secondary', () => {
+          state.finalOutput = '';
+          state.quickRunError = '';
+          openQuickRun();
+        }),
+        button('Опубликовать в мои чаты', 'studio-button accent', publishWorkflow)
+      );
+    } else if (state.running) {
+      quickProgress.textContent = 'Выполняется… блоки и провода подсвечиваются.';
+    } else if (state.quickRunInput) {
+      quickInput.value = state.quickRunInput;
+    }
+  }
+
+  async function quickAttachmentChange(event) {
+    const input = event.target;
+    const start = state.graph.nodes.find((node) => node.type === 'start');
+    for (const file of Array.from(input.files || [])) {
+      if (/^image\//i.test(file.type)) {
+        if (state.runImages.length >= 4) continue;
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('read failed'));
+            reader.readAsDataURL(file);
+          });
+          state.runImages = [...state.runImages, { name: file.name, mime: file.type, dataUrl }].slice(0, 4);
+        } catch (error) {}
+      } else if (start) {
+        try {
+          const text = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('read failed'));
+            reader.readAsText(file);
+          });
+          const files = Array.isArray(start.config.files) ? start.config.files : [];
+          start.config.files = [...files, { name: file.name, text: text.slice(0, 12000) }].slice(0, 10);
+        } catch (error) {}
+      }
+    }
+    input.value = '';
+    renderQuickRun();
+    notify('Вложения добавлены.', 'success');
+  }
+
+  function submitQuickRun() {
+    const input = quickInput.value.trim();
+    if (!input) {
+      notify('Введите запрос для проверки.', 'warning');
+      quickInput.focus();
+      return;
+    }
+    state.quickRunInput = input;
+    state.quickRunError = '';
+    state.finalOutput = '';
+    runWorkflow(input);
+  }
+
+  async function runWorkflow(input) {
     if (state.running) return;
+    if (input === undefined) {
+      openQuickRun();
+      return;
+    }
     const errors = validateGraphDetailed(state.graph, { freeTokenPool: state.profile && state.profile.freeTokenPool });
     if (errors.length) {
       const first = errors[0];
       if (first.nodeId) state.selectedId = first.nodeId;
+      state.quickRunOpen = true;
+      state.quickRunError = `${first.message} ${first.fix}`;
       render();
-      notify(`${first.message} ${first.fix}`, 'error');
+      renderQuickRun();
       return;
     }
     if (!token()) {
-      notify('Войдите в аккаунт, чтобы запустить агента.', 'warning');
+      state.quickRunOpen = true;
+      state.quickRunError = 'Войдите в аккаунт, чтобы запустить агента.';
+      renderQuickRun();
       return;
     }
     const start = state.graph.nodes.find((node) => node.type === 'start');
     if (start && start.config.inputMode === 'image' && !state.runImages.length) {
-      notify('Добавьте хотя бы одно изображение в блоке Старт.', 'warning');
       state.selectedId = start.id;
+      state.quickRunOpen = true;
+      state.quickRunError = 'Добавьте хотя бы одно изображение в блоке Старт.';
       render();
+      renderQuickRun();
       return;
     }
-    const input = window.prompt('Введите данные для {{start.input}}:', 'Проверь, пожалуйста, эту задачу');
-    if (input === null) return;
     state.running = true;
+    state.quickRunOpen = true;
+    state.quickRunError = '';
     state.events = new Map();
     state.runtimeErrors = new Map();
     state.finalOutput = '';
     render();
+    renderQuickRun();
     const controller = new AbortController();
     try {
       const response = await fetch('/api/workflows/run', {
@@ -924,8 +1502,9 @@
           state.runtimeErrors.set(nodeId, translated);
           state.selectedId = nodeId;
         }
+        state.quickRunError = `${translated.message} ${translated.fix}`;
         render();
-        throw new Error(`${translated.message} ${translated.fix}`);
+        throw new Error(state.quickRunError);
       }
       if (!response.body) throw new Error('Браузер не получил поток ответа');
       const reader = response.body.getReader();
@@ -945,10 +1524,11 @@
       notify(finalOutput ? 'Запуск завершён.' : 'Запуск завершён без финального ответа.', finalOutput ? 'success' : 'warning');
       if (window.QuasarApp && window.QuasarApp.refreshProfile) window.QuasarApp.refreshProfile().catch(() => {});
     } catch (error) {
-      notify(error.message || 'Не удалось запустить агента.', 'error');
+      state.quickRunError = error.message || 'Не удалось запустить агента.';
     } finally {
       state.running = false;
       render();
+      renderQuickRun();
     }
   }
 
@@ -966,7 +1546,7 @@
         state.runtimeErrors.set(data.nodeId, translateWorkflowError(data.error));
       }
       renderWorld();
-      renderWires();
+      scheduleWires();
       if (data.nodeId === state.selectedId) renderInspector();
     }
     if (eventName === 'done') {

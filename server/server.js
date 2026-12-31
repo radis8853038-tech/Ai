@@ -2369,7 +2369,7 @@ async function fetchWorkflowWorker(url, options, timeoutMs = 60000) {
   }
 }
 
-async function requestWorkflowAgent({ model, reasoningLevel, maxTokens, messages }, req, { timeoutMs = 60000 } = {}) {
+async function requestWorkflowAgent({ model, reasoningLevel, temperature, maxTokens, messages }, req, { timeoutMs = 60000 } = {}) {
   if (!GATEWAY_API_KEY) throw new WorkflowError('WORKFLOW_AGENT_UNAVAILABLE', 'Сервис агентных моделей не настроен.', 503);
   let url;
   try { url = new URL(WORKFLOW_WORKER_URL); } catch {
@@ -2392,6 +2392,7 @@ async function requestWorkflowAgent({ model, reasoningLevel, maxTokens, messages
       model,
       messages,
       reasoningLevel,
+      temperature,
       max_tokens: maxTokens,
       stream: true
     })
