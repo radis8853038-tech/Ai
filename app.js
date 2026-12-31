@@ -38,7 +38,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const SYSTEM_PROMPT_CODER_EN = `${SYSTEM_PROMPT_GENERAL_EN} ${CODER_DIFF_RULE_EN}`;
   const CHAT_TITLE_TAG = '[[TITLE:';
   const SERVER_PROMPT_MARKER = '[QUASAR_SERVER_PROMPT]';
-  const CHAT_TITLE_INSTRUCTION = 'Новый чат: первой строкой [[TITLE:Короткое название]]; дальше тег не используй.';
+  const CHAT_TITLE_INSTRUCTION = 'Новый чат: первой строкой [[TITLE:Короткое название по сути сообщения]]; дальше тег не используй.';
   const STORAGE = {
     chats: 'quasar_chats_v1',
     activeChat: 'quasar_active_chat_v1',
@@ -9264,6 +9264,9 @@ body{display:grid;place-items:center;padding:24px}
   }
 
   function checkTitleTag(state) {
+    if (state.titleTagPending && !state.inThink && state.content === '') {
+      state.pending = state.pending.replace(/^\s+/, '');
+    }
     const buffer = state.pending;
     const tag = CHAT_TITLE_TAG;
     if (!buffer) return 'wait';
@@ -9549,6 +9552,7 @@ body{display:grid;place-items:center;padding:24px}
 
   function finalizeStream(state) {
     if (state.titleTagPending && !state.inThink && state.content === '') {
+      state.pending = state.pending.replace(/^\s+/, '');
       const buffer = state.pending;
       if (buffer.startsWith(CHAT_TITLE_TAG)) {
         const end = buffer.indexOf(']]', CHAT_TITLE_TAG.length);
