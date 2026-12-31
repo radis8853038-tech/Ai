@@ -125,7 +125,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     personality: 'standard',
     responseStyle: 'balanced',
     autoMemory: true,
-    followUpChips: true,
     autoReadLinks: true,
     autoOpenThoughts: false,
     autoRetry: true,
@@ -155,7 +154,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     autoStopSpeech: true
   };
   const AI_SETTING_KEYS = [
-    'customPromptEnabled', 'customPrompt', 'personality', 'responseStyle', 'autoMemory', 'followUpChips',
+    'customPromptEnabled', 'customPrompt', 'personality', 'responseStyle', 'autoMemory',
     'autoReadLinks', 'autoOpenThoughts', 'autoRetry', 'answerLength', 'creativity', 'autoStructure'
   ];
   const PERSONALITY_PRESETS = {
@@ -7457,9 +7456,6 @@ body{display:grid;place-items:center;padding:24px}
         continueButton.querySelector('span').textContent = t('Продолжить');
         content.append(continueButton);
       }
-      if (!streaming && displayContent.trim() && displayContent.trim().length >= 80 && appSettings.followUpChips) {
-        content.append(createFollowUpChips(message));
-      }
       if (siteStatus) content.append(siteStatus);
       body.append(content);
     }
@@ -13640,7 +13636,6 @@ body{display:grid;place-items:center;padding:24px}
         { value: 'detailed', label: 'Подробный наставник' }
       ]),
       settingToggle('autoMemory', '🧠 Авто-память между диалогами', 'Автоматически запоминать имя, город, возраст и факты о пользователе'),
-      settingToggle('followUpChips', '💡 Умные кнопки-продолжения после ответа', 'Показывать 3 чипа продолжения под ответами'),
       settingToggle('autoReadLinks', '🌐 Авто-чтение ссылок при вставке URL', 'Автоматически включать чтение сайтов при вставке ссылки'),
       settingToggle('autoOpenThoughts', '🧩 Авто-раскрытие блока мыслей (DeepThink)', 'Автоматически раскрывать блок рассуждений'),
       settingToggle('autoRetry', '🔄 Авто-повтор при HTTP 429', 'Две автоматические попытки только при временной занятости потока'),
