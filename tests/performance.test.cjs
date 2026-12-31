@@ -66,6 +66,36 @@ test('lazy loader reuses pending requests and loaded globals', async () => {
   assert.equal(scripts.length, 1);
 });
 
+test('lazy loader removes an unusable script and tries the fallback CDN', async () => {
+  const scripts = [];
+  const context = {
+    window: {},
+    document: {
+      createElement: () => ({
+        dataset: {},
+        removed: false,
+        remove() { this.removed = true; }
+      }),
+      head: { append: (script) => scripts.push(script) }
+    },
+    Promise,
+    Map,
+    Object,
+    Error
+  };
+  vm.createContext(context);
+  vm.runInContext(lazyLoadSource, context);
+  const loading = context.window.QuasarLazyLoad.load('jszip');
+  assert.equal(scripts.length, 1);
+  scripts[0].onload();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(scripts.length, 2);
+  assert.equal(scripts[0].removed, true);
+  context.window.JSZip = function JSZip() {};
+  scripts[1].onload();
+  assert.equal(await loading, context.window.JSZip);
+});
+
 test('service worker uses exact versioned asset keys and network-first HTML', () => {
   const context = {};
   vm.createContext(context);

@@ -26,9 +26,10 @@
     if (pending.has(name)) return pending.get(name);
     const promise = (async () => {
       for (const url of config.urls) {
+        let script;
         try {
           await new Promise((resolve, reject) => {
-            const script = document.createElement('script');
+            script = document.createElement('script');
             script.src = url;
             script.async = true;
             script.dataset.quasarLazy = name;
