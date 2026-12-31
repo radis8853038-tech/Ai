@@ -1599,6 +1599,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     const profile = normalizeServerProfile(data);
     if (!profile) return null;
     serverProfile = profile;
+    authStateReady = true;
     writeStorage(STORAGE.serverProfile, profile);
     if (authSession && authSession.source === 'server') {
       authSession = { ...authSession, email: profile.email, name: formatDisplayName(profile.name) };
@@ -1637,6 +1638,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function clearServerAuthSession() {
     serverToken = '';
     serverProfile = null;
+    authStateReady = true;
     try {
       localStorage.removeItem(STORAGE.serverToken);
       localStorage.removeItem(STORAGE.serverProfile);
@@ -2148,10 +2150,12 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   function renderAuthState() {
     const session = getAuthSession();
     const authenticated = Boolean(session);
+    const showAuthActions = authStateReady && !authenticated;
     const name = session ? formatDisplayName(session.name) : '';
-    if (refs.appShell) refs.appShell.classList.toggle('auth-required', !authenticated);
-    if (refs.topbarAuthActions) refs.topbarAuthActions.hidden = authenticated;
-    if (refs.welcomeAuthGate) refs.welcomeAuthGate.hidden = authenticated;
+    const authButtonText = authenticated ? 'Профиль и выход' : authStateReady ? 'Войти' : 'Профиль';
+    if (refs.appShell) refs.appShell.classList.toggle('auth-required', showAuthActions);
+    if (refs.topbarAuthActions) refs.topbarAuthActions.hidden = !showAuthActions;
+    if (refs.welcomeAuthGate) refs.welcomeAuthGate.hidden = !showAuthActions;
     if (refs.messageInput) {
       refs.messageInput.readOnly = !authenticated;
       refs.messageInput.setAttribute('aria-disabled', String(!authenticated));
@@ -2162,12 +2166,12 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       refs.profileEmail.hidden = !authenticated;
       refs.profileEmail.textContent = authenticated ? session.email : '';
     }
-    if (refs.authButtonLabel) refs.authButtonLabel.textContent = t(authenticated ? 'Профиль и выход' : 'Войти');
-    if (refs.authButton) refs.authButton.setAttribute('aria-label', t(authenticated ? 'Профиль и выход' : 'Войти'));
-    if (refs.profileAuthLogin) refs.profileAuthLogin.hidden = authenticated;
-    if (refs.profileAuthRegister) refs.profileAuthRegister.hidden = authenticated;
-    if (refs.profileLogout) refs.profileLogout.hidden = !authenticated;
-    if (refs.freeStarterOffer) refs.freeStarterOffer.hidden = authenticated;
+    if (refs.authButtonLabel) refs.authButtonLabel.textContent = t(authButtonText);
+    if (refs.authButton) refs.authButton.setAttribute('aria-label', t(authButtonText));
+    if (refs.profileAuthLogin) refs.profileAuthLogin.hidden = !showAuthActions;
+    if (refs.profileAuthRegister) refs.profileAuthRegister.hidden = !showAuthActions;
+    if (refs.profileLogout) refs.profileLogout.hidden = !authStateReady || !authenticated;
+    if (refs.freeStarterOffer) refs.freeStarterOffer.hidden = !showAuthActions;
   }
 
   function loadSettings() {
@@ -2668,6 +2672,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   let paymentBusy = false;
   if (typeof serverToken !== 'string') serverToken = '';
   if (!serverProfile || typeof serverProfile !== 'object' || Array.isArray(serverProfile)) serverProfile = null;
+  let authStateReady = !serverToken || Boolean(serverProfile);
   if (typeof serverChatsOwner !== 'string') serverChatsOwner = '';
   if (typeof serverMemoryOwner !== 'string') serverMemoryOwner = '';
   if (typeof serverWorkspaceOwner !== 'string') serverWorkspaceOwner = '';
@@ -2824,6 +2829,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       suppressServerMemorySync = false;
       suppressServerWorkspaceSync = false;
       serverDataLoading = false;
+      if (token === serverToken) authStateReady = true;
       if (token !== serverToken && serverToken && serverProfile) loadServerData();
     }
   }
@@ -14252,7 +14258,7 @@ body{display:grid;place-items:center;padding:24px}
       || window.location.protocol === 'https:'
       || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
     if (!secureContext || !('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=40', { scope: '/' }).catch(() => {});
   }
 
   if (document.readyState === 'complete') registerServiceWorker();
