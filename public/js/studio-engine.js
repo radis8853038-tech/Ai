@@ -22,6 +22,7 @@
     runImages: [],
     blockQuery: '',
     blockCategory: 'all',
+    blockOptionsFrame: 0,
     savedWorkflows: [],
     pointerCache: new Map(),
     gesture: null,
@@ -116,11 +117,11 @@
     if (!root) return;
     const list = root.querySelector('.studio-block-catalog-list');
     if (!list) return;
+    const fragment = document.createDocumentFragment();
     const query = state.blockQuery.trim().toLowerCase();
     const filtered = BLOCK_LIBRARY.filter((block) =>
       (state.blockCategory === 'all' || block.category === state.blockCategory)
       && (!query || `${block.label} ${block.category} ${block.type}`.toLowerCase().includes(query)));
-    list.replaceChildren();
     let total = 0;
     CATEGORY_DEFINITIONS.forEach((category) => {
       const items = filtered.filter((block) => block.category === category.id);
@@ -140,11 +141,20 @@
         section.append(card);
         total += 1;
       });
-      list.append(section);
+      fragment.append(section);
     });
-    if (!total) list.append(el('p', 'studio-muted', 'Ничего не найдено'));
+    if (!total) fragment.append(el('p', 'studio-muted', 'Ничего не найдено'));
+    list.replaceChildren(fragment);
     const count = root.querySelector('.studio-catalog-count');
     if (count) count.textContent = `${total} блоков`;
+  }
+
+  function scheduleBlockOptionsRender() {
+    if (state.blockOptionsFrame) return;
+    state.blockOptionsFrame = requestAnimationFrame(() => {
+      state.blockOptionsFrame = 0;
+      renderBlockOptions();
+    });
   }
 
   function setCatalogOpen(open) {
@@ -203,7 +213,7 @@
     blockSearch.type = 'search';
     blockSearch.placeholder = 'Поиск из 200 блоков…';
     blockSearch.setAttribute('aria-label', 'Поиск блоков');
-    blockSearch.addEventListener('input', () => { state.blockQuery = blockSearch.value; renderBlockOptions(); });
+    blockSearch.addEventListener('input', () => { state.blockQuery = blockSearch.value; scheduleBlockOptionsRender(); });
     const categorySelect = el('select', 'studio-category-select');
     categorySelect.setAttribute('aria-label', 'Категория блоков');
     const allCategory = el('option', '', 'Все категории');
@@ -215,7 +225,7 @@
       categorySelect.append(option);
     });
     categorySelect.value = state.blockCategory;
-    categorySelect.addEventListener('change', () => { state.blockCategory = categorySelect.value; renderBlockOptions(); });
+    categorySelect.addEventListener('change', () => { state.blockCategory = categorySelect.value; scheduleBlockOptionsRender(); });
     const catalogList = el('div', 'studio-block-catalog-list');
     catalog.append(catalogHead, blockSearch, categorySelect, catalogList);
     root.append(catalog);
@@ -574,7 +584,7 @@
   }
 
   function renderWorld() {
-    world.replaceChildren();
+    const fragment = document.createDocumentFragment();
     world.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
     wires.style.transform = world.style.transform;
     for (const node of state.graph.nodes) {
@@ -616,8 +626,9 @@
         state.inspectorOpen = true;
         render();
       });
-      world.append(card);
+      fragment.append(card);
     }
+    world.replaceChildren(fragment);
   }
 
   function portButton(node, port, direction) {
@@ -699,7 +710,11 @@
     const move = (moveEvent) => {
       node.x = Math.max(0, Math.min(1600, originX + (moveEvent.clientX - startX) / state.zoom));
       node.y = Math.max(0, Math.min(1200, originY + (moveEvent.clientY - startY) / state.zoom));
-      renderWorld();
+      const card = world.querySelector(`[data-node-id="${CSS.escape(node.id)}"]`);
+      if (card) {
+        card.style.left = `${node.x}px`;
+        card.style.top = `${node.y}px`;
+      }
       scheduleWires();
     };
     const up = () => {
@@ -717,18 +732,15 @@
     render();
   }
 
-  function portPosition(nodeId, port, direction) {
+  function portPosition(nodeId, port, direction, canvasRect = null) {
     const card = world.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`);
     const portNode = card && card.querySelector(`.studio-port.${direction}[data-port="${CSS.escape(port)}"]`);
     if (!card || !portNode) return { x: 0, y: 0 };
-    const cardRect = card.getBoundingClientRect();
     const portRect = portNode.getBoundingClientRect();
-    const canvasRect = canvas.getBoundingClientRect();
+    const bounds = canvasRect || canvas.getBoundingClientRect();
     return {
-      x: (portRect.left - canvasRect.left - state.panX) / state.zoom + portRect.width / (2 * state.zoom),
-      y: (portRect.top - canvasRect.top - state.panY) / state.zoom + portRect.height / (2 * state.zoom),
-      cardX: (cardRect.left - canvasRect.left - state.panX) / state.zoom,
-      cardY: (cardRect.top - canvasRect.top - state.panY) / state.zoom
+      x: (portRect.left - bounds.left - state.panX) / state.zoom + portRect.width / (2 * state.zoom),
+      y: (portRect.top - bounds.top - state.panY) / state.zoom + portRect.height / (2 * state.zoom)
     };
   }
 
@@ -745,15 +757,15 @@
 
   function renderWires() {
     if (!wires) return;
-    wires.replaceChildren();
-    wires.setAttribute('width', '100%');
-    wires.setAttribute('height', '100%');
+    const fragment = document.createDocumentFragment();
+    const nodeMap = new Map(state.graph.nodes.map((node) => [node.id, node]));
+    const canvasRect = canvas.getBoundingClientRect();
     for (const edge of state.graph.edges) {
-      const sourceNode = state.graph.nodes.find((node) => node.id === edge.source);
-      const targetNode = state.graph.nodes.find((node) => node.id === edge.target);
+      const sourceNode = nodeMap.get(edge.source);
+      const targetNode = nodeMap.get(edge.target);
       if (!sourceNode || !targetNode) continue;
-      const source = portPosition(edge.source, edge.sourcePort, 'output');
-      const target = portPosition(edge.target, edge.targetPort, 'input');
+      const source = portPosition(edge.source, edge.sourcePort, 'output', canvasRect);
+      const target = portPosition(edge.target, edge.targetPort, 'input', canvasRect);
       const geometry = wireGeometry(source, target);
       const event = state.events.get(edge.source);
       const group = document.createElementNS(SVG_NS, 'g');
@@ -792,18 +804,21 @@
         if (event.key === 'Enter' || event.key === ' ') removeEdge(event);
       });
       group.append(remove);
-      wires.append(group);
+      fragment.append(group);
     }
     if (state.connection) {
-      const sourceNode = state.graph.nodes.find((node) => node.id === state.connection.nodeId);
+      const sourceNode = nodeMap.get(state.connection.nodeId);
       if (sourceNode) {
-        const source = portPosition(sourceNode.id, state.connection.port, 'output');
+        const source = portPosition(sourceNode.id, state.connection.port, 'output', canvasRect);
         const path = document.createElementNS(SVG_NS, 'path');
         path.setAttribute('d', `M ${source.x} ${source.y} L ${source.x + 80} ${source.y}`);
         path.setAttribute('class', 'studio-wire pending');
-        wires.append(path);
+        fragment.append(path);
       }
     }
+    wires.setAttribute('width', '100%');
+    wires.setAttribute('height', '100%');
+    wires.replaceChildren(fragment);
   }
 
   function modelSearchField(config) {

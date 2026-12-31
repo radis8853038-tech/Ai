@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quasar-shell-v45';
+const CACHE_NAME = 'quasar-shell-v46';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -16,6 +16,7 @@ const SHELL_ASSETS = [
   '/public/js/studio-blocks.js',
   '/public/js/studio-nodes.js',
   '/public/js/studio-engine.js',
+  '/public/js/lazy-load.js',
   '/code-tools.js',
   '/code-studio.js',
   '/code-lab.js',
@@ -25,24 +26,56 @@ const SHELL_ASSETS = [
   '/icon-512.png'
 ];
 const SHELL_PATHS = new Set(SHELL_ASSETS);
+const HTML_PATHS = new Set(['/', '/index.html']);
 
 function isExcluded(pathname) {
   return /^\/(?:api|v1)(?:\/|$)/i.test(pathname) || /payment|robokassa/i.test(pathname);
 }
 
-async function networkFirst(request, pathname) {
+function assetCacheKey(url) {
+  return `${url.pathname}${url.search}`;
+}
+
+async function networkFirst(request, url) {
   const cache = await caches.open(CACHE_NAME);
+  const key = url.pathname;
   try {
     const response = await fetch(request);
     if (response.ok) {
-      await Promise.resolve(cache.put(pathname, response.clone())).catch(() => {});
+      await Promise.resolve(cache.put(key, response.clone())).catch(() => {});
     }
     return response;
   } catch (error) {
-    const cached = await cache.match(pathname) || (pathname === '/' ? await cache.match('/index.html') : null);
+    const cached = await cache.match(key) || (url.pathname === '/' ? await cache.match('/index.html') : null);
     if (cached) return cached;
     throw error;
   }
+}
+
+function staleWhileRevalidate(request, url, event) {
+  const cachePromise = caches.open(CACHE_NAME);
+  const key = assetCacheKey(url);
+  const network = fetch(request)
+    .then(async (response) => {
+      if (response.ok) {
+        const cache = await cachePromise;
+        await Promise.resolve(cache.put(key, response.clone())).catch(() => {});
+      }
+      return response;
+    })
+    .catch(() => null);
+  event.waitUntil(network);
+  return (async () => {
+    const cache = await cachePromise;
+    const cached = await cache.match(key);
+    if (cached) return cached;
+    const response = await network;
+    if (response && response.ok) return response;
+    const fallback = await cache.match(url.pathname);
+    if (fallback) return fallback;
+    if (response) return response;
+    throw new Error(`Network unavailable for ${url.pathname}`);
+  })();
 }
 
 self.addEventListener('install', (event) => {
@@ -69,5 +102,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || isExcluded(url.pathname)) return;
   if (!SHELL_PATHS.has(url.pathname)) return;
-  event.respondWith(networkFirst(request, url.pathname));
+  if (HTML_PATHS.has(url.pathname)) {
+    event.respondWith(networkFirst(request, url));
+    return;
+  }
+  event.respondWith(staleWhileRevalidate(request, url, event));
 });
