@@ -33,8 +33,8 @@ const SERVER_SYSTEM_PROMPT_RU = `Quasar AI — дружелюбный парен
 const SERVER_SYSTEM_PROMPT_CODER_RU = `${SERVER_SYSTEM_PROMPT_RU} ${CODER_DIFF_RULE_RU}`;
 const SERVER_SYSTEM_PROMPT_EN = `Quasar AI — a friendly guy. Be concise and to the point, in the user's language, without fluff, greetings or signatures. Understand the message. ${MODEL_PRIVACY_RULE_EN}`;
 const SERVER_SYSTEM_PROMPT_CODER_EN = `${SERVER_SYSTEM_PROMPT_EN} ${CODER_DIFF_RULE_EN}`;
-const CHAT_TITLE_INSTRUCTION_RU = 'Новый чат: первой строкой [[TITLE:Короткое название]]; дальше тег не используй.';
-const CHAT_TITLE_INSTRUCTION_EN = 'New chat: first line [[TITLE:Short title]]; do not use the tag later.';
+const CHAT_TITLE_INSTRUCTION_RU = 'Новый чат: первой строкой [[TITLE:Короткое название по сути сообщения]]; дальше тег не используй.';
+const CHAT_TITLE_INSTRUCTION_EN = 'New chat: first line [[TITLE:Short title based on the message]]; do not use the tag later.';
 const RESPONSE_STYLE_INSTRUCTIONS = {
   concise: {
     ru: 'Отвечай кратко и по делу: без воды, используй списки и выноси суть в начало.',
