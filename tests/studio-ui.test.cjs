@@ -126,6 +126,11 @@ test('palette contains 200 unique executable presets in seven categories', () =>
   assert.deepEqual(CATEGORY_DEFINITIONS.map((category) => BLOCK_LIBRARY.filter((block) => block.category === category.id).length), [10, 50, 30, 30, 30, 35, 15]);
   const executableTypes = new Set(['start', 'agent', 'search', 'rag', 'condition', 'switch', 'transform', 'output']);
   assert.ok(BLOCK_LIBRARY.every((block) => executableTypes.has(block.type) && block.config && block.label));
+  for (const block of BLOCK_LIBRARY) {
+    if (block.type === 'switch') assert.ok(block.config.cases.length > 0, `${block.id}: empty switch cases`);
+    if (block.type === 'transform' && block.config.operation === 'template') assert.ok(String(block.config.template || '').trim(), `${block.id}: empty template`);
+    if (block.type === 'transform' && block.config.operation === 'csv_generate') assert.ok(block.config.rows.length > 0, `${block.id}: empty CSV rows`);
+  }
 });
 
 test('model registry applies hard multiplier grid and cheapest route deduplication', () => {
@@ -171,4 +176,25 @@ test('builder assets are wired in order and cached', () => {
   assert.match(appSource, /window\.QuasarApp/);
   assert.match(appSource, /requestAgentWorkflow/);
   assert.match(engineSource, /опубликован в ваши чаты/);
+});
+
+test('runtime errors distinguish token and plan limits from provider overload', () => {
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(`${extractFunction(engineSource, 'translateWorkflowError')}\nthis.translateWorkflowError = translateWorkflowError;`, context);
+  const translate = context.translateWorkflowError;
+  for (const code of ['FREE_TOKEN_POOL_EXHAUSTED', 'FREE_TOKEN_POOL_INSUFFICIENT']) {
+    const result = translate({ code, status: 429, message: 'Недостаточно бесплатных токенов.' });
+    assert.match(result.message, /токенов|балансе/i);
+    assert.doesNotMatch(result.message, /провайдер/i);
+    assert.match(result.fix, /множител|иксов|баланса/i);
+  }
+  const tokenLimit = translate({ code: 'WORKFLOW_TOKEN_LIMIT', status: 429, message: 'Превышен общий лимит токенов.' });
+  assert.match(tokenLimit.message, /лимит токенов/i);
+  assert.doesNotMatch(tokenLimit.message, /провайдер/i);
+  const planLimit = translate({ code: 'WORKFLOW_LIMIT_EXCEEDED', status: 429, message: 'Дневной лимит тарифа недостаточен.' });
+  assert.match(planLimit.message, /лимит тарифа/i);
+  assert.doesNotMatch(planLimit.message, /провайдер/i);
+  const provider = translate({ code: 'WORKFLOW_AGENT_ERROR', status: 429, message: 'Upstream rate limit' });
+  assert.match(provider.message, /провайдер/i);
 });

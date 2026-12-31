@@ -112,7 +112,7 @@
   ]);
 
   add('logic', [
-    agent('ИИ-Роутер', 'Маршрутизация запроса'), condition('Условие Если / Иначе'), switchBlock('Переключатель Switch'),
+    agent('ИИ-Роутер', 'Маршрутизация запроса'), condition('Условие Если / Иначе'), switchBlock('Переключатель Switch', [{ value: 'a', port: 'case_1' }, { value: 'b', port: 'case_2' }]),
     transform('Слияние веток', 'merge'), transform('Цикл по списку For Each', 'for_each', { delimiter: '\n', itemTemplate: '{{item}}' }),
     agent('Проверка качества'), condition('Условие по длине', { operator: 'lengthGt', value: '500' }),
     condition('Условие по JSON-полю', { operator: 'jsonField', value: 'status=ok' }), condition('Условие по ключевым словам'),
@@ -129,15 +129,15 @@
 
   add('data', [
     transform('JSON-парсер', 'json_parse'), transform('Сборщик JSON', 'json_build', { fields: {} }), transform('Regex-экстрактор', 'regex_extract', { pattern: '', flags: 'g' }),
-    transform('Поиск и замена', 'find_replace', { find: '', replace: '' }), transform('Шаблонизатор текста', 'template', { template: '' }),
+    transform('Поиск и замена', 'find_replace', { find: '', replace: '' }), transform('Шаблонизатор текста', 'template', { template: '{{input}}' }),
     transform('Конвертер Markdown в HTML', 'markdown_html'), transform('Конвертер HTML в Markdown', 'html_markdown'),
     transform('Разделитель текста', 'split_text', { delimiter: '\n' }), transform('Подсчёт символов', 'count', { metric: 'characters' }),
     transform('Подсчёт токенов', 'count', { metric: 'tokens' }), transform('Подсчёт слов', 'count', { metric: 'words' }),
-    transform('Табличный генератор CSV', 'csv_generate', { rows: [] }), transform('CSV-парсер', 'csv_parse'),
+    transform('Табличный генератор CSV', 'csv_generate', { rows: [['Результат', 'Статус'], ['Пример', 'Готово']] }), transform('CSV-парсер', 'csv_parse'),
     transform('Извлечение email', 'extract_emails'), transform('Извлечение телефонов', 'extract_phones'), transform('Извлечение ссылок', 'extract_links'),
     transform('Извлечение чисел', 'extract_numbers'), transform('Верхний регистр', 'upper'), transform('Нижний регистр', 'lower'),
     transform('Trim пробелы', 'trim'), transform('Дедупликация строк', 'dedupe'), transform('Сжатие текста', 'compress'),
-    transform('Merge текстов', 'merge'), transform('Template variables', 'template', { template: '' }), transform('JSON в CSV', 'json_csv'),
+    transform('Merge текстов', 'merge'), transform('Template variables', 'template', { template: '{{input}}' }), transform('JSON в CSV', 'json_csv'),
     transform('CSV в JSON', 'csv_parse'), transform('Regex validate', 'regex_extract', { pattern: '', flags: 'g' }),
     transform('Split lines', 'split_text', { delimiter: '\n' }), transform('Split paragraphs', 'split_text', { delimiter: '\n\n' }),
     transform('Count lines', 'count', { metric: 'lines' }), transform('Escape HTML', 'escape_html'), transform('Unescape HTML', 'html_markdown'),
