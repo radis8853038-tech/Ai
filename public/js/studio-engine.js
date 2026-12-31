@@ -814,6 +814,15 @@
     if (code === 'WORKFLOW_COST_LIMIT' || code === 'COST_LIMIT') {
       return { message: 'Превышен бюджет прогона 20 ₽.', fix: 'Уменьшите токены или число агентов и сохраните уже полученные результаты.' };
     }
+    if (code === 'FREE_TOKEN_POOL_EXHAUSTED' || code === 'FREE_TOKEN_POOL_INSUFFICIENT') {
+      return { message: details.message || 'Недостаточно токенов на балансе с учётом множителя модели.', fix: 'Уменьшите max_tokens или число блоков с учётом иксов либо пополните баланс.' };
+    }
+    if (code === 'WORKFLOW_TOKEN_LIMIT') {
+      return { message: details.message || 'Превышен лимит токенов агентного запуска.', fix: 'Уменьшите max_tokens или разбейте цепочку на меньшие шаги.' };
+    }
+    if (code === 'WORKFLOW_LIMIT_EXCEEDED') {
+      return { message: details.message || 'Дневной лимит тарифа недостаточен для агентного запуска.', fix: 'Дождитесь обновления лимита или выберите тариф с большим количеством запросов.' };
+    }
     if (status === 429 || code === 'RATE_LIMITED') {
       return { message: 'Модель временно перегружена со стороны провайдера.', fix: 'Переключите блок Agent на Qwen 3.8 Flash или DeepSeek V4.1 Flash либо повторите запуск через 10 секунд.' };
     }
