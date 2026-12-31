@@ -239,6 +239,6 @@ test('studio touch UX assets are present and service worker cache is bumped', ()
   assert.match(engineSource, /autoLayout/);
   assert.match(engineSource, /fitGraph/);
   assert.match(engineSource, /temperature/);
-  assert.match(swSource, /quasar-shell-v43/);
-  assert.doesNotMatch(swSource, /quasar-shell-v42/);
+  assert.match(swSource, /quasar-shell-v44/);
+  assert.doesNotMatch(swSource, /quasar-shell-v43/);
 });
