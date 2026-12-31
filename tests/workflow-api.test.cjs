@@ -75,6 +75,12 @@ test('workflow HTTP API covers CRUD, publish, Agent to Search SSE, and billing',
     const token = registration.token;
     assert.ok(token);
     const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const modelsResponse = await originalFetch(`${base}/api/workflows/models`, { headers });
+    assert.equal(modelsResponse.status, 200);
+    const models = await modelsResponse.json();
+    assert.equal(models.models.length, 44);
+    assert.equal(models.models.find((model) => model.id === 'haiku-5-5').multiplier, 2);
+    assert.equal(models.limits.maxCostRub, 20);
     const create = await originalFetch(`${base}/api/workflows`, {
       method: 'POST', headers, body: JSON.stringify({ title: 'Integration agent', graph: graph() })
     });

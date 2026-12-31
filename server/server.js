@@ -15,7 +15,8 @@ const {
   WORKFLOW_LIMITS,
   WorkflowError,
   normalizeWorkflowGraph,
-  runWorkflow
+  runWorkflow,
+  workflowImages
 } = require('./workflows');
 
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
@@ -915,6 +916,7 @@ function getProfileData(user) {
     subscriptionExpiresAt: Number(context.user.subscription_expires_at) || null,
     createdAt: context.user.created_at,
     freeLimitBlocked,
+    freeTokenPool: context.plan.id === 'free' ? getFreeTokenPool(context.user.id) : null,
     ...freeTokenPoolStatus,
     limits,
     usage: { ...used, date: usage.usage_date, resetAt: usage.reset_at || null },
@@ -2441,6 +2443,13 @@ app.post('/api/workflows/run', requireAuth, asyncRoute(async (req, res) => {
   }
   const normalized = normalizeWorkflowGraph(graph);
   const input = String(body.input ?? body.text ?? '').slice(0, WORKFLOW_LIMITS.maxInputCharacters);
+  if (body.images !== undefined && !Array.isArray(body.images)) {
+    throw new WorkflowError('WORKFLOW_IMAGE_INVALID', 'Некорректный список изображений.', 400);
+  }
+  const inputImages = workflowImages(body.images);
+  if (Array.isArray(body.images) && inputImages.length !== body.images.length) {
+    throw new WorkflowError('WORKFLOW_IMAGE_INVALID', 'Можно передать до 4 изображений JPEG, PNG или WebP.', 400);
+  }
   const billing = beginWorkflowBilling(req.user, normalized);
   let billingCompleted = false;
   const deadline = Date.now() + WORKFLOW_LIMITS.timeoutMs;
@@ -2467,6 +2476,7 @@ app.post('/api/workflows/run', requireAuth, asyncRoute(async (req, res) => {
     const result = await runWorkflow(normalized, input, {
       onEvent: send,
       deadline,
+      inputImages,
       runAgent: (agent) => requestWorkflowAgent(agent, req, { timeoutMs: Math.max(1, deadline - Date.now()) }),
       searchWeb: (query) => requestWorkflowSearch(query, req, Math.min(15000, Math.max(1, deadline - Date.now()))),
       readUrl: async (url) => fetchReaderPage(url, readerBudget),
@@ -2484,6 +2494,7 @@ app.post('/api/workflows/run', requireAuth, asyncRoute(async (req, res) => {
     const status = Number(error.status || error.statusCode) || 500;
     send({
       type: 'error',
+      nodeId: error.nodeId || null,
       error: {
         code: error.code || 'WORKFLOW_FAILED',
         message: status >= 500 ? 'Внутренняя ошибка агентного запуска.' : String(error.message || 'Ошибка запуска.').slice(0, 500),

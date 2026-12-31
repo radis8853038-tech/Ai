@@ -7,6 +7,8 @@ const appSource = fs.readFileSync('app.js', 'utf8');
 const indexSource = fs.readFileSync('index.html', 'utf8');
 const swSource = fs.readFileSync('sw.js', 'utf8');
 const nodesSource = fs.readFileSync('public/js/studio-nodes.js', 'utf8');
+const registrySource = fs.readFileSync('public/js/model-registry.js', 'utf8');
+const blocksSource = fs.readFileSync('public/js/studio-blocks.js', 'utf8');
 const engineSource = fs.readFileSync('public/js/studio-engine.js', 'utf8');
 
 function extractFunction(source, name) {
@@ -45,13 +47,28 @@ function loadChatNormalization() {
   return context;
 }
 
-test('builder exposes only the configured models and a valid initial graph', () => {
+function loadStudioApi() {
   const context = { window: {} };
   vm.createContext(context);
+  vm.runInContext(registrySource, context);
+  context.window.QuasarModelRegistry = context.QuasarModelRegistry;
+  vm.runInContext(blocksSource, context);
+  context.window.QuasarStudioBlocks = context.QuasarStudioBlocks;
+  vm.runInContext(nodesSource, context);
+  return context.window.QuasarStudioNodes;
+}
+
+test('builder exposes the approved model registry and a valid initial graph', () => {
+  const context = { window: {} };
+  vm.createContext(context);
+  vm.runInContext(registrySource, context);
+  context.window.QuasarModelRegistry = context.QuasarModelRegistry;
+  vm.runInContext(blocksSource, context);
+  context.window.QuasarStudioBlocks = context.QuasarStudioBlocks;
   vm.runInContext(nodesSource, context);
   const api = context.window.QuasarStudioNodes;
-  assert.equal(api.MODEL_OPTIONS.length, 7);
-  assert.equal(new Set(api.MODEL_OPTIONS.map((model) => model.id)).size, 7);
+  assert.equal(api.MODEL_OPTIONS.length, 44);
+  assert.equal(new Set(api.MODEL_OPTIONS.map((model) => model.id)).size, 44);
   assert.equal(api.validateGraph(api.createInitialGraph()), '');
   assert.ok(api.NODE_TYPES.agent.outputs.includes('search'));
   assert.ok(api.NODE_TYPES.agent.outputs.includes('knowledge'));
@@ -101,11 +118,53 @@ test('builder reads the JSON-encoded server token', () => {
   assert.equal(context.token(), 'integration-token');
 });
 
+test('palette contains 200 unique executable presets in seven categories', () => {
+  const { BLOCK_LIBRARY, CATEGORY_DEFINITIONS } = require('../public/js/studio-blocks.js');
+  assert.equal(BLOCK_LIBRARY.length, 200);
+  assert.equal(new Set(BLOCK_LIBRARY.map((block) => block.id)).size, 200);
+  assert.equal(new Set(BLOCK_LIBRARY.map((block) => block.label)).size, 200);
+  assert.deepEqual(CATEGORY_DEFINITIONS.map((category) => BLOCK_LIBRARY.filter((block) => block.category === category.id).length), [10, 50, 30, 30, 30, 35, 15]);
+  const executableTypes = new Set(['start', 'agent', 'search', 'rag', 'condition', 'switch', 'transform', 'output']);
+  assert.ok(BLOCK_LIBRARY.every((block) => executableTypes.has(block.type) && block.config && block.label));
+});
+
+test('model registry applies hard multiplier grid and cheapest route deduplication', () => {
+  const registry = require('../public/js/model-registry.js');
+  assert.equal(registry.MODEL_REGISTRY.length, 44);
+  assert.deepEqual(Array.from(new Set(registry.MODEL_REGISTRY.map((model) => model.multiplier))).sort((a, b) => a - b), [1, 2, 5, 10]);
+  assert.ok(registry.MODEL_REGISTRY.every((model) => model.priceRubPerMillion > 0 && model.priceRubPerMillion <= 50 && typeof model.vision === 'boolean'));
+  const duplicated = registry.dedupeModels([
+    { id: 'route-b', routeGroup: 'same', label: 'B', priceRubPerMillion: 20, multiplier: 2 },
+    { id: 'route-a', routeGroup: 'same', label: 'A', priceRubPerMillion: 10, multiplier: 1 }
+  ]);
+  assert.equal(duplicated.length, 1);
+  assert.equal(duplicated[0].id, 'route-a');
+});
+
+test('detailed validator reports Vision, broken variables, and empty prompts', () => {
+  const api = loadStudioApi();
+  const graph = api.createInitialGraph();
+  graph.nodes.find((node) => node.type === 'start').config.inputMode = 'image';
+  const agent = graph.nodes.find((node) => node.type === 'agent');
+  agent.config.model = 'opus-4-8';
+  agent.config.prompt = '{{node_99.output}}';
+  agent.config.systemPrompt = '   ';
+  const errors = api.validateGraphDetailed(graph);
+  assert.ok(errors.some((error) => error.code === 'VISION_UNSUPPORTED' && error.nodeId === agent.id));
+  assert.ok(errors.some((error) => error.code === 'VARIABLE_UNKNOWN' && error.nodeId === agent.id));
+  assert.ok(errors.some((error) => error.code === 'PROMPT_EMPTY' && error.nodeId === agent.id));
+  assert.ok(errors.find((error) => error.code === 'VISION_UNSUPPORTED').fix.includes('Фото: Да'));
+});
+
 test('builder assets are wired in order and cached', () => {
   const nodesIndex = indexSource.indexOf('public/js/studio-nodes.js');
   const engineIndex = indexSource.indexOf('public/js/studio-engine.js');
   assert.ok(nodesIndex >= 0 && engineIndex > nodesIndex);
   assert.match(indexSource, /public\/studio\.css/);
+  assert.match(indexSource, /public\/js\/model-registry\.js/);
+  assert.match(indexSource, /public\/js\/studio-blocks\.js/);
+  assert.match(swSource, /\/public\/js\/model-registry\.js/);
+  assert.match(swSource, /\/public\/js\/studio-blocks\.js/);
   assert.match(swSource, /\/public\/js\/studio-nodes\.js/);
   assert.match(swSource, /\/public\/js\/studio-engine\.js/);
   assert.match(swSource, /\/public\/studio\.css/);
