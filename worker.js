@@ -23,6 +23,16 @@ const VISION_MODEL_CHAIN = [VISION_MODEL, PRIMARY_MODEL, 'qwen-3-8-flash'];
 const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фото]';
 const FAST_MODEL_CHAIN = [FALLBACK_MODEL, PRIMARY_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
 const CHAT_MODEL_CHAIN = [FALLBACK_MODEL, PRIMARY_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
+const WORKFLOW_MODEL_IDS = new Set([
+  PRIMARY_MODEL,
+  DEFAULT_MODEL,
+  FALLBACK_MODEL,
+  VISION_MODEL,
+  'deepseek-v4-1-flash-1017-route-2',
+  'qwen-3-8-flash',
+  'glm-5-3-flash'
+]);
+const WORKFLOW_MAX_TOKENS = 1600;
 const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'glm-5-3-flash', DEFAULT_MODEL];
 const CODER_DIFF_RULE_RU = 'Код — рабочий, без заглушек; точечные правки — diff, полный файл только по явной просьбе.';
 const CODER_DIFF_RULE_EN = 'Write working code without placeholders; use diff for point edits, full file only on explicit request.';
@@ -944,6 +954,24 @@ async function consumeRateLimit(request) {
   timestamps.push(now);
   requestLog.set(key, timestamps);
   return true;
+}
+
+async function isWorkflowGatewayRequest(request, env) {
+  if (request.headers.get('X-Quasar-Workflow') !== '1') return false;
+  const provided = String(request.headers.get('X-Gateway-Key') || '').trim();
+  const expected = String(env.GATEWAY_API_KEY || '').trim();
+  if (!provided || !expected || provided.length !== expected.length) return false;
+  if (!globalThis.crypto || !globalThis.crypto.subtle) return provided === expected;
+  const encoder = new TextEncoder();
+  const [left, right] = await Promise.all([
+    globalThis.crypto.subtle.digest('SHA-256', encoder.encode(provided)),
+    globalThis.crypto.subtle.digest('SHA-256', encoder.encode(expected))
+  ]);
+  const leftHash = new Uint8Array(left);
+  const rightHash = new Uint8Array(right);
+  let difference = 0;
+  for (let index = 0; index < leftHash.length; index += 1) difference |= leftHash[index] ^ rightHash[index];
+  return difference === 0;
 }
 
 function gatewayEndpoint(env, name, fallback) {
@@ -2032,6 +2060,18 @@ export default {
 
     const gatewayAction = payload && typeof payload === 'object'
       && ['autoSearch', 'readSite', 'webSearch'].includes(payload.action);
+    const workflowRequest = payload && typeof payload === 'object' && payload.workflowRun === true;
+    let workflowAccess = null;
+    if (workflowRequest) {
+      if (!await isWorkflowGatewayRequest(request, env)) {
+        return jsonResponse({ error: { code: 'WORKFLOW_FORBIDDEN', message: 'Доступ запрещён.' } }, 403);
+      }
+      workflowAccess = await resolveGatewayAccess(request, env);
+      if (workflowAccess.error) return jsonResponse(workflowAccess.error.body, workflowAccess.error.status);
+      if (!workflowAccess.token) {
+        return jsonResponse({ error: { code: 'UNAUTHORIZED', message: 'Требуется авторизация.' } }, 401);
+      }
+    }
     if (gatewayAction) {
       const gatewayAccess = await resolveGatewayAccess(request, env);
       if (gatewayAccess.error) return jsonResponse(gatewayAccess.error.body, gatewayAccess.error.status);
@@ -2055,7 +2095,9 @@ export default {
     if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) {
       return jsonResponse({ error: 'Field "messages" must be an array' }, 400);
     }
-    const gatewayAccess = await consumeGatewayAccess(request, env, payload);
+    const gatewayAccess = workflowRequest
+      ? workflowAccess
+      : await consumeGatewayAccess(request, env, payload);
     if (gatewayAccess.error) return jsonResponse(gatewayAccess.error.body, gatewayAccess.error.status);
     const clientMode = typeof payload.model === 'string' ? payload.model : '';
     const proRequested = clientMode === CLIENT_MODE_PRO || clientMode === 'quasar-pro';
@@ -2065,15 +2107,25 @@ export default {
     const gatewayImageCount = countRequestImages(payload.messages);
     const vision = extractCurrentVision(payload.messages);
     const visionRequested = Boolean(vision) || clientVisionRequested;
-    const automaticSource = await maybeAutoSearch(payload.messages, request, env, limits);
+    const automaticSource = workflowRequest ? null : await maybeAutoSearch(payload.messages, request, env, limits);
     if (automaticSource) payload.messages.push(automaticSource);
-    injectServerSystemPrompt(payload);
+    if (!workflowRequest) injectServerSystemPrompt(payload);
     payload.messages = trimMessages(payload.messages, limits);
     if (!payload.messages) {
       return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
     }
-    ensureModelPrivacyInstruction(payload);
+    if (!workflowRequest) ensureModelPrivacyInstruction(payload);
+    const requestedWorkflowModel = workflowRequest ? String(payload.workflowModel || payload.model || '') : '';
+    const requestedWorkflowTokens = workflowRequest ? Number(payload.max_tokens) : 0;
     const tierResult = applyTierLimits(payload, limits, clientMode);
+    if (workflowRequest) {
+      if (!WORKFLOW_MODEL_IDS.has(requestedWorkflowModel)) {
+        return jsonResponse({ error: { code: 'WORKFLOW_MODEL_INVALID', message: 'Недоступная модель.' } }, 400);
+      }
+      payload.model = requestedWorkflowModel;
+      tierResult.modelChain = [requestedWorkflowModel];
+      payload.max_tokens = Math.max(1, Math.min(WORKFLOW_MAX_TOKENS, requestedWorkflowTokens || limits.maxTokens || NORMAL_MAX_TOKENS));
+    }
     payload.messages = trimMessages(payload.messages, limits, true);
     if (!payload.messages) {
       return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
@@ -2455,7 +2507,7 @@ export default {
               settlementUsage = fallbackUsage;
               enqueueText(`data: ${JSON.stringify({ usage: fallbackUsage })}\n\n`);
             }
-            await settleGatewayUsage(gatewayAccess, env, {
+            if (!workflowRequest) await settleGatewayUsage(gatewayAccess, env, {
               usage: settlementUsage,
               inputCharacters: gatewayInputCharacters,
               outputCharacters: streamedOutputCharacters,
@@ -2490,7 +2542,7 @@ export default {
             enqueueText(`data: ${filtered}\n\n`);
           }
           enqueueText('data: [DONE]\n\n');
-          await settleGatewayUsage(gatewayAccess, env, {
+          if (!workflowRequest) await settleGatewayUsage(gatewayAccess, env, {
             usage: responsePayload.usage,
             inputCharacters: gatewayInputCharacters,
             outputCharacters: getResponseUsageCharacters(responsePayload),
