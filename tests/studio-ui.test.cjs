@@ -146,6 +146,23 @@ test('model registry applies hard multiplier grid and cheapest route deduplicati
   assert.equal(duplicated[0].id, 'route-a');
 });
 
+test('model option labels use the clean three-parameter format', () => {
+  const registry = require('../public/js/model-registry.js');
+  const expected = new Map([
+    ['deepseek-v4-pro', 'DeepSeek V4 Pro (x1 · Фото: Нет)'],
+    ['glm-4-6v', 'GLM-4.6V (x1 · Фото: Да)'],
+    ['haiku-5-5', 'Claude Haiku 5.5 (x2 · Фото: Да)'],
+    ['sonnet-5-5', 'Claude Sonnet 5.5 (x5 · Фото: Да)'],
+    ['opus-4-8', 'Claude Opus 4.8 (x10 · Фото: Нет)'],
+    ['gemini-4-carbon-route-3', 'Gemini 4 Carbon (x10 · Фото: Да)']
+  ]);
+  for (const [id, label] of expected) assert.equal(registry.modelOptionLabel(registry.getModel(id)), label);
+  for (const model of registry.MODEL_OPTIONS) {
+    assert.match(model.optionLabel, /^.+\(x(?:1|2|5|10) · Фото: (?:Да|Нет)\)$/);
+    assert.doesNotMatch(model.optionLabel, /₽|ID базовый|Только ревью|Аудио\/Видео/);
+  }
+});
+
 test('detailed validator reports Vision, broken variables, and empty prompts', () => {
   const api = loadStudioApi();
   const graph = api.createInitialGraph();

@@ -75,10 +75,7 @@
   }
 
   function modelOptionLabel(model) {
-    const media = model.audio || model.video ? 'Фото/Аудио/Видео' : `Фото: ${model.vision ? 'Да' : 'Нет'}`;
-    const price = model.priceLabel || (Number.isFinite(Number(model.priceRubPerMillion)) ? `${model.priceRubPerMillion} ₽` : '');
-    const verification = model.idVerified === false ? ' · ID базовый' : '';
-    return `${model.label} (x${model.multiplier} · ${media}${price ? ` · ${price}` : ''}${model.reviewOnly ? ' · Только ревью' : ''}${verification})`;
+    return `${model.label} (x${model.multiplier} · Фото: ${model.vision ? 'Да' : 'Нет'})`;
   }
 
   const MODEL_OPTIONS = dedupeModels().map((model) => ({ ...model, optionLabel: modelOptionLabel(model) }));
