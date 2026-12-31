@@ -1,13 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const {
   WORKFLOW_MODELS,
+  WORKFLOW_MODEL_IDS,
   WORKFLOW_LIMITS,
+  WORKFLOW_NODE_TYPES,
+  WORKFLOW_TRANSFORM_OPERATIONS,
   WorkflowError,
   normalizeWorkflowGraph,
   validateWorkflowGraph,
+  validateWorkflowSemantics,
   substituteWorkflowVariables,
   workflowTokens,
+  workflowTokenUsage,
+  workflowCost,
+  workflowImages,
   workflowStartInput,
   rankWorkflowChunks,
   runWorkflow
@@ -30,9 +38,9 @@ function graph(overrides = {}) {
   };
 }
 
-test('only the seven configured real model IDs are exposed to the builder', () => {
-  assert.equal(WORKFLOW_MODELS.length, 7);
-  assert.equal(new Set(WORKFLOW_MODELS.map((model) => model.id)).size, 7);
+test('only the approved real model registry is exposed to the builder', () => {
+  assert.equal(WORKFLOW_MODELS.length, 44);
+  assert.equal(new Set(WORKFLOW_MODELS.map((model) => model.id)).size, 44);
   assert.ok(WORKFLOW_MODELS.every((model) => model.id && model.label));
 });
 
@@ -142,6 +150,112 @@ test('workflow deadline is enforced around upstream calls', async () => {
       return { text: 'late', usage: { total_tokens: 5 } };
     }
   }), (error) => error.code === 'WORKFLOW_TIMEOUT');
+});
+
+test('all 200 presets map to implemented node types and transform operations', () => {
+  const { BLOCK_LIBRARY } = require('../public/js/studio-blocks.js');
+  const outputActions = new Set(['', 'download', 'preview', 'notebook', 'copy', 'print']);
+  for (const block of BLOCK_LIBRARY) {
+    assert.ok(WORKFLOW_NODE_TYPES.has(block.type), `${block.id}: ${block.type}`);
+    if (block.type === 'transform') assert.ok(WORKFLOW_TRANSFORM_OPERATIONS.has(block.config.operation), `${block.id}: ${block.config.operation}`);
+    if (block.type === 'agent') assert.ok(WORKFLOW_MODEL_IDS.has(block.config.model), `${block.id}: ${block.config.model}`);
+    if (block.type === 'output') assert.ok(outputActions.has(block.config.action || ''), `${block.id}: ${block.config.action}`);
+  }
+});
+
+test('worker workflow allowlist contains every approved model ID', () => {
+  const source = fs.readFileSync('worker.js', 'utf8');
+  for (const model of WORKFLOW_MODELS) assert.ok(source.includes(`'${model.id}'`), model.id);
+});
+
+test('registry prices, multipliers, and unverified base IDs are explicit', () => {
+  assert.equal(WORKFLOW_LIMITS.maxCostRub, 20);
+  assert.equal(WORKFLOW_MODELS.find((model) => model.id === 'haiku-5-5').multiplier, 2);
+  assert.equal(WORKFLOW_MODELS.find((model) => model.id === 'sonnet-5-5').multiplier, 5);
+  assert.equal(WORKFLOW_MODELS.find((model) => model.id === 'opus-4-8').multiplier, 10);
+  assert.equal(WORKFLOW_MODELS.find((model) => model.id === 'gemini-4-carbon-route-3').idVerified, false);
+  assert.ok(WORKFLOW_MODELS.every((model) => model.priceRubPerMillion <= 50));
+});
+
+test('token usage feeds multiplier billing and ruble cost accounting', async () => {
+  const usage = workflowTokenUsage({ prompt_tokens: 100, completion_tokens: 50, reasoning_tokens: 25 });
+  assert.equal(usage.totalTokens, 175);
+  assert.equal(workflowCost(175, 'haiku-5-5'), 175 * 11 / 1000000);
+  const value = graph();
+  value.nodes[1].config.model = 'haiku-5-5';
+  const reservations = [];
+  const settlements = [];
+  const result = await runWorkflow(value, 'test', {
+    runAgent: async () => ({ text: 'answer', usage: { prompt_tokens: 100, completion_tokens: 50, reasoning_tokens: 25 } }),
+    searchWeb: async () => ({ results: [{ title: 'result', url: 'https://example.com' }] }),
+    reserveTokens: async (amount) => {
+      reservations.push(amount);
+      return { userId: 1, amount };
+    },
+    settleTokens: async (reservation, amount) => settlements.push(amount)
+  });
+  assert.equal(result.usage.tokens, 175);
+  assert.equal(result.usage.balanceTokens, 350);
+  assert.equal(result.usage.costRub, Number((175 * 11 / 1000000).toFixed(6)));
+  assert.ok(reservations.every((amount) => amount % 2 === 0));
+  assert.deepEqual(settlements, [350]);
+});
+
+test('Vision validation and image payload normalization are enforced', async () => {
+  const value = graph();
+  value.nodes[0].config.inputMode = 'image';
+  value.nodes[1].config.model = 'opus-4-8';
+  assert.throws(() => normalizeWorkflowGraph(value), (error) => error.code === 'WORKFLOW_VISION_UNSUPPORTED');
+  const images = workflowImages([{ name: 'pixel.png', dataUrl: 'data:image/png;base64,iVBORw0KGgo=' }]);
+  assert.equal(images.length, 1);
+  assert.equal(images[0].mime, 'image/png');
+  assert.equal(workflowImages([{ dataUrl: 'https://example.com/image.png' }]).length, 0);
+});
+
+test('semantic validator rejects bad Reader URLs and missing domains', () => {
+  const badUrl = graph();
+  badUrl.nodes[2].config = { mode: 'read', url: 'not-a-url' };
+  assert.throws(() => normalizeWorkflowGraph(badUrl), (error) => error.code === 'WORKFLOW_URL_INVALID');
+  const noDomains = graph();
+  noDomains.nodes[2].config = { query: 'test', requireDomains: true, domains: '' };
+  assert.throws(() => normalizeWorkflowGraph(noDomains), (error) => error.code === 'WORKFLOW_DOMAINS_REQUIRED');
+});
+
+test('deterministic transform and switch nodes execute without code sandbox', async () => {
+  const value = {
+    nodes: [
+      { id: 'start', type: 'start', config: {} },
+      { id: 'transform', type: 'transform', config: { operation: 'json_parse' } },
+      { id: 'switch', type: 'switch', config: { cases: [{ value: 'default', port: 'case_2', default: true }] } },
+      { id: 'output', type: 'output', config: { template: '{{switch.case_2}}' } }
+    ],
+    edges: [
+      { source: 'start', sourcePort: 'input', target: 'transform', targetPort: 'input' },
+      { source: 'transform', sourcePort: 'text', target: 'switch', targetPort: 'input' },
+      { source: 'switch', sourcePort: 'case_2', target: 'output', targetPort: 'input' }
+    ]
+  };
+  const result = await runWorkflow(value, '{"a":1}');
+  assert.match(result.output, /"a": 1/);
+});
+
+test('For Each preserves item and index variables and caps iterations at ten', async () => {
+  const value = {
+    nodes: [
+      { id: 'start', type: 'start', config: {} },
+      { id: 'loop', type: 'transform', config: { operation: 'for_each', delimiter: ',', itemTemplate: '{{index}}:{{item}}' } },
+      { id: 'output', type: 'output', config: { template: '{{loop.text}}' } }
+    ],
+    edges: [
+      { source: 'start', sourcePort: 'input', target: 'loop', targetPort: 'input' },
+      { source: 'loop', sourcePort: 'text', target: 'output', targetPort: 'input' }
+    ]
+  };
+  const input = Array.from({ length: 12 }, (_, index) => `item${index + 1}`).join(',');
+  const result = await runWorkflow(value, input);
+  assert.match(result.output, /1:item1/);
+  assert.match(result.output, /10:item10/);
+  assert.ok(!result.output.includes('item11'));
 });
 
 test('condition blocks execute only the selected branch', async () => {

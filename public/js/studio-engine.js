@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const { MODEL_OPTIONS, NODE_TYPES, PORT_LABELS, createNode, createInitialGraph, validateGraph } = window.QuasarStudioNodes;
+  const { MODEL_OPTIONS, NODE_TYPES, PORT_LABELS, BLOCK_LIBRARY, CATEGORY_DEFINITIONS, createNode, createBlockNode, createInitialGraph, validateGraph, validateGraphDetailed, getModel, modelOptionLabel } = window.QuasarStudioNodes;
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const state = {
     graph: createInitialGraph(),
@@ -14,6 +14,14 @@
     running: false,
     connection: null,
     events: new Map(),
+    runtimeErrors: new Map(),
+    errors: new Map(),
+    graphErrors: [],
+    finalOutput: '',
+    profile: null,
+    runImages: [],
+    blockQuery: '',
+    blockCategory: 'all',
     savedWorkflows: []
   };
   let root = null;
@@ -84,6 +92,34 @@
     });
   }
 
+  function renderBlockOptions() {
+    if (!root) return;
+    const select = root.querySelector('.studio-add-select');
+    if (!select) return;
+    const query = state.blockQuery.trim().toLowerCase();
+    const filtered = BLOCK_LIBRARY.filter((block) =>
+      (state.blockCategory === 'all' || block.category === state.blockCategory)
+      && (!query || `${block.label} ${block.category}`.toLowerCase().includes(query)));
+    select.replaceChildren();
+    CATEGORY_DEFINITIONS.forEach((category) => {
+      const items = filtered.filter((block) => block.category === category.id);
+      if (!items.length) return;
+      const group = el('optgroup');
+      group.label = `${category.label} (${items.length})`;
+      items.forEach((block) => {
+        const option = el('option', '', `${block.icon} ${block.label}`);
+        option.value = block.id;
+        group.append(option);
+      });
+      select.append(group);
+    });
+    if (!filtered.length) {
+      const option = el('option', '', 'Ничего не найдено');
+      option.value = '';
+      select.append(option);
+    }
+  }
+
   function buildShell() {
     root = el('section', 'agent-studio');
     root.id = 'agent-studio';
@@ -110,14 +146,25 @@
     root.append(header);
 
     const toolbar = el('div', 'studio-toolbar');
+    const blockSearch = el('input', 'studio-block-search');
+    blockSearch.type = 'search';
+    blockSearch.placeholder = 'Поиск из 200 блоков…';
+    blockSearch.setAttribute('aria-label', 'Поиск блоков');
+    blockSearch.addEventListener('input', () => { state.blockQuery = blockSearch.value; renderBlockOptions(); });
+    const categorySelect = el('select', 'studio-category-select');
+    categorySelect.setAttribute('aria-label', 'Категория блоков');
+    CATEGORY_DEFINITIONS.forEach((category) => {
+      const option = el('option', '', category.label);
+      option.value = category.id;
+      categorySelect.append(option);
+    });
+    const allCategory = el('option', '', 'Все категории');
+    allCategory.value = 'all';
+    categorySelect.prepend(allCategory);
+    categorySelect.addEventListener('change', () => { state.blockCategory = categorySelect.value; renderBlockOptions(); });
     const addSelect = el('select', 'studio-add-select');
     addSelect.setAttribute('aria-label', 'Добавить блок');
-    Object.entries(NODE_TYPES).filter(([type]) => type !== 'start').forEach(([type, config]) => {
-      const option = el('option', '', `+ ${config.icon} ${config.label}`);
-      option.value = type;
-      addSelect.append(option);
-    });
-    toolbar.append(addSelect, button('Добавить блок', 'studio-button secondary', () => addNode(addSelect.value)));
+    toolbar.append(blockSearch, categorySelect, addSelect, button('Добавить блок', 'studio-button secondary', () => addNode(addSelect.value)));
     const loadSelect = el('select', 'studio-load-select');
     loadSelect.setAttribute('aria-label', 'Сохранённые агенты');
     toolbar.append(loadSelect, button('Открыть', 'studio-button secondary', openSelectedWorkflow));
@@ -125,6 +172,7 @@
     const hint = el('span', 'studio-toolbar-hint', 'Тяните блоки за заголовок. Нажмите на выходной порт, затем на входной, чтобы соединить.');
     toolbar.append(hint);
     root.append(toolbar);
+    renderBlockOptions();
 
     const body = el('div', 'studio-body');
     canvas = el('div', 'studio-canvas');
@@ -149,7 +197,7 @@
     body.append(canvas, inspector);
     root.append(body);
     const status = el('footer', 'studio-status');
-    status.innerHTML = '<span>Free: точные токены 1:1</span><span>Day / Pro: 2 запроса за запуск</span><span>Максимум 20 шагов и 6 400 токенов</span>';
+    status.innerHTML = '<span>Free: реальные токены ×1/×2/×5/×10</span><span>Day / Pro: 2 запроса за запуск</span><span>Лимит: 20 шагов, 6 400 токенов, 20 ₽</span>';
     root.append(status);
     document.body.append(root);
     bindSidebarButton();
@@ -176,6 +224,7 @@
     document.body.classList.add('studio-open');
     render();
     loadWorkflows();
+    loadProfile();
   }
 
   function closeStudio() {
@@ -193,21 +242,39 @@
     render();
   }
 
-  function addNode(type) {
+  function addNode(blockId) {
+    const block = BLOCK_LIBRARY.find((item) => item.id === blockId);
+    if (!block) {
+      notify('Выберите блок из палитры.', 'warning');
+      return;
+    }
+    if (block.type === 'start') {
+      const start = state.graph.nodes.find((node) => node.type === 'start');
+      if (!start) {
+        notify('Сначала добавьте блок Старт.', 'warning');
+        return;
+      }
+      start.config = { ...start.config, ...JSON.parse(JSON.stringify(block.config)), blockId: block.id, blockLabel: block.label, category: block.category };
+      state.selectedId = start.id;
+      state.runImages = [];
+      notify(`Триггер «${block.label}» применён к блоку Старт.`, 'success');
+      render();
+      return;
+    }
     if (state.graph.nodes.length >= 20) {
       notify('Можно добавить не более 20 блоков.', 'warning');
       return;
     }
     const index = state.graph.nodes.length;
-    const id = `${type}_${Date.now().toString(36)}`;
-    const node = createNode(type, id, 100 + (index % 4) * 230, 80 + Math.floor(index / 4) * 190, defaultConfig(type));
+    const id = `${block.type}_${Date.now().toString(36)}`;
+    const node = createBlockNode(block, id, 100 + (index % 4) * 230, 80 + Math.floor(index / 4) * 190);
     state.graph.nodes.push(node);
     state.selectedId = id;
     render();
   }
 
   function defaultConfig(type) {
-    if (type === 'agent') return { model: MODEL_OPTIONS[1].id, systemPrompt: 'Выполняй задачу пользователя точно и по существу.', prompt: '{{start.input}}', reasoningLevel: 'fast', maxTokens: 800 };
+    if (type === 'agent') return { model: getModel('deepseek-v4-1-flash').id, systemPrompt: 'Выполняй задачу пользователя точно и по существу.', prompt: '{{start.input}}', reasoningLevel: 'fast', maxTokens: 800 };
     if (type === 'search') return { mode: 'search', query: '{{start.input}}', url: '', domains: '' };
     if (type === 'rag') return { documents: '', query: '{{start.input}}' };
     if (type === 'condition') return { operator: 'contains', value: '' };
@@ -221,6 +288,9 @@
 
   function render() {
     if (!root || root.hidden) return;
+    const validationErrors = validateGraphDetailed(state.graph, { freeTokenPool: state.profile && state.profile.freeTokenPool });
+    state.graphErrors = validationErrors.filter((error) => !error.nodeId);
+    state.errors = new Map(validationErrors.filter((error) => error.nodeId).map((error) => [error.nodeId, error]));
     renderWorld();
     renderWires();
     renderInspector();
@@ -234,12 +304,14 @@
     wires.style.transform = world.style.transform;
     for (const node of state.graph.nodes) {
       const config = NODE_TYPES[node.type];
-      const card = el('article', `studio-node type-${node.type}${node.id === state.selectedId ? ' selected' : ''}${state.events.get(node.id)?.status ? ` ${state.events.get(node.id).status}` : ''}`);
+      const event = state.events.get(node.id);
+      const hasError = state.errors.has(node.id) || state.runtimeErrors.has(node.id) || event?.status === 'error';
+      const card = el('article', `studio-node type-${node.type}${node.id === state.selectedId ? ' selected' : ''}${event?.status ? ` ${event.status}` : ''}${hasError ? ' error' : ''}`);
       card.dataset.nodeId = node.id;
       card.style.left = `${node.x}px`;
       card.style.top = `${node.y}px`;
       const head = el('header', 'studio-node-head');
-      head.append(el('span', 'studio-node-icon', config.icon), el('strong', '', config.label), el('span', 'studio-node-id', node.id));
+      head.append(el('span', 'studio-node-icon', config.icon), el('strong', '', node.config.blockLabel || config.label), el('span', 'studio-node-id', node.id));
       head.addEventListener('pointerdown', (event) => startDrag(event, node));
       card.append(head);
       const ports = el('div', 'studio-node-ports');
@@ -250,14 +322,15 @@
       ports.append(inputs, outputs);
       card.append(ports);
       const summary = el('div', 'studio-node-summary');
-      if (node.type === 'agent') summary.textContent = MODEL_OPTIONS.find((model) => model.id === node.config.model)?.label || node.config.model || 'Модель не выбрана';
+      if (node.type === 'agent') summary.textContent = modelOptionLabel(MODEL_OPTIONS.find((model) => model.id === node.config.model) || getModel(node.config.model) || { label: node.config.model || 'Модель не выбрана', multiplier: 1, vision: false });
       else if (node.type === 'search') summary.textContent = node.config.mode === 'read' ? node.config.url || 'URL страницы' : node.config.query || 'Поисковый запрос';
       else if (node.type === 'output') summary.textContent = node.config.template || 'Итоговый шаблон';
       else if (node.type === 'rag') summary.textContent = `${String(node.config.documents || '').length} симв. в базе`;
       else if (node.type === 'condition') summary.textContent = `${node.config.operator || 'contains'}: ${node.config.value || ''}`;
-      else summary.textContent = 'Вход пользователя и файлы';
+      else if (node.type === 'switch') summary.textContent = `${(node.config.cases || []).length} веток`;
+      else if (node.type === 'transform') summary.textContent = node.config.blockLabel || node.config.operation || 'Обработка данных';
+      else summary.textContent = node.config.blockLabel || 'Вход пользователя и файлы';
       card.append(summary);
-      const event = state.events.get(node.id);
       if (event) card.append(el('div', 'studio-node-event', event.status === 'success' ? 'Готово' : event.status === 'running' ? 'Выполняется…' : event.status === 'skipped' ? 'Пропущен' : 'Ошибка'));
       card.addEventListener('click', (event) => {
         if (event.target.closest('.studio-port')) return;
@@ -315,10 +388,10 @@
     }
     state.graph.edges.push({ id: `edge_${Date.now().toString(36)}`, source: source.id, sourcePort: state.connection.port, target: target.id, targetPort });
     state.connection = null;
-    const error = validateGraph(state.graph);
-    if (error) {
+    const fatal = validateGraphDetailed(state.graph).find((error) => ['GRAPH_CYCLE', 'EDGE_INVALID', 'PORT_INVALID'].includes(error.code));
+    if (fatal) {
       state.graph.edges.pop();
-      notify(error, 'error');
+      notify(`${fatal.message} ${fatal.fix}`, 'error');
     }
     render();
   }
@@ -393,15 +466,21 @@
   function renderInspector() {
     inspector.replaceChildren();
     inspector.append(el('h2', '', 'Настройки блока'));
+    if (state.graphErrors.length) inspector.append(errorCard(state.graphErrors[0]));
     const node = selectedNode();
     if (!node) {
       inspector.append(el('p', 'studio-muted', 'Выберите блок на холсте.'));
       return;
     }
     inspector.append(el('div', 'studio-inspector-id', node.id));
+    const error = state.errors.get(node.id) || state.runtimeErrors.get(node.id);
+    if (error) inspector.append(errorCard(error));
     const config = el('div', 'studio-config');
     if (node.type === 'agent') {
-      config.append(field('Реальная модель', selectField(node.config, 'model', MODEL_OPTIONS.map((model) => ({ value: model.id, label: model.label })))));
+      config.append(field('Реальная модель', selectField(node.config, 'model', MODEL_OPTIONS.map((model) => ({ value: model.id, label: modelOptionLabel(model) })))));
+      const selectedModel = getModel(node.config.model);
+      if (selectedModel && selectedModel.idVerified === false) config.append(el('p', 'studio-muted', `ID: ${selectedModel.id} — базовый, точное значение не проверено.`));
+      config.append(field('Специализация', inputField(node.config, 'specialization')));
       config.append(field('Системный промпт', textareaField(node.config, 'systemPrompt', 5)));
       config.append(field('Пользовательский промпт', textareaField(node.config, 'prompt', 5)));
       config.append(field('Уровень рассуждений', selectField(node.config, 'reasoningLevel', [
@@ -418,16 +497,52 @@
       config.append(field('Поисковый запрос', textareaField(node.config, 'query', 3)));
     } else if (node.type === 'condition') {
       config.append(field('Оператор', selectField(node.config, 'operator', [
-        { value: 'contains', label: 'Содержит' }, { value: 'notContains', label: 'Не содержит' }, { value: 'equals', label: 'Равно' }, { value: 'notEmpty', label: 'Не пусто' }
+        { value: 'contains', label: 'Содержит' }, { value: 'notContains', label: 'Не содержит' },
+        { value: 'equals', label: 'Равно' }, { value: 'notEmpty', label: 'Не пусто' },
+        { value: 'lengthGt', label: 'Длина больше' }, { value: 'lengthLt', label: 'Длина меньше' },
+        { value: 'jsonField', label: 'JSON-поле' }
       ])));
       config.append(field('Значение', inputField(node.config, 'value')));
+    } else if (node.type === 'switch') {
+      config.append(field('Ветки в JSON (до 5)', jsonField(node.config, 'cases', 7)));
+    } else if (node.type === 'transform') {
+      config.append(field('Операция', selectField(node.config, 'operation', [
+        'template', 'merge', 'json_parse', 'json_build', 'json_minify', 'json_csv', 'regex_extract',
+        'find_replace', 'markdown_html', 'html_markdown', 'escape_html', 'split_text', 'count',
+        'csv_parse', 'csv_generate', 'extract_links', 'extract_emails', 'extract_phones', 'extract_numbers',
+        'upper', 'lower', 'trim', 'stopwords', 'dedupe', 'compress', 'for_each', 'diff'
+      ].map((value) => ({ value, label: value })))));
+      ['pattern', 'flags', 'find', 'replace', 'template', 'delimiter', 'itemTemplate', 'metric', 'other'].forEach((key) => {
+        config.append(field(key, inputField(node.config, key)));
+      });
+      config.append(field('maxCharacters', numberField(node.config, 'maxCharacters', 1, 24000)));
+      if (node.config.operation === 'json_build') config.append(field('Поля JSON', jsonField(node.config, 'fields', 5)));
+      if (node.config.operation === 'csv_generate') config.append(field('Строки CSV', jsonField(node.config, 'rows', 5)));
     } else if (node.type === 'output') {
       config.append(field('Шаблон финального ответа', textareaField(node.config, 'template', 8)));
+      config.append(field('Действие после запуска', selectField(node.config, 'action', [
+        { value: '', label: 'Только показать в чате' }, { value: 'download', label: 'Скачать файл' },
+        { value: 'preview', label: 'Live Preview' }, { value: 'notebook', label: 'Сохранить в Блокнот' },
+        { value: 'copy', label: 'Скопировать' }, { value: 'print', label: 'Печать' }
+      ])));
+      config.append(field('Расширение файла', inputField(node.config, 'extension')));
+      config.append(field('MIME-тип', inputField(node.config, 'mime')));
+      config.append(field('Язык preview', selectField(node.config, 'language', [
+        { value: 'html', label: 'HTML/CSS/JS' }, { value: 'css', label: 'CSS' }, { value: 'js', label: 'JavaScript' }
+      ])));
+      if (node.config.action) config.append(button('Выполнить действие', 'studio-button secondary', () => runOutputAction(node)));
     } else {
-      config.append(el('p', 'studio-muted', 'Старт передаёт {{start.input}} и текстовые файлы в следующий блок.'));
-      config.append(field('Текстовые файлы (до 10)', fileField(node.config)));
-      const files = Array.isArray(node.config.files) ? node.config.files : [];
-      if (files.length) config.append(el('p', 'studio-muted', files.map((file) => file.name || 'файл').join(', ')));
+      config.append(field('Тип входа', selectField(node.config, 'inputMode', [
+        { value: 'text', label: 'Текст' }, { value: 'image', label: 'Изображение' }, { value: 'document', label: 'Документ' }
+      ])));
+      if (node.config.inputMode === 'image') {
+        config.append(field('Изображения для запуска (до 4)', imageField()));
+        config.append(el('p', 'studio-muted', `Выбрано изображений: ${state.runImages.length}`));
+      } else {
+        config.append(field('Текстовые файлы (до 10)', fileField(node.config)));
+        const files = Array.isArray(node.config.files) ? node.config.files : [];
+        if (files.length) config.append(el('p', 'studio-muted', files.map((file) => file.name || 'файл').join(', ')));
+      }
     }
     inspector.append(config);
     const event = state.events.get(node.id);
@@ -437,6 +552,13 @@
     details.append(el('h3', '', 'Выход'), el('pre', '', event && event.output ? event.output : 'Пока не выполнен'));
     inspector.append(details);
     inspector.append(button('Удалить блок', 'studio-button danger', () => deleteNode(node.id)));
+  }
+
+  function errorCard(error) {
+    const card = el('section', 'studio-error-card');
+    card.append(el('strong', '', 'Что не так'), el('p', '', error.message || 'Ошибка блока.'));
+    card.append(el('strong', '', 'Как исправить'), el('p', '', error.fix || 'Проверьте настройки блока и повторите запуск.'));
+    return card;
   }
 
   function field(label, control) {
@@ -468,6 +590,107 @@
     input.value = config[key] || min;
     input.addEventListener('input', () => { config[key] = Number(input.value); });
     return input;
+  }
+
+  function jsonField(config, key, rows) {
+    const input = el('textarea');
+    input.rows = rows;
+    input.value = JSON.stringify(config[key] === undefined ? (key === 'cases' || key === 'rows' ? [] : {}) : config[key], null, 2);
+    input.addEventListener('change', () => {
+      try {
+        const value = JSON.parse(input.value);
+        if (key === 'cases' && (!Array.isArray(value) || value.length > 5)) throw new Error('cases');
+        config[key] = value;
+        notify('JSON сохранён.', 'success');
+        render();
+      } catch (error) {
+        notify(key === 'cases' ? 'Нужен JSON-массив не более чем из 5 веток.' : 'Некорректный JSON.', 'error');
+      }
+    });
+    return input;
+  }
+
+  function imageField() {
+    const input = el('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = 'image/jpeg,image/png,image/webp';
+    input.addEventListener('change', async () => {
+      const additions = [];
+      for (const file of Array.from(input.files || [])) {
+        if (!/^image\/(jpeg|png|webp)$/i.test(file.type) || file.size > 4 * 1024 * 1024) {
+          notify(`Файл ${file.name} не является JPEG/PNG/WebP до 4 МБ.`, 'warning');
+          continue;
+        }
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('read failed'));
+            reader.readAsDataURL(file);
+          });
+          additions.push({ name: file.name, mime: file.type, dataUrl });
+        } catch (error) {
+          notify(`Не удалось прочитать ${file.name}.`, 'error');
+        }
+      }
+      state.runImages = [...state.runImages, ...additions].slice(0, 4);
+      input.value = '';
+      renderInspector();
+      if (additions.length) notify(`Добавлено изображений: ${additions.length}.`, 'success');
+    });
+    return input;
+  }
+
+  function renderOutputPreview(text, language = 'html', print = false) {
+    const safeText = String(text || '');
+    let html = safeText;
+    if (language === 'css') html = `<style>${safeText}</style><main>Live Preview</main>`;
+    if (language === 'js') {
+      const escapedClosingScript = `<${String.fromCharCode(92)}/script`;
+      html = `<main>Live Preview</main><script>${safeText.split('</script').join(escapedClosingScript)}<\/script>`;
+    }
+    const frame = el('iframe', 'studio-output-preview');
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.setAttribute('title', 'Изолированный Live Preview');
+    frame.srcdoc = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"></head><body>${html}</body></html>`;
+    if (print) frame.addEventListener('load', () => frame.contentWindow?.print(), { once: true });
+    inspector.append(frame);
+    notify('Live Preview открыт в изолированном iframe.', 'success');
+  }
+
+  async function runOutputAction(node) {
+    const text = String((node.type === 'output' && state.finalOutput) || state.events.get(node.id)?.output || '');
+    if (!text.trim()) {
+      notify('Сначала запустите цепочку, чтобы получить результат.', 'warning');
+      return;
+    }
+    const action = node.config.action;
+    try {
+      if (action === 'download') {
+        const blob = new Blob([text], { type: node.config.mime || 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `quasar-agent.${node.config.extension || 'txt'}`;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } else if (action === 'preview') {
+        renderOutputPreview(text, node.config.language || 'html');
+      } else if (action === 'notebook') {
+        if (!window.QuasarApp || typeof window.QuasarApp.saveToScratchpad !== 'function') throw new Error('Блокнот недоступен.');
+        window.QuasarApp.saveToScratchpad(text, node.config.blockLabel || 'Quasar Studio');
+      } else if (action === 'copy') {
+        await navigator.clipboard.writeText(text);
+      } else if (action === 'print') {
+        renderOutputPreview(text, 'html', true);
+      }
+      notify('Действие выполнено.', 'success');
+    } catch (error) {
+      notify(error.message || 'Не удалось выполнить действие.', 'error');
+    }
   }
 
   function fileField(config) {
@@ -532,9 +755,12 @@
   }
 
   async function saveWorkflow() {
-    const error = validateGraph(state.graph);
-    if (error) {
-      notify(error, 'error');
+    const errors = validateGraphDetailed(state.graph, { freeTokenPool: state.profile && state.profile.freeTokenPool });
+    if (errors.length) {
+      const first = errors[0];
+      if (first.nodeId) state.selectedId = first.nodeId;
+      render();
+      notify(`${first.message} ${first.fix}`, 'error');
       return null;
     }
     try {
@@ -568,6 +794,36 @@
       select.append(option);
     });
     select.value = state.workflowId ? String(state.workflowId) : '';
+  }
+
+  async function loadProfile() {
+    if (!token()) return;
+    try {
+      const data = await api('/user/me');
+      state.profile = data && data.profile ? data.profile : data;
+      render();
+    } catch (error) {}
+  }
+
+  function translateWorkflowError(details = {}) {
+    const code = String(details.code || '');
+    const status = Number(details.status) || 0;
+    if (code === 'WORKFLOW_VISION_UNSUPPORTED' || code === 'VISION_UNSUPPORTED') {
+      return { message: details.message || 'Выбранная модель не поддерживает изображения.', fix: 'Выберите модель с Фото: Да или отключите вход изображения.' };
+    }
+    if (code === 'WORKFLOW_COST_LIMIT' || code === 'COST_LIMIT') {
+      return { message: 'Превышен бюджет прогона 20 ₽.', fix: 'Уменьшите токены или число агентов и сохраните уже полученные результаты.' };
+    }
+    if (status === 429 || code === 'RATE_LIMITED') {
+      return { message: 'Модель временно перегружена со стороны провайдера.', fix: 'Переключите блок Agent на Qwen 3.8 Flash или DeepSeek V4.1 Flash либо повторите запуск через 10 секунд.' };
+    }
+    if (status === 500 || status >= 502 || code === 'WORKFLOW_AGENT_ERROR') {
+      return { message: 'Провайдер вернул ошибку при генерации.', fix: 'Повторите запуск или выберите другую модель; результаты предыдущих узлов сохранены.' };
+    }
+    if (status === 504 || code === 'WORKFLOW_TIMEOUT') {
+      return { message: 'Превышено время выполнения агента.', fix: 'Уменьшите цепочку или max_tokens и повторите запуск.' };
+    }
+    return { message: details.message || 'Ошибка выполнения агента.', fix: 'Исправьте выделенный блок и повторите запуск.' };
   }
 
   async function loadWorkflows() {
@@ -605,6 +861,9 @@
     state.graph = JSON.parse(JSON.stringify(workflow.graph));
     state.selectedId = state.graph.nodes[0].id;
     state.events = new Map();
+    state.runtimeErrors = new Map();
+    state.finalOutput = '';
+    state.runImages = [];
     renderWorkflowOptions();
     render();
     notify('Агент загружен.', 'success');
@@ -612,32 +871,52 @@
 
   async function runWorkflow() {
     if (state.running) return;
-    const error = validateGraph(state.graph);
-    if (error) {
-      notify(error, 'error');
+    const errors = validateGraphDetailed(state.graph, { freeTokenPool: state.profile && state.profile.freeTokenPool });
+    if (errors.length) {
+      const first = errors[0];
+      if (first.nodeId) state.selectedId = first.nodeId;
+      render();
+      notify(`${first.message} ${first.fix}`, 'error');
       return;
     }
     if (!token()) {
       notify('Войдите в аккаунт, чтобы запустить агента.', 'warning');
       return;
     }
+    const start = state.graph.nodes.find((node) => node.type === 'start');
+    if (start && start.config.inputMode === 'image' && !state.runImages.length) {
+      notify('Добавьте хотя бы одно изображение в блоке Старт.', 'warning');
+      state.selectedId = start.id;
+      render();
+      return;
+    }
     const input = window.prompt('Введите данные для {{start.input}}:', 'Проверь, пожалуйста, эту задачу');
     if (input === null) return;
     state.running = true;
     state.events = new Map();
+    state.runtimeErrors = new Map();
+    state.finalOutput = '';
     render();
     const controller = new AbortController();
     try {
       const response = await fetch('/api/workflows/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', Authorization: `Bearer ${token()}` },
-        body: JSON.stringify({ graph: graphPayload(), input }),
+        body: JSON.stringify({ graph: graphPayload(), input, images: state.runImages }),
         signal: controller.signal,
         credentials: 'same-origin'
       });
       if (!response.ok) {
         const data = await response.json().catch(() => null);
-        throw new Error(data && data.error && data.error.message ? data.error.message : `HTTP ${response.status}`);
+        const details = data && data.error && typeof data.error === 'object' ? data.error : {};
+        const translated = translateWorkflowError({ ...details, status: details.status || response.status });
+        const nodeId = data && data.nodeId;
+        if (nodeId) {
+          state.runtimeErrors.set(nodeId, translated);
+          state.selectedId = nodeId;
+        }
+        render();
+        throw new Error(`${translated.message} ${translated.fix}`);
       }
       if (!response.body) throw new Error('Браузер не получил поток ответа');
       const reader = response.body.getReader();
@@ -674,15 +953,29 @@
     if (eventName === 'node' && data.nodeId) {
       const previous = state.events.get(data.nodeId) || {};
       state.events.set(data.nodeId, { ...previous, ...data });
+      if (data.status === 'error' && data.error) {
+        state.runtimeErrors.set(data.nodeId, translateWorkflowError(data.error));
+      }
       renderWorld();
       renderWires();
       if (data.nodeId === state.selectedId) renderInspector();
     }
     if (eventName === 'done') {
       finalOutput = data.output || finalOutput;
-      notify(`Готово: ${data.steps} шагов, ${data.usage && data.usage.tokens ? data.usage.tokens : 0} токенов.`, 'success');
+      state.finalOutput = finalOutput;
+      notify(`Готово: ${data.steps} шагов, ${data.usage && data.usage.tokens ? data.usage.tokens : 0} токенов, ${data.usage && data.usage.costRub !== undefined ? data.usage.costRub : 0} ₽.`, 'success');
     }
-    if (eventName === 'error') throw new Error(data.error && data.error.message ? data.error.message : 'Ошибка агентного запуска.');
+    if (eventName === 'error') {
+      const details = data.error && typeof data.error === 'object' ? data.error : {};
+      const translated = translateWorkflowError(details);
+      const nodeId = data.nodeId || details.nodeId;
+      if (nodeId) {
+        state.runtimeErrors.set(nodeId, translated);
+        state.selectedId = nodeId;
+      }
+      render();
+      throw new Error(`${translated.message} ${translated.fix}`);
+    }
     return finalOutput;
   }
 
@@ -718,6 +1011,8 @@
       state.graph = JSON.parse(JSON.stringify(graph));
       state.selectedId = state.graph.nodes[0].id;
       state.events = new Map();
+      state.runtimeErrors = new Map();
+      state.finalOutput = '';
       render();
     },
     run: runWorkflow,

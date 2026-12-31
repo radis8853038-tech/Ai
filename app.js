@@ -1561,6 +1561,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       plan: planId,
       planId,
       freeLimitBlocked,
+      freeTokenPool: hasFreeTokenPool ? parsedFreeTokenPool : null,
       freeTokenPoolLow,
       freeTokenPoolExhausted,
       limits: {
@@ -10655,6 +10656,10 @@ body{display:grid;place-items:center;padding:24px}
         .join('')
         .slice(0, 6000);
       const input = `${userMessage.content || ''}${fileContext}`.slice(0, 12000);
+      const images = (userMessage.attachments || [])
+        .filter((item) => item && item.type === 'image' && item.dataUrl)
+        .slice(0, 4)
+        .map((item) => ({ name: item.name || 'image', mime: item.mime || 'image/jpeg', dataUrl: item.fullDataUrl || item.dataUrl }));
       const response = await fetch('/api/workflows/run', {
         method: 'POST',
         headers: {
@@ -10665,7 +10670,8 @@ body{display:grid;place-items:center;padding:24px}
         body: JSON.stringify({
           workflowId: chat.agentWorkflowId || undefined,
           graph: chat.agentWorkflowId ? undefined : chat.agentWorkflow,
-          input
+          input,
+          images
         }),
         signal: controller.signal,
         credentials: 'same-origin',
@@ -10897,10 +10903,6 @@ body{display:grid;place-items:center;padding:24px}
     const attachment = attachments[0] || null;
     const imageAttachments = attachments.filter((item) => item && item.type === 'image');
     const isRegeneration = Boolean(options.regeneration);
-    if (isAgentWorkflowChat && imageAttachments.length) {
-      showToast('В агентном чате MVP поддерживаются текстовые вложения.', 'warning');
-      return;
-    }
     if (!text && !attachments.length && !localProjectContext) {
       if (!hasOverride) showToast('Введите сообщение.', 'warning');
       return;
@@ -14409,9 +14411,24 @@ body{display:grid;place-items:center;padding:24px}
     return profile;
   }
 
+  function saveStudioToScratchpad(text, source) {
+    const item = {
+      id: createId(),
+      source: String(source || 'Quasar Studio').slice(0, 200),
+      text: String(text || ''),
+      createdAt: Date.now()
+    };
+    scratchpadItems.unshift(item);
+    saveScratchpad();
+    renderScratchpad();
+    openScratchpad();
+    return item;
+  }
+
   window.QuasarApp = Object.freeze({
     refreshProfile: refreshServerProfile,
     publishAgentChat,
+    saveToScratchpad: saveStudioToScratchpad,
     reloadServerData: () => loadServerData()
   });
   window.QuasarCodeReview = (prompt) => sendMessage(String(prompt || ''), { attachment: null, attachments: [], codeReview: true });
@@ -14433,7 +14450,8 @@ body{display:grid;place-items:center;padding:24px}
     '/index.html', '/manifest.json', '/sw.js', '/app.js', '/style.css',
     '/interface.css', '/legal.css', '/premium-dark.css', '/ui-polish.css',
     '/redesign.css', '/pwa.css', '/visual-polish.css', '/public/studio.css',
-    '/code-tools.js', '/code-studio.js', '/public/js/studio-nodes.js',
+    '/code-tools.js', '/code-studio.js', '/public/js/model-registry.js',
+    '/public/js/studio-blocks.js', '/public/js/studio-nodes.js',
     '/public/js/studio-engine.js', '/code-lab.js', '/icon.svg', '/icon-192.png', '/icon-512.png'
   ];
 
@@ -14570,7 +14588,7 @@ body{display:grid;place-items:center;padding:24px}
       || window.location.protocol === 'https:'
       || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
     if (!secureContext || !('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('/sw.js?v=41', { scope: '/' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=42', { scope: '/' }).catch(() => {});
   }
 
   if (document.readyState === 'complete') registerServiceWorker();
