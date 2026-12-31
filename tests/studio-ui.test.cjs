@@ -198,3 +198,30 @@ test('runtime errors distinguish token and plan limits from provider overload', 
   const provider = translate({ code: 'WORKFLOW_AGENT_ERROR', status: 429, message: 'Upstream rate limit' });
   assert.match(provider.message, /провайдер/i);
 });
+
+test('studio touch UX helpers enforce zoom bounds and wire geometry', () => {
+  const context = {};
+  vm.createContext(context);
+  const source = [
+    extractFunction(engineSource, 'clampZoom'),
+    extractFunction(engineSource, 'wireGeometry')
+  ].join('\n');
+  vm.runInContext(`${source}\nthis.clampZoom = clampZoom; this.wireGeometry = wireGeometry;`, context);
+  assert.equal(context.clampZoom(0.1), 0.35);
+  assert.equal(context.clampZoom(3), 2);
+  const geometry = context.wireGeometry({ x: 0, y: 0 }, { x: 100, y: 100 });
+  assert.match(geometry.d, /M 0 0/);
+  assert.ok(Number.isFinite(geometry.midX));
+  assert.ok(Number.isFinite(geometry.midY));
+});
+
+test('studio touch UX assets are present and service worker cache is bumped', () => {
+  assert.match(engineSource, /pointerCache/);
+  assert.match(engineSource, /studio-block-catalog/);
+  assert.match(engineSource, /studio-quick-run/);
+  assert.match(engineSource, /autoLayout/);
+  assert.match(engineSource, /fitGraph/);
+  assert.match(engineSource, /temperature/);
+  assert.match(swSource, /quasar-shell-v43/);
+  assert.doesNotMatch(swSource, /quasar-shell-v42/);
+});

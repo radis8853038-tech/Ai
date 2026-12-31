@@ -277,3 +277,17 @@ test('condition blocks execute only the selected branch', async () => {
   assert.equal(result.output, 'yes да');
   assert.ok(events.some((event) => event.nodeId === 'no' && event.status === 'skipped'));
 });
+
+test('agent temperature is forwarded to the upstream request', async () => {
+  const value = graph();
+  value.nodes[1].config.temperature = 0.2;
+  let captured;
+  await runWorkflow(value, 'test', {
+    runAgent: async (request) => {
+      captured = request;
+      return { text: 'answer', usage: { total_tokens: 10 } };
+    },
+    searchWeb: async () => ({ results: [] })
+  });
+  assert.equal(captured.temperature, 0.2);
+});

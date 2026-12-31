@@ -594,6 +594,8 @@ async function runWorkflow(graphValue, inputValue, options = {}) {
         throw new WorkflowError('WORKFLOW_VISION_UNSUPPORTED', `${modelConfig.label} не поддерживает изображения. Выберите модель с Фото: Да или отключите вход изображения.`, 400, { nodeId: node.id, model });
       }
       const reasoningLevel = WORKFLOW_REASONING_LEVELS.has(config.reasoningLevel) ? config.reasoningLevel : 'off';
+      const parsedTemperature = Number(config.temperature ?? 0.65);
+      const temperature = Number.isFinite(parsedTemperature) ? Math.max(0, Math.min(2, parsedTemperature)) : 0.65;
       const maxTokens = Math.max(1, Math.min(WORKFLOW_LIMITS.maxAgentTokens, Math.floor(Number(config.maxTokens) || 800)));
       const requestedTokens = Math.floor(Number(config.maxTokens) || 800);
       if (requestedTokens > WORKFLOW_LIMITS.maxAgentTokens) {
@@ -620,6 +622,7 @@ async function runWorkflow(graphValue, inputValue, options = {}) {
           nodeId: node.id,
           model,
           reasoningLevel,
+          temperature,
           maxTokens,
           messages: [
             { role: 'system', content: systemPrompt },
