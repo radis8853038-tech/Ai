@@ -1494,15 +1494,22 @@
     setStatus('Черновик импортирован в проект');
   }
 
-  function exportProject() {
+  async function exportProject() {
     syncEditor();
-    if (window.JSZip) {
-      const zip = new window.JSZip();
-      state.files.forEach((file) => zip.file(file.name, file.content));
-      zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }).then((blob) => {
+    let JSZip = window.JSZip;
+    if (!JSZip && window.QuasarLazyLoad) {
+      try { JSZip = await window.QuasarLazyLoad.load('jszip'); } catch (error) {}
+    }
+    if (JSZip) {
+      try {
+        const zip = new JSZip();
+        state.files.forEach((file) => zip.file(file.name, file.content));
+        const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
         downloadBlob(blob, 'quasar-pro-project.zip');
         setStatus('Проект упакован локально');
-      }).catch(() => setStatus('Не удалось собрать ZIP', true));
+      } catch (error) {
+        setStatus('Не удалось собрать ZIP', true);
+      }
       return;
     }
     downloadBlob(new Blob([JSON.stringify({ files: state.files }, null, 2)], { type: 'application/json' }), 'quasar-pro-project.json');

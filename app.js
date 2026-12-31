@@ -6209,6 +6209,14 @@ body{display:grid;place-items:center;padding:24px}
     return wrapper;
   }
 
+  async function getJSZip() {
+    if (window.JSZip) return window.JSZip;
+    if (window.QuasarLazyLoad && typeof window.QuasarLazyLoad.load === 'function') {
+      return window.QuasarLazyLoad.load('jszip');
+    }
+    return null;
+  }
+
   async function downloadProjectZip(message) {
     const article = Array.from(refs.messageList.querySelectorAll('.message'))
       .find((element) => String(element.dataset.messageId) === String(message && message.id));
@@ -6217,12 +6225,14 @@ body{display:grid;place-items:center;padding:24px}
       showToast('В этом ответе нет достаточно файлов для проекта.', 'warning');
       return;
     }
-    if (!codeTools || !window.JSZip) {
+    if (!codeTools) {
       showToast('ZIP-библиотека ещё загружается. Попробуйте немного позже.', 'error');
       return;
     }
     try {
-      const zip = new window.JSZip();
+      const JSZip = await getJSZip();
+      if (!JSZip) throw new Error('JSZIP_UNAVAILABLE');
+      const zip = new JSZip();
       files.forEach((file) => zip.file(file.name, file.content));
       const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
       const id = String(message.id || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'answer';
@@ -6272,14 +6282,16 @@ body{display:grid;place-items:center;padding:24px}
 
   async function renderMermaidDiagram(container, source) {
     if (!container) return;
-    if (!window.mermaid || typeof window.mermaid.render !== 'function') {
-      container.textContent = 'Mermaid ещё загружается или недоступен.';
-      return;
-    }
+    container.textContent = 'Mermaid загружается…';
     try {
-      window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'dark' });
+      const mermaid = window.mermaid || (window.QuasarLazyLoad && await window.QuasarLazyLoad.load('mermaid'));
+      if (!mermaid || typeof mermaid.render !== 'function') {
+        container.textContent = 'Mermaid недоступен.';
+        return;
+      }
+      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'dark' });
       const id = `quasar-mermaid-${Date.now()}-${mermaidRenderId++}`;
-      const { svg } = await window.mermaid.render(id, source);
+      const { svg } = await mermaid.render(id, source);
       container.innerHTML = svg;
     } catch (error) {
       container.textContent = `Mermaid: ${String(error && error.message || error)}`;
@@ -7755,14 +7767,16 @@ body{display:grid;place-items:center;padding:24px}
 
   async function importLocalProject(file) {
     if (!file || localProjectImportBusy) return;
-    if (!codeTools || !window.JSZip) {
+    if (!codeTools) {
       showToast('ZIP-библиотека ещё загружается. Попробуйте немного позже.', 'error');
       return;
     }
     localProjectImportBusy = true;
     renderComposerState();
     try {
-      const result = await codeTools.readProjectArchive(file, window.JSZip);
+      const JSZip = await getJSZip();
+      if (!JSZip) throw new Error('JSZIP_UNAVAILABLE');
+      const result = await codeTools.readProjectArchive(file, JSZip);
       if (!result.files.length) throw new Error('EMPTY_PROJECT');
       const maximumCharacters = Math.floor(MESSAGE_INPUT_TOKEN_BUDGET * ANSWER_STATS_CHARACTERS_PER_TOKEN);
       pendingLocalProject = {
@@ -14452,7 +14466,7 @@ body{display:grid;place-items:center;padding:24px}
     '/redesign.css', '/pwa.css', '/visual-polish.css', '/public/studio.css',
     '/code-tools.js', '/code-studio.js', '/public/js/model-registry.js',
     '/public/js/studio-blocks.js', '/public/js/studio-nodes.js',
-    '/public/js/studio-engine.js', '/code-lab.js', '/icon.svg', '/icon-192.png', '/icon-512.png'
+    '/public/js/studio-engine.js', '/public/js/lazy-load.js', '/code-lab.js', '/icon.svg', '/icon-192.png', '/icon-512.png'
   ];
 
   function isIOS() {
@@ -14501,14 +14515,16 @@ body{display:grid;place-items:center;padding:24px}
 
   async function downloadAppPackage() {
     if (packageDownloadPending) return;
-    if (!window.JSZip) {
+    if (!window.JSZip && !window.QuasarLazyLoad) {
       openHint();
       return;
     }
     packageDownloadPending = true;
     if (installButton) installButton.disabled = true;
     try {
-      const zip = new window.JSZip();
+      const JSZip = window.JSZip || await window.QuasarLazyLoad.load('jszip');
+      if (!JSZip) throw new Error('JSZIP_UNAVAILABLE');
+      const zip = new JSZip();
       await Promise.all(appPackageFiles.map(async (path) => {
         const response = await fetch(path, { credentials: 'same-origin' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -14588,7 +14604,7 @@ body{display:grid;place-items:center;padding:24px}
       || window.location.protocol === 'https:'
       || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
     if (!secureContext || !('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('/sw.js?v=45', { scope: '/' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=46', { scope: '/' }).catch(() => {});
   }
 
   if (document.readyState === 'complete') registerServiceWorker();
