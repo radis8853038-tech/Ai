@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quasar-shell-v38';
+const CACHE_NAME = 'quasar-shell-v39';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
