@@ -10,6 +10,13 @@ const express = require('express');
 const Database = require('better-sqlite3');
 const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
+const {
+  WORKFLOW_MODELS,
+  WORKFLOW_LIMITS,
+  WorkflowError,
+  normalizeWorkflowGraph,
+  runWorkflow
+} = require('./workflows');
 
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -63,6 +70,8 @@ const FREE_TOKEN_POOL_INITIAL = 200000;
 const FREE_TOKEN_POOL_LOW_THRESHOLD = 30000;
 const FREE_IMAGE_TOKEN_COST = 1500;
 const FREE_TOKEN_FALLBACK_CHARACTERS_PER_TOKEN = 3.5;
+const WORKFLOW_WORKER_URL = String(process.env.WORKFLOW_WORKER_URL || 'https://myquasar.ru/v1/chat/completions').trim();
+const WORKFLOW_MAX_GRAPH_BYTES = 1024 * 1024;
 const EMAIL_EXISTS_MESSAGE = 'Аккаунт с этой почтой уже зарегистрирован. Пожалуйста, войдите в свой аккаунт.';
 const readerRequestLog = new Map();
 const PLANS = {
@@ -272,6 +281,16 @@ db.exec(`
     preferences_json TEXT NOT NULL DEFAULT '{}',
     updated_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS agent_workflows (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    graph_json TEXT NOT NULL,
+    is_published INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_agent_workflows_user_updated ON agent_workflows(user_id, updated_at);
 `);
 
 const userColumns = new Set(db.prepare('PRAGMA table_info(users)').all().map((column) => column.name));
@@ -956,6 +975,7 @@ function requireAuth(req, res, next) {
     return res.status(403).json({ error: { code: 'ACCOUNT_BANNED', message: 'Аккаунт заблокирован.' } });
   }
   req.user = user;
+  req.sessionToken = match[1].trim();
   req.sessionTokenHash = tokenHash;
   next();
 }
@@ -2184,6 +2204,395 @@ app.post('/api/workspace/sync', requireAuth, (req, res) => {
     updatedAt
   );
   res.json({ status: 'ok', ...next, updatedAt });
+});
+
+function workflowHasAgent(graph) {
+  return Boolean(graph && Array.isArray(graph.nodes) && graph.nodes.some((node) => node && node.type === 'agent'));
+}
+
+function beginWorkflowBilling(user, graph) {
+  const initialContext = ensureUsage(user);
+  if (!workflowHasAgent(graph)) return { plan: initialContext.plan.id, chargedRequests: 0 };
+  if (initialContext.plan.id === 'free') {
+    if (Number(initialContext.user.free_limit_blocked) || getFreeTokenPool(initialContext.user.id) <= 0) {
+      throw new WorkflowError('FREE_TOKEN_POOL_EXHAUSTED', 'Бесплатный пакет токенов исчерпан.', 429);
+    }
+    return { plan: 'free', chargedRequests: 0 };
+  }
+  return db.transaction(() => {
+    const context = ensureUsage(user);
+    const used = Math.max(0, Number(context.usage.general) || 0);
+    if (used + 2 > context.plan.limits.general) {
+      throw new WorkflowError('WORKFLOW_LIMIT_EXCEEDED', 'Дневной лимит тарифа недостаточен для агентного запуска.', 429, {
+        key: 'general', limit: context.plan.limits.general, used, requested: 2
+      });
+    }
+    const nextUsage = { ...context.usage, general: used + 2 };
+    db.prepare(`
+      UPDATE usage SET general = ?, usage_date = ?, reset_at = ? WHERE user_id = ?
+    `).run(nextUsage.general, nextUsage.usage_date, nextUsage.reset_at || null, context.user.id);
+    syncSubscriptionLimit({ user: context.user, plan: context.plan, usage: nextUsage });
+    return { plan: context.plan.id, chargedRequests: 2, userId: context.user.id, usageDate: context.usage.usage_date };
+  })();
+}
+
+function refundWorkflowBilling(billing) {
+  if (!billing || billing.plan === 'free' || !billing.chargedRequests) return;
+  db.transaction(() => {
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(billing.userId);
+    if (!user) return;
+    const context = ensureUsage(user);
+    if (context.plan.id !== billing.plan || context.usage.usage_date !== billing.usageDate) return;
+    const general = Math.max(0, (Number(context.usage.general) || 0) - billing.chargedRequests);
+    const nextUsage = { ...context.usage, general };
+    db.prepare(`
+      UPDATE usage SET general = ?, usage_date = ?, reset_at = ? WHERE user_id = ?
+    `).run(general, nextUsage.usage_date, nextUsage.reset_at || null, user.id);
+    syncSubscriptionLimit({ user, plan: context.plan, usage: nextUsage });
+  })();
+}
+
+function reserveWorkflowTokens(userId, amount) {
+  return db.transaction(() => {
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+    if (!user) throw new WorkflowError('UNAUTHORIZED', 'Аккаунт не найден.', 401);
+    const context = ensureUsage(user);
+    if (context.plan.id !== 'free') return null;
+    const pool = getFreeTokenPool(userId);
+    if (Number(user.free_limit_blocked) || pool < amount) {
+      throw new WorkflowError('FREE_TOKEN_POOL_EXHAUSTED', 'Недостаточно бесплатных токенов для этого шага.', 429, {
+        key: 'free_token_pool', limit: pool, requested: amount
+      });
+    }
+    db.prepare('UPDATE subscriptions_and_limits SET free_token_pool = ?, updated_at = ? WHERE user_id = ?')
+      .run(pool - amount, Date.now(), userId);
+    return { userId, amount };
+  })();
+}
+
+function settleWorkflowTokens(reservation, actualTokens, meta = {}) {
+  if (!reservation) return;
+  const actual = Math.max(0, Math.floor(Number(actualTokens) || 0));
+  db.transaction(() => {
+    const pool = getFreeTokenPool(reservation.userId);
+    if (meta.status === 'error' || actual <= 0) {
+      db.prepare('UPDATE subscriptions_and_limits SET free_token_pool = ?, updated_at = ? WHERE user_id = ?')
+        .run(pool + reservation.amount, Date.now(), reservation.userId);
+      return;
+    }
+    if (actual <= reservation.amount) {
+      db.prepare('UPDATE subscriptions_and_limits SET free_token_pool = ?, updated_at = ? WHERE user_id = ?')
+        .run(pool + reservation.amount - actual, Date.now(), reservation.userId);
+      return;
+    }
+    const extra = actual - reservation.amount;
+    if (pool < extra) {
+      throw new WorkflowError('FREE_TOKEN_POOL_EXHAUSTED', 'Недостаточно бесплатных токенов для фактического использования.', 429, {
+        key: 'free_token_pool', limit: pool, requested: extra
+      });
+    }
+    db.prepare('UPDATE subscriptions_and_limits SET free_token_pool = ?, updated_at = ? WHERE user_id = ?')
+      .run(pool - extra, Date.now(), reservation.userId);
+  })();
+}
+
+function workflowRowPayload(row) {
+  return {
+    id: Number(row.id),
+    title: row.title,
+    graph: parseJson(row.graph_json, { nodes: [], edges: [] }),
+    isPublished: Boolean(row.is_published),
+    createdAt: Number(row.created_at) || Date.now(),
+    updatedAt: Number(row.updated_at) || Date.now()
+  };
+}
+
+function getOwnedWorkflow(userId, id) {
+  const workflowId = Number(id);
+  if (!Number.isSafeInteger(workflowId) || workflowId <= 0) return null;
+  return db.prepare('SELECT * FROM agent_workflows WHERE id = ? AND user_id = ?').get(workflowId, userId) || null;
+}
+
+function workflowGraphFromRequest(body) {
+  const graph = body && body.graph !== undefined ? body.graph : body && body.workflow && body.workflow.graph;
+  const normalized = normalizeWorkflowGraph(graph);
+  const serialized = JSON.stringify(normalized);
+  if (Buffer.byteLength(serialized, 'utf8') > WORKFLOW_MAX_GRAPH_BYTES) {
+    throw new WorkflowError('WORKFLOW_GRAPH_TOO_LARGE', 'Граф слишком большой.', 413);
+  }
+  return { graph: normalized, serialized };
+}
+
+function parseWorkflowAgentResponse(raw) {
+  let text = '';
+  let usage = null;
+  const source = String(raw || '');
+  const blocks = source.split(/\r?\n\r?\n|\r\r/);
+  for (const block of blocks) {
+    const data = block.split(/\r?\n|\r/).filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).join('\n');
+    if (!data || data === '[DONE]') continue;
+    let payload;
+    try { payload = JSON.parse(data); } catch { continue; }
+    if (payload && payload.usage && typeof payload.usage === 'object') usage = payload.usage;
+    const choices = payload && Array.isArray(payload.choices) ? payload.choices : [];
+    for (const choice of choices) {
+      const delta = choice && (choice.delta || choice.message);
+      if (!delta) continue;
+      if (typeof delta.content === 'string') text += delta.content;
+      else if (Array.isArray(delta.content)) {
+        text += delta.content.map((part) => part && typeof part.text === 'string' ? part.text : '').join('');
+      }
+    }
+  }
+  if (!text) {
+    try {
+      const payload = JSON.parse(source);
+      const content = payload && payload.choices && payload.choices[0] && payload.choices[0].message && payload.choices[0].message.content;
+      if (typeof content === 'string') text = content;
+      if (payload && payload.usage && typeof payload.usage === 'object') usage = payload.usage;
+    } catch {}
+  }
+  return { text, usage };
+}
+
+async function fetchWorkflowWorker(url, options, timeoutMs = 60000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(1, timeoutMs));
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    const raw = await response.text();
+    return { response, raw };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function requestWorkflowAgent({ model, reasoningLevel, maxTokens, messages }, req, { timeoutMs = 60000 } = {}) {
+  if (!GATEWAY_API_KEY) throw new WorkflowError('WORKFLOW_AGENT_UNAVAILABLE', 'Сервис агентных моделей не настроен.', 503);
+  let url;
+  try { url = new URL(WORKFLOW_WORKER_URL); } catch {
+    throw new WorkflowError('WORKFLOW_AGENT_UNAVAILABLE', 'Сервис агентных моделей не настроен.', 503);
+  }
+  if (url.protocol !== 'https:') throw new WorkflowError('WORKFLOW_AGENT_UNAVAILABLE', 'Сервис агентных моделей не настроен.', 503);
+  const { response, raw } = await fetchWorkflowWorker(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      Authorization: `Bearer ${req.sessionToken}`,
+      'X-Gateway-Key': GATEWAY_API_KEY,
+      'X-Quasar-Workflow': '1',
+      Origin: 'https://myquasar.ru'
+    },
+    body: JSON.stringify({
+      workflowRun: true,
+      workflowModel: model,
+      model,
+      messages,
+      reasoningLevel,
+      max_tokens: maxTokens,
+      stream: true
+    })
+  }, timeoutMs);
+  if (!response.ok) {
+    let message = 'Не удалось получить ответ модели.';
+    try {
+      const data = JSON.parse(raw);
+      if (data && data.error && typeof data.error.message === 'string') message = data.error.message.slice(0, 300);
+    } catch {}
+    throw new WorkflowError('WORKFLOW_AGENT_ERROR', message, response.status || 502);
+  }
+  return parseWorkflowAgentResponse(raw);
+}
+
+async function requestWorkflowSearch(query, req, timeoutMs = 15000) {
+  let url;
+  try { url = new URL(WORKFLOW_WORKER_URL); } catch {
+    throw new WorkflowError('WORKFLOW_SEARCH_UNAVAILABLE', 'Поиск не настроен.', 503);
+  }
+  if (url.protocol !== 'https:') throw new WorkflowError('WORKFLOW_SEARCH_UNAVAILABLE', 'Поиск не настроен.', 503);
+  const { response, raw } = await fetchWorkflowWorker(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      Authorization: `Bearer ${req.sessionToken}`,
+      Origin: 'https://myquasar.ru'
+    },
+    body: JSON.stringify({ action: 'webSearch', query })
+  }, timeoutMs);
+  let data = null;
+  try { data = JSON.parse(raw); } catch {}
+  if (!response.ok || !data || !Array.isArray(data.results)) {
+    throw new WorkflowError('WORKFLOW_SEARCH_FAILED', 'Поиск не выполнен.', response.status || 502);
+  }
+  return data;
+}
+
+app.post('/api/workflows/run', requireAuth, asyncRoute(async (req, res) => {
+  const body = objectValue(req.body) || {};
+  let graph;
+  if (body.workflowId !== undefined) {
+    const row = getOwnedWorkflow(req.user.id, body.workflowId);
+    if (!row) throw new WorkflowError('WORKFLOW_NOT_FOUND', 'Агентный workflow не найден.', 404);
+    graph = parseJson(row.graph_json, null);
+  } else {
+    graph = body.graph;
+  }
+  const normalized = normalizeWorkflowGraph(graph);
+  const input = String(body.input ?? body.text ?? '').slice(0, WORKFLOW_LIMITS.maxInputCharacters);
+  const billing = beginWorkflowBilling(req.user, normalized);
+  let billingCompleted = false;
+  const deadline = Date.now() + WORKFLOW_LIMITS.timeoutMs;
+  res.status(200);
+  res.set({
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no'
+  });
+  res.flushHeaders();
+  let closed = false;
+  res.on('close', () => { closed = true; });
+  const send = (event) => {
+    if (closed || res.writableEnded) return;
+    const safeEvent = event.type === 'done'
+      ? { type: 'done', output: event.output, usage: event.usage, steps: event.steps }
+      : event;
+    res.write(`event: ${safeEvent.type}\ndata: ${JSON.stringify(safeEvent)}\n\n`);
+  };
+  try {
+    const plan = resolveUserPlan(req.user).plan.id;
+    const readerBudget = Math.min(READER_MAX_CHARACTERS, READER_BUDGET_CHARACTERS[plan] || READER_BUDGET_CHARACTERS.free);
+    const result = await runWorkflow(normalized, input, {
+      onEvent: send,
+      deadline,
+      runAgent: (agent) => requestWorkflowAgent(agent, req, { timeoutMs: Math.max(1, deadline - Date.now()) }),
+      searchWeb: (query) => requestWorkflowSearch(query, req, Math.min(15000, Math.max(1, deadline - Date.now()))),
+      readUrl: async (url) => fetchReaderPage(url, readerBudget),
+      reserveTokens: (amount) => reserveWorkflowTokens(req.user.id, amount),
+      settleTokens: (reservation, tokens, meta) => settleWorkflowTokens(reservation, tokens, meta)
+    });
+    if (!String(result.output || '').trim()) {
+      throw new WorkflowError('WORKFLOW_EMPTY_RESPONSE', 'Агент вернул пустой финальный ответ.', 502);
+    }
+    billingCompleted = true;
+  } catch (error) {
+    if (!billingCompleted) {
+      try { refundWorkflowBilling(billing); } catch (refundError) {}
+    }
+    const status = Number(error.status || error.statusCode) || 500;
+    send({
+      type: 'error',
+      error: {
+        code: error.code || 'WORKFLOW_FAILED',
+        message: status >= 500 ? 'Внутренняя ошибка агентного запуска.' : String(error.message || 'Ошибка запуска.').slice(0, 500),
+        status
+      }
+    });
+  } finally {
+    if (!res.writableEnded) res.end();
+  }
+}));
+
+app.get('/api/workflows/models', requireAuth, (req, res) => {
+  res.json({ models: WORKFLOW_MODELS, limits: WORKFLOW_LIMITS });
+});
+
+app.get('/api/workflows', requireAuth, (req, res) => {
+  const rows = db.prepare('SELECT * FROM agent_workflows WHERE user_id = ? ORDER BY updated_at DESC').all(req.user.id);
+  res.json({ workflows: rows.map(workflowRowPayload) });
+});
+
+app.post('/api/workflows', requireAuth, (req, res) => {
+  const body = objectValue(req.body) || {};
+  const title = String(body.title || 'Мой агент').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Мой агент';
+  const { graph, serialized } = workflowGraphFromRequest(body);
+  const now = Date.now();
+  let id = body.id === undefined || body.id === null ? null : Number(body.id);
+  let isPublished = body.isPublished === true ? 1 : 0;
+  if (id !== null) {
+    const existing = getOwnedWorkflow(req.user.id, id);
+    if (!existing) throw new WorkflowError('WORKFLOW_NOT_FOUND', 'Агентный workflow не найден.', 404);
+    if (body.isPublished === undefined) isPublished = existing.is_published ? 1 : 0;
+    db.prepare(`
+      UPDATE agent_workflows SET title = ?, graph_json = ?, is_published = ?, updated_at = ? WHERE id = ? AND user_id = ?
+    `).run(title, serialized, isPublished, now, id, req.user.id);
+  } else {
+    const result = db.prepare(`
+      INSERT INTO agent_workflows (user_id, title, graph_json, is_published, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(req.user.id, title, serialized, isPublished, now, now);
+    id = Number(result.lastInsertRowid);
+  }
+  res.status(200).json({ workflow: workflowRowPayload(getOwnedWorkflow(req.user.id, id)) });
+});
+
+app.get('/api/workflows/:id', requireAuth, (req, res) => {
+  const row = getOwnedWorkflow(req.user.id, req.params.id);
+  if (!row) throw new WorkflowError('WORKFLOW_NOT_FOUND', 'Агентный workflow не найден.', 404);
+  res.json({ workflow: workflowRowPayload(row) });
+});
+
+app.put('/api/workflows/:id', requireAuth, (req, res) => {
+  const row = getOwnedWorkflow(req.user.id, req.params.id);
+  if (!row) throw new WorkflowError('WORKFLOW_NOT_FOUND', 'Агентный workflow не найден.', 404);
+  const body = objectValue(req.body) || {};
+  const title = String(body.title || row.title).replace(/\s+/g, ' ').trim().slice(0, 200) || row.title;
+  const { serialized } = workflowGraphFromRequest(body);
+  const isPublished = body.isPublished === undefined ? Boolean(row.is_published) : body.isPublished === true;
+  db.prepare(`
+    UPDATE agent_workflows SET title = ?, graph_json = ?, is_published = ?, updated_at = ? WHERE id = ? AND user_id = ?
+  `).run(title, serialized, isPublished ? 1 : 0, Date.now(), row.id, req.user.id);
+  res.json({ workflow: workflowRowPayload(getOwnedWorkflow(req.user.id, row.id)) });
+});
+
+app.delete('/api/workflows/:id', requireAuth, (req, res) => {
+  const row = getOwnedWorkflow(req.user.id, req.params.id);
+  if (!row) throw new WorkflowError('WORKFLOW_NOT_FOUND', 'Агентный workflow не найден.', 404);
+  db.prepare('DELETE FROM agent_workflows WHERE id = ? AND user_id = ?').run(row.id, req.user.id);
+  res.json({ status: 'ok' });
+});
+
+app.post('/api/workflows/:id/publish', requireAuth, (req, res) => {
+  const row = getOwnedWorkflow(req.user.id, req.params.id);
+  if (!row) throw new WorkflowError('WORKFLOW_NOT_FOUND', 'Агентный workflow не найден.', 404);
+  const graph = normalizeWorkflowGraph(parseJson(row.graph_json, null));
+  const now = Date.now();
+  const chatId = `agent-${row.id}`;
+  const existing = db.prepare('SELECT * FROM chats WHERE user_id = ? AND id = ?').get(req.user.id, chatId);
+  const previous = existing ? parseJson(existing.payload, {}) : {};
+  const title = row.title || 'Мой агент';
+  const payload = {
+    ...previous,
+    id: chatId,
+    title,
+    titleManual: true,
+    createdAt: existing ? Number(existing.created_at) || now : now,
+    updatedAt: now,
+    pinned: false,
+    favorite: false,
+    projectId: null,
+    messages: previous.messages || [],
+    agentWorkflowId: row.id,
+    agentWorkflow: graph
+  };
+  db.transaction(() => {
+    db.prepare('UPDATE agent_workflows SET is_published = 1, updated_at = ? WHERE id = ? AND user_id = ?').run(now, row.id, req.user.id);
+    db.prepare(`
+      INSERT INTO chats (
+        user_id, id, payload, created_at, updated_at, title, title_manual, pinned, favorite,
+        project_id, mode, selected_model
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, id) DO UPDATE SET
+        payload = excluded.payload, updated_at = excluded.updated_at, title = excluded.title,
+        title_manual = excluded.title_manual, project_id = excluded.project_id
+    `).run(
+      req.user.id, chatId, JSON.stringify(payload), payload.createdAt, now, title, 1, 0, 0, null, 'quick', 'v1'
+    );
+  })();
+  const chat = listChats(req.user.id).find((item) => item.id === chatId);
+  res.json({ workflow: workflowRowPayload(getOwnedWorkflow(req.user.id, row.id)), chat });
 });
 
 app.post('/api/reader/fetch', requireAuth, asyncRoute(async (req, res) => {

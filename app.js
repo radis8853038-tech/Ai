@@ -2455,6 +2455,28 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     return { siteStatus, siteRequested: requested, siteSources: sources, siteErrors: errors, connectionError };
   }
 
+  function hasAgentWorkflow(chat) {
+    return Boolean(chat && (chat.agentWorkflowId || chat.agentWorkflow));
+  }
+
+  function normalizeAgentWorkflow(value) {
+    if (!value || typeof value !== 'object' || !Array.isArray(value.nodes) || !Array.isArray(value.edges)) return null;
+    try {
+      const serialized = JSON.stringify(value);
+      if (serialized.length > 1024 * 1024) return null;
+      const graph = JSON.parse(serialized);
+      if (graph.nodes.length > 20 || graph.edges.length > 40) return null;
+      return { nodes: graph.nodes, edges: graph.edges };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function normalizeAgentWorkflowId(value) {
+    const id = Number(value);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  }
+
   function normalizeChats(value) {
     if (!Array.isArray(value)) return [];
     return value
@@ -2467,6 +2489,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         updatedAt: Number(chat.updatedAt) || Date.now(),
         pinned: chat.pinned === true,
         projectId: typeof chat.projectId === 'string' && chat.projectId ? chat.projectId : null,
+        agentWorkflowId: normalizeAgentWorkflowId(chat.agentWorkflowId),
+        agentWorkflow: normalizeAgentWorkflow(chat.agentWorkflow),
         feedbackSignal: chat.feedbackSignal && typeof chat.feedbackSignal === 'object' ? chat.feedbackSignal : null,
         messages: chat.messages
           .filter((message) => message && (message.role === 'user' || message.role === 'assistant'))
@@ -10474,6 +10498,228 @@ body{display:grid;place-items:center;padding:24px}
     return { assistantMessage, state, error: requestError };
   }
 
+  function createWorkflowEventParser(onEvent) {
+    let buffer = '';
+    const parseBlock = (block) => {
+      const lines = String(block || '').replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
+      const data = lines
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).replace(/^ /, ''))
+        .join('\n');
+      if (!data || data.trim() === '[DONE]') return;
+      let payload;
+      try { payload = JSON.parse(data); } catch (error) {
+        throw new Error('Сервер передал повреждённый SSE-поток. Попробуйте повторить запрос.');
+      }
+      const eventName = (lines.find((line) => line.startsWith('event:')) || '').slice(6).trim() || (payload && payload.type) || 'message';
+      onEvent(eventName, payload);
+    };
+    return {
+      push(chunk) {
+        buffer += String(chunk || '').replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+        let boundary = buffer.indexOf('\n\n');
+        while (boundary !== -1) {
+          const block = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          parseBlock(block);
+          boundary = buffer.indexOf('\n\n');
+        }
+      },
+      flush() {
+        if (buffer.trim()) parseBlock(buffer);
+        buffer = '';
+      }
+    };
+  }
+
+  async function consumeWorkflowResponse(response, state, controller) {
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('application/json')) {
+      const payload = await response.json();
+      if (payload && payload.error) {
+        const error = new Error(payload.error.message || 'Ошибка запуска агента.');
+        error.serverMessage = error.message;
+        error.code = payload.error.code || 'WORKFLOW_FAILED';
+        error.status = Number(payload.error.status) || response.status;
+        throw error;
+      }
+      if (payload && typeof payload.output === 'string') appendContent(state, payload.output);
+      state.workflowDone = true;
+      state.workflowUsage = payload && payload.usage ? payload.usage : null;
+      return;
+    }
+    if (!response.body) throw new Error('Браузер не получил поток ответа');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const parser = createWorkflowEventParser((eventName, payload) => {
+      if (eventName === 'node') {
+        if (!Array.isArray(state.workflowEvents)) state.workflowEvents = [];
+        state.workflowEvents.push(payload);
+        return;
+      }
+      if (eventName === 'done') {
+        state.workflowDone = true;
+        state.workflowUsage = payload && payload.usage ? payload.usage : null;
+        if (payload && typeof payload.output === 'string') appendContent(state, payload.output);
+        state.finishReason = 'stop';
+        return;
+      }
+      if (eventName === 'error') {
+        const details = payload && payload.error && typeof payload.error === 'object' ? payload.error : {};
+        const message = details.message || 'Ошибка запуска агента.';
+        const error = new Error(message);
+        error.serverMessage = message;
+        error.code = details.code || 'WORKFLOW_FAILED';
+        error.status = Number(details.status) || null;
+        throw error;
+      }
+    });
+    while (true) {
+      const { done, value } = await withStreamTimeout(reader.read(), controller, 125000);
+      if (done) break;
+      if (value && value.byteLength) parser.push(decoder.decode(value, { stream: true }));
+    }
+    parser.push(decoder.decode());
+    parser.flush();
+    if (!state.workflowDone) {
+      const error = new Error('EMPTY_RESPONSE');
+      error.code = 'WORKFLOW_EMPTY_RESPONSE';
+      throw error;
+    }
+  }
+
+  async function requestAgentWorkflow(chat, userMessage, {
+    requestStartedPerf = performance.now(),
+    requestStartedAt = Date.now()
+  } = {}) {
+    if (!requireAuth()) return;
+    if (!isServerAuthenticated()) {
+      showToast('Для запуска агента войдите в серверный аккаунт.', 'warning');
+      return;
+    }
+    if (!acquireRequestLock()) return;
+    if (requestErrorToast) {
+      requestErrorToast();
+      requestErrorToast = null;
+    }
+    const assistantMessage = {
+      id: createId(),
+      role: 'assistant',
+      content: '',
+      errorText: '',
+      reasoning: '',
+      createdAt: Date.now(),
+      reasoningDuration: 0,
+      generationMode: 'Quasar Agent',
+      generationStartedAt: 0,
+      generationDuration: 0,
+      feedback: null,
+      finishReason: null,
+      mode: 'quick',
+      reasoningLevel: 'off',
+      selectedModel: 'v1',
+      language: currentLanguage,
+      model: QUASAR_MODEL_FLASH,
+      continuationInThink: false,
+      thinkingOpen: false,
+      siteStatus: 'idle',
+      siteRequested: [],
+      siteSources: [],
+      siteErrors: [],
+      connectionError: null,
+      variants: [],
+      activeVariantIndex: 0,
+      attachment: null,
+      attachments: []
+    };
+    chat.messages.push(assistantMessage);
+    chat.updatedAt = Date.now();
+    const state = createStreamState(chat, assistantMessage, false, false);
+    state.requestStartedPerf = requestStartedPerf;
+    state.requestStartedAt = requestStartedAt;
+    state.requestMessages = [{ role: 'user', content: userMessage.content || '' }];
+    const controller = new AbortController();
+    const generationStartedAt = Date.now();
+    isGenerating = true;
+    activeController = controller;
+    activeGeneration = { chatId: chat.id, messageId: assistantMessage.id, controller, state, startedAt: generationStartedAt, continuation: false, retryStatus: null };
+    assistantMessage.generationStartedAt = generationStartedAt;
+    saveChats();
+    renderAll();
+    thinkingTimer = setInterval(updateThinkingTimers, 250);
+    let requestError = null;
+    try {
+      const fileContext = (userMessage.attachments || [])
+        .filter((item) => item && item.type === 'file' && item.text)
+        .map((item) => `\n\n[FILE: ${item.name || 'attachment'}]\n${item.text}`)
+        .join('')
+        .slice(0, 6000);
+      const input = `${userMessage.content || ''}${fileContext}`.slice(0, 12000);
+      const response = await fetch('/api/workflows/run', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+          Authorization: `Bearer ${serverToken}`
+        },
+        body: JSON.stringify({
+          workflowId: chat.agentWorkflowId || undefined,
+          graph: chat.agentWorkflowId ? undefined : chat.agentWorkflow,
+          input
+        }),
+        signal: controller.signal,
+        credentials: 'same-origin',
+        cache: 'no-store'
+      });
+      if (!response.ok) throw await createHttpError(response, controller);
+      await consumeWorkflowResponse(response, state, controller);
+      if (!state.content) {
+        const error = new Error('EMPTY_RESPONSE');
+        error.code = 'WORKFLOW_EMPTY_RESPONSE';
+        throw error;
+      }
+      playCompletionSound();
+      chat.feedbackSignal = null;
+      chat.updatedAt = Date.now();
+      saveChats();
+      if (window.QuasarApp && typeof window.QuasarApp.refreshProfile === 'function') window.QuasarApp.refreshProfile().catch(() => {});
+    } catch (error) {
+      requestError = error;
+      finalizeStream(state);
+      const isAbort = error.name === 'AbortError' || controller.signal.aborted;
+      if (isAbort && !state.content) {
+        chat.messages = chat.messages.filter((message) => message.id !== assistantMessage.id);
+        showToast('Запуск агента остановлен.', 'info');
+      } else {
+        const serverMessage = error.serverMessage || (error.code === 'WORKFLOW_EMPTY_RESPONSE' || error.message === 'EMPTY_RESPONSE'
+          ? 'Агент вернул пустой ответ. Попробуйте запустить его ещё раз.'
+          : 'Не удалось выполнить агента. Попробуйте ещё раз.');
+        assistantMessage.errorText = serverMessage;
+        assistantMessage.connectionError = serializeConnectionError(error);
+        if (error.status) showRequestError(error);
+        else showToast(serverMessage, 'error');
+      }
+      chat.updatedAt = Date.now();
+      saveChats();
+    } finally {
+      releaseRequestLock();
+      if (activeGeneration && activeGeneration.controller === controller) {
+        cancelScheduledStreamRender();
+        if (assistantMessage.generationStartedAt) assistantMessage.generationDuration = Date.now() - assistantMessage.generationStartedAt;
+        isGenerating = false;
+        activeController = null;
+        activeGeneration = null;
+        if (thinkingTimer) clearInterval(thinkingTimer);
+        thinkingTimer = null;
+        stopThinkingStatus();
+        messageElementCache = new WeakMap();
+        saveChats();
+        renderAll();
+      }
+    }
+    return { assistantMessage, state, error: requestError };
+  }
+
   async function continueAssistantMessage(message) {
     if (isGenerating || !message || message.role !== 'assistant' || message.finishReason !== 'length') return;
     const chat = getActiveChat();
@@ -10482,6 +10728,15 @@ body{display:grid;place-items:center;padding:24px}
     const previousUserMessage = messageIndex > 0
       ? chat.messages.slice(0, messageIndex).reverse().find((item) => item.role === 'user')
       : null;
+    if (hasAgentWorkflow(chat)) {
+      if (!previousUserMessage) return;
+      chat.messages = chat.messages.filter((item) => item.id !== message.id);
+      chat.updatedAt = Date.now();
+      saveChats();
+      renderAll();
+      await requestAgentWorkflow(chat, previousUserMessage);
+      return;
+    }
     const sourceMetadata = [
       ...(Array.isArray(message.siteRequested) ? message.siteRequested : []),
       ...(Array.isArray(message.siteSources) ? message.siteSources : []),
@@ -10518,15 +10773,20 @@ body{display:grid;place-items:center;padding:24px}
       showToast('Этот запрос уже устарел. Отправьте сообщение заново.', 'warning');
       return;
     }
-    if (!checkDailyLimits(currentMode, selectedModel) || !checkRequestRateLimits()) return;
+    const agentWorkflowChat = hasAgentWorkflow(chat);
+    if (!agentWorkflowChat && (!checkDailyLimits(currentMode, selectedModel) || !checkRequestRateLimits())) return;
     chat.messages.splice(userIndex + 1);
     chat.updatedAt = Date.now();
-    recordRequestTimestamp();
+    if (!agentWorkflowChat) recordRequestTimestamp();
     if (activeChatId !== chat.id) {
       activeChatId = chat.id;
       saveChats();
       renderAll();
       closeMobileSidebar();
+    }
+    if (agentWorkflowChat) {
+      requestAgentWorkflow(chat, chat.messages[userIndex]);
+      return;
     }
     requestAssistant(chat);
   }
@@ -10623,6 +10883,12 @@ body{display:grid;place-items:center;padding:24px}
       return;
     }
     if (!requireAuth()) return;
+    const previousChat = getActiveChat();
+    const isAgentWorkflowChat = hasAgentWorkflow(previousChat);
+    if (isAgentWorkflowChat && !isServerAuthenticated()) {
+      showToast('Для запуска агента войдите в серверный аккаунт.', 'warning');
+      return;
+    }
     const hasOverride = typeof textOverride === 'string';
     const localProjectContext = hasOverride ? (options.localProjectContext || null) : pendingLocalProject;
     let text = (hasOverride ? textOverride : refs.messageInput.value).trim();
@@ -10631,6 +10897,10 @@ body{display:grid;place-items:center;padding:24px}
     const attachment = attachments[0] || null;
     const imageAttachments = attachments.filter((item) => item && item.type === 'image');
     const isRegeneration = Boolean(options.regeneration);
+    if (isAgentWorkflowChat && imageAttachments.length) {
+      showToast('В агентном чате MVP поддерживаются текстовые вложения.', 'warning');
+      return;
+    }
     if (!text && !attachments.length && !localProjectContext) {
       if (!hasOverride) showToast('Введите сообщение.', 'warning');
       return;
@@ -10662,23 +10932,24 @@ body{display:grid;place-items:center;padding:24px}
       return;
     }
     resetUsageIfNeeded();
-    if (!checkDailyLimits() || !checkRequestRateLimits()) return;
+    if (!isAgentWorkflowChat && (!checkDailyLimits() || !checkRequestRateLimits())) return;
     const plan = getPlan();
-    if (imageAttachments.length && !isRegeneration && !plan.unlimited && !isFreeTokenPoolAccount()
+    if (!isAgentWorkflowChat && imageAttachments.length && !isRegeneration && !plan.unlimited && !isFreeTokenPoolAccount()
       && ((Number(usage.uploads) || 0) + imageAttachments.length > plan.uploadLimit || isFreeUploadCapsExceeded(imageAttachments.length))) {
       releaseRequestLock();
       showUploadLimitExceeded();
       return;
     }
-    recordRequestTimestamp();
     let uploadEventTimestamps = [];
-    if (imageAttachments.length && !isRegeneration) {
-      if (!isServerAuthenticated()) usage.uploads = (Number(usage.uploads) || 0) + imageAttachments.length;
-      recordUploadEvents(imageAttachments.length);
-      uploadEventTimestamps = uploadEvents.slice(-imageAttachments.length);
-      saveUsage();
+    if (!isAgentWorkflowChat) {
+      recordRequestTimestamp();
+      if (imageAttachments.length && !isRegeneration) {
+        if (!isServerAuthenticated()) usage.uploads = (Number(usage.uploads) || 0) + imageAttachments.length;
+        recordUploadEvents(imageAttachments.length);
+        uploadEventTimestamps = uploadEvents.slice(-imageAttachments.length);
+        saveUsage();
+      }
     }
-    const previousChat = getActiveChat();
     if (!hasOverride && (!previousChat || previousChat.messages.length === 0) && !refs.welcomeScreen.hidden) {
       welcomeExitPending = true;
     }
@@ -10728,6 +10999,9 @@ body{display:grid;place-items:center;padding:24px}
     saveChats();
     renderAll();
     if (firstUserMessage) queueChatTitleAnimation(chat.id);
+    if (isAgentWorkflowChat) {
+      return await requestAgentWorkflow(chat, userMessage, { requestStartedPerf, requestStartedAt });
+    }
     return await requestAssistant(chat, {
       siteContext: options.siteContext || null,
       requestStartedPerf,
@@ -10754,6 +11028,14 @@ body{display:grid;place-items:center;padding:24px}
     let userIndex = assistantIndex - 1;
     while (userIndex >= 0 && chat.messages[userIndex].role !== 'user') userIndex -= 1;
     if (userIndex < 0) return;
+    if (hasAgentWorkflow(chat)) {
+      chat.messages.splice(assistantIndex);
+      chat.updatedAt = Date.now();
+      saveChats();
+      renderAll();
+      await requestAgentWorkflow(chat, chat.messages[userIndex]);
+      return;
+    }
     if (!checkDailyLimits(message.mode || 'quick', message.selectedModel || 'v1') || !checkRequestRateLimits()) return;
     recordRequestTimestamp();
     if (!Array.isArray(message.variants)) message.variants = [];
@@ -14103,6 +14385,35 @@ body{display:grid;place-items:center;padding:24px}
     importSharedChatFromHash();
   }
 
+  function publishAgentChat(value) {
+    const normalized = normalizeChats([value])[0];
+    if (!normalized) return null;
+    const index = chats.findIndex((chat) => chat.id === normalized.id);
+    if (index >= 0) chats[index] = normalized;
+    else chats.unshift(normalized);
+    activeChatId = normalized.id;
+    saveChats();
+    renderAll();
+    closeMobileSidebar();
+    return normalized;
+  }
+
+  async function refreshServerProfile() {
+    if (!isServerAuthenticated()) return null;
+    const data = await apiRequest('/user/me');
+    const profile = applyServerProfile(data);
+    if (profile) {
+      renderProfile();
+      renderComposerState();
+    }
+    return profile;
+  }
+
+  window.QuasarApp = Object.freeze({
+    refreshProfile: refreshServerProfile,
+    publishAgentChat,
+    reloadServerData: () => loadServerData()
+  });
   window.QuasarCodeReview = (prompt) => sendMessage(String(prompt || ''), { attachment: null, attachments: [], codeReview: true });
   init();
 })();
@@ -14121,8 +14432,9 @@ body{display:grid;place-items:center;padding:24px}
   const appPackageFiles = [
     '/index.html', '/manifest.json', '/sw.js', '/app.js', '/style.css',
     '/interface.css', '/legal.css', '/premium-dark.css', '/ui-polish.css',
-    '/redesign.css', '/pwa.css', '/code-tools.js', '/code-studio.js',
-    '/code-lab.js', '/icon.svg', '/icon-192.png', '/icon-512.png'
+    '/redesign.css', '/pwa.css', '/visual-polish.css', '/public/studio.css',
+    '/code-tools.js', '/code-studio.js', '/public/js/studio-nodes.js',
+    '/public/js/studio-engine.js', '/code-lab.js', '/icon.svg', '/icon-192.png', '/icon-512.png'
   ];
 
   function isIOS() {
@@ -14258,7 +14570,7 @@ body{display:grid;place-items:center;padding:24px}
       || window.location.protocol === 'https:'
       || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
     if (!secureContext || !('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('/sw.js?v=40', { scope: '/' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=41', { scope: '/' }).catch(() => {});
   }
 
   if (document.readyState === 'complete') registerServiceWorker();
