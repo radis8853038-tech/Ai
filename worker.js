@@ -11,9 +11,9 @@ const UPSTREAM_ERROR_BODY_TIMEOUT_MS = 1000;
 const SSE_HEARTBEAT_INTERVAL_MS = 5000;
 const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 12000;
 const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
-const REASONING_DEADLINE_MS = 15000;
+const REASONING_DEADLINE_MS = 5000;
 const DIAMOND_REASONING_DEADLINE_MS = 60000;
-const FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS = 5000;
+const FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS = 3000;
 const PRIMARY_MODEL = 'gemini-2-5-flash-thinking';
 const DEFAULT_MODEL = 'deepseek-v4-pro';
 const REASONING_EFFORT_MODEL_IDS = new Set([PRIMARY_MODEL, DEFAULT_MODEL]);
@@ -22,7 +22,8 @@ const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
 const VISION_MODEL_CHAIN = [VISION_MODEL, PRIMARY_MODEL, 'qwen-3-8-flash'];
 const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фото]';
 const FAST_MODEL_CHAIN = [FALLBACK_MODEL, PRIMARY_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
-const CHAT_MODEL_CHAIN = [FALLBACK_MODEL, PRIMARY_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
+const QUICK_MODEL = 'deepseek-v4-1-flash';
+const CHAT_MODEL_CHAIN = [QUICK_MODEL, PRIMARY_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
 const WORKFLOW_MODEL_IDS = new Set([
   'glm-4-6v',
   'qwen-3-8-27b',
@@ -2098,6 +2099,10 @@ export default {
     const gatewayAction = payload && typeof payload === 'object'
       && ['autoSearch', 'readSite', 'webSearch'].includes(payload.action);
     const workflowRequest = payload && typeof payload === 'object' && payload.workflowRun === true;
+    const agentStudioEnabled = ['1', 'true', 'yes', 'on'].includes(String(env.AGENT_STUDIO_ENABLED || 'false').trim().toLowerCase());
+    if (workflowRequest && !agentStudioEnabled) {
+      return jsonResponse({ error: { code: 'STUDIO_DISABLED', message: 'Конструктор агентов временно отключён.' } }, 404);
+    }
     let workflowAccess = null;
     if (workflowRequest) {
       if (!await isWorkflowGatewayRequest(request, env)) {

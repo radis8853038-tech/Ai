@@ -26,7 +26,7 @@ function jsonResponse(body, status = 200) {
 
 test('workflow HTTP API covers CRUD, publish, Agent to Search SSE, and billing', async (t) => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quasar-workflow-api-'));
-  const names = ['QUASAR_DATA_DIR', 'QUASAR_DB_PATH', 'EMAIL_AUTH_ENABLED', 'GATEWAY_API_KEY', 'WORKFLOW_WORKER_URL'];
+  const names = ['QUASAR_DATA_DIR', 'QUASAR_DB_PATH', 'EMAIL_AUTH_ENABLED', 'AGENT_STUDIO_ENABLED', 'GATEWAY_API_KEY', 'WORKFLOW_WORKER_URL'];
   const previousEnv = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   const originalFetch = global.fetch;
   let server;
@@ -35,6 +35,7 @@ test('workflow HTTP API covers CRUD, publish, Agent to Search SSE, and billing',
     process.env.QUASAR_DATA_DIR = tempDir;
     process.env.QUASAR_DB_PATH = path.join(tempDir, 'quasar.db');
     process.env.EMAIL_AUTH_ENABLED = 'false';
+    process.env.AGENT_STUDIO_ENABLED = 'true';
     process.env.GATEWAY_API_KEY = 'integration-only-key';
     process.env.WORKFLOW_WORKER_URL = 'https://worker.test/v1/chat/completions';
     global.fetch = async (url, options = {}) => {

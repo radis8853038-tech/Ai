@@ -152,17 +152,6 @@ test('workflow deadline is enforced around upstream calls', async () => {
   }), (error) => error.code === 'WORKFLOW_TIMEOUT');
 });
 
-test('all 200 presets map to implemented node types and transform operations', () => {
-  const { BLOCK_LIBRARY } = require('../public/js/studio-blocks.js');
-  const outputActions = new Set(['', 'download', 'preview', 'notebook', 'copy', 'print']);
-  for (const block of BLOCK_LIBRARY) {
-    assert.ok(WORKFLOW_NODE_TYPES.has(block.type), `${block.id}: ${block.type}`);
-    if (block.type === 'transform') assert.ok(WORKFLOW_TRANSFORM_OPERATIONS.has(block.config.operation), `${block.id}: ${block.config.operation}`);
-    if (block.type === 'agent') assert.ok(WORKFLOW_MODEL_IDS.has(block.config.model), `${block.id}: ${block.config.model}`);
-    if (block.type === 'output') assert.ok(outputActions.has(block.config.action || ''), `${block.id}: ${block.config.action}`);
-  }
-});
-
 test('worker workflow allowlist contains every approved model ID', () => {
   const source = fs.readFileSync('worker.js', 'utf8');
   for (const model of WORKFLOW_MODELS) assert.ok(source.includes(`'${model.id}'`), model.id);

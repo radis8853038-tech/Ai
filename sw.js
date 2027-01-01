@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quasar-shell-v46';
+const CACHE_NAME = 'quasar-shell-v47';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -10,12 +10,7 @@ const SHELL_ASSETS = [
   '/redesign.css',
   '/pwa.css',
   '/visual-polish.css',
-  '/public/studio.css',
   '/app.js',
-  '/public/js/model-registry.js',
-  '/public/js/studio-blocks.js',
-  '/public/js/studio-nodes.js',
-  '/public/js/studio-engine.js',
   '/public/js/lazy-load.js',
   '/code-tools.js',
   '/code-studio.js',
