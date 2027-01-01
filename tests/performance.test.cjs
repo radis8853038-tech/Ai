@@ -28,8 +28,8 @@ function extractFunction(source, name) {
 test('heavy optional libraries load on demand with versioned local assets', () => {
   assert.doesNotMatch(indexSource, /<script[^>]+jszip\.min\.js/);
   assert.doesNotMatch(indexSource, /<script[^>]+mermaid\.min\.js/);
-  assert.ok(indexSource.indexOf('public/js/lazy-load.js?v=1') < indexSource.indexOf('app.js?v=164'));
-  assert.match(indexSource, /app\.js\?v=164/);
+  assert.ok(indexSource.indexOf('public/js/lazy-load.js?v=1') < indexSource.indexOf('app.js?v=165'));
+  assert.match(indexSource, /app\.js\?v=165/);
   assert.match(indexSource, /code-studio\.js\?v=6/);
   assert.match(appSource, /QuasarLazyLoad\.load\('jszip'\)/);
   assert.match(appSource, /QuasarLazyLoad\.load\('mermaid'\)/);
@@ -98,9 +98,9 @@ test('service worker uses exact versioned asset keys and network-first HTML', ()
   const context = {};
   vm.createContext(context);
   vm.runInContext(`${extractFunction(swSource, 'assetCacheKey')}\nthis.assetCacheKey = assetCacheKey;`, context);
-  assert.equal(context.assetCacheKey({ pathname: '/app.js', search: '?v=164' }), '/app.js?v=164');
-  assert.match(swSource, /quasar-shell-v47/);
+  assert.equal(context.assetCacheKey({ pathname: '/app.js', search: '?v=165' }), '/app.js?v=165');
+  assert.match(swSource, /quasar-shell-v48/);
   assert.match(swSource, /HTML_PATHS\.has\(url\.pathname\)/);
   assert.match(swSource, /staleWhileRevalidate\(request, url, event\)/);
-  assert.match(appSource, /serviceWorker\.register\('\/sw\.js\?v=47'/);
+  assert.match(appSource, /serviceWorker\.register\('\/sw\.js\?v=48'/);
 });
