@@ -29,12 +29,16 @@ test('follow-up chips are never rendered and their setting is removed', () => {
   assert.ok(!appSource.includes("'autoMemory', 'followUpChips'"));
 });
 
-test('fast reasoning uses the fast model first and shorter deadlines', () => {
+test('quick and fast reasoning use fast models and shorter deadlines', () => {
   const chain = workerSource.match(/const FAST_MODEL_CHAIN = \[([^\]]+)\];/);
   assert.ok(chain, 'FAST_MODEL_CHAIN not found');
   assert.ok(chain[1].trim().startsWith('FALLBACK_MODEL'));
-  assert.match(workerSource, /FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS = 5000/);
-  assert.match(workerSource, /REASONING_DEADLINE_MS = 15000/);
+  const quickChain = workerSource.match(/const CHAT_MODEL_CHAIN = \[([^\]]+)\];/);
+  assert.ok(quickChain, 'CHAT_MODEL_CHAIN not found');
+  assert.ok(quickChain[1].trim().startsWith('QUICK_MODEL'));
+  assert.ok(!quickChain[1].includes('QUICK_MODEL, FALLBACK_MODEL'));
+  assert.match(workerSource, /FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS = 3000/);
+  assert.match(workerSource, /REASONING_DEADLINE_MS = 5000/);
 });
 
 test('tier limits preserve the intended model chain selection', () => {

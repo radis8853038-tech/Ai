@@ -7,7 +7,6 @@ const appSource = fs.readFileSync('app.js', 'utf8');
 const indexSource = fs.readFileSync('index.html', 'utf8');
 const swSource = fs.readFileSync('sw.js', 'utf8');
 const lazyLoadSource = fs.readFileSync('public/js/lazy-load.js', 'utf8');
-const engineSource = fs.readFileSync('public/js/studio-engine.js', 'utf8');
 const codeStudioSource = fs.readFileSync('code-studio.js', 'utf8');
 
 function extractFunction(source, name) {
@@ -29,9 +28,8 @@ function extractFunction(source, name) {
 test('heavy optional libraries load on demand with versioned local assets', () => {
   assert.doesNotMatch(indexSource, /<script[^>]+jszip\.min\.js/);
   assert.doesNotMatch(indexSource, /<script[^>]+mermaid\.min\.js/);
-  assert.ok(indexSource.indexOf('public/js/lazy-load.js?v=1') < indexSource.indexOf('app.js?v=163'));
-  assert.match(indexSource, /app\.js\?v=163/);
-  assert.match(indexSource, /studio-engine\.js\?v=4/);
+  assert.ok(indexSource.indexOf('public/js/lazy-load.js?v=1') < indexSource.indexOf('app.js?v=164'));
+  assert.match(indexSource, /app\.js\?v=164/);
   assert.match(indexSource, /code-studio\.js\?v=6/);
   assert.match(appSource, /QuasarLazyLoad\.load\('jszip'\)/);
   assert.match(appSource, /QuasarLazyLoad\.load\('mermaid'\)/);
@@ -100,22 +98,9 @@ test('service worker uses exact versioned asset keys and network-first HTML', ()
   const context = {};
   vm.createContext(context);
   vm.runInContext(`${extractFunction(swSource, 'assetCacheKey')}\nthis.assetCacheKey = assetCacheKey;`, context);
-  assert.equal(context.assetCacheKey({ pathname: '/app.js', search: '?v=163' }), '/app.js?v=163');
-  assert.match(swSource, /quasar-shell-v46/);
+  assert.equal(context.assetCacheKey({ pathname: '/app.js', search: '?v=164' }), '/app.js?v=164');
+  assert.match(swSource, /quasar-shell-v47/);
   assert.match(swSource, /HTML_PATHS\.has\(url\.pathname\)/);
   assert.match(swSource, /staleWhileRevalidate\(request, url, event\)/);
-  assert.match(appSource, /serviceWorker\.register\('\/sw\.js\?v=46'/);
-});
-
-test('studio rendering batches DOM work and drag updates only the moved card', () => {
-  assert.match(engineSource, /list\.replaceChildren\(fragment\)/);
-  assert.match(engineSource, /world\.replaceChildren\(fragment\)/);
-  assert.match(engineSource, /wires\.replaceChildren\(fragment\)/);
-  assert.match(engineSource, /const canvasRect = canvas\.getBoundingClientRect\(\);/);
-  const dragStart = engineSource.indexOf('function startDrag(');
-  const dragEnd = engineSource.indexOf('function portPosition(', dragStart);
-  const dragSource = engineSource.slice(dragStart, dragEnd);
-  assert.doesNotMatch(dragSource, /renderWorld\(\);\s*scheduleWires\(\)/);
-  assert.match(dragSource, /card\.style\.left/);
-  assert.match(engineSource, /scheduleBlockOptionsRender\(\)/);
+  assert.match(appSource, /serviceWorker\.register\('\/sw\.js\?v=47'/);
 });

@@ -1,4 +1,4 @@
-const { MODEL_REGISTRY, dedupeModels, getModel } = require('../public/js/model-registry.js');
+const { MODEL_REGISTRY, dedupeModels, getModel } = require('./model-registry.js');
 
 const WORKFLOW_MODELS = dedupeModels(MODEL_REGISTRY);
 

@@ -39,6 +39,7 @@ const EMAIL_CODE_RESEND_MS = 60 * 1000;
 const EMAIL_CODE_MAX_ATTEMPTS = 5;
 const EMAIL_CODE_CLEANUP_MS = 24 * 60 * 60 * 1000;
 const EMAIL_AUTH_ENABLED = !['0', 'false', 'no', 'off'].includes(String(process.env.EMAIL_AUTH_ENABLED || 'true').trim().toLowerCase());
+const AGENT_STUDIO_ENABLED = ['1', 'true', 'yes', 'on'].includes(String(process.env.AGENT_STUDIO_ENABLED || 'false').trim().toLowerCase());
 const UPLOAD_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const UPLOAD_MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_CHATS_PER_SYNC = 500;
@@ -2431,6 +2432,11 @@ async function requestWorkflowSearch(query, req, timeoutMs = 15000) {
   }
   return data;
 }
+
+app.use('/api/workflows', (req, res, next) => {
+  if (AGENT_STUDIO_ENABLED) return next();
+  res.status(404).json({ error: { code: 'STUDIO_DISABLED', message: 'Конструктор агентов временно отключён.' } });
+});
 
 app.post('/api/workflows/run', requireAuth, asyncRoute(async (req, res) => {
   const body = objectValue(req.body) || {};
