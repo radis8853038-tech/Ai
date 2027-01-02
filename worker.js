@@ -24,53 +24,6 @@ const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фот
 const FAST_MODEL_CHAIN = [FALLBACK_MODEL, PRIMARY_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
 const QUICK_MODEL = 'deepseek-v4-1-flash';
 const CHAT_MODEL_CHAIN = [QUICK_MODEL, PRIMARY_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
-const WORKFLOW_MODEL_IDS = new Set([
-  'glm-4-6v',
-  'qwen-3-8-27b',
-  'deepseek-v4-1-flash',
-  'deepseek-v4-pro',
-  'qwen-3-8-flash',
-  'gpt-6-luna-review',
-  'deepseek-v4-1-flash-1214-route-2',
-  'deepseek-v4-flash',
-  'gpt-5-6-luna',
-  'grok-4-20',
-  'grok-4-20-non-reasoning',
-  'grok-4-3',
-  'haiku-5-5',
-  'qwen-4-max',
-  'glm-5-3',
-  'haiku-4-5',
-  'qwen-3-7-plus',
-  'gpt-6-1-terra',
-  'gpt-6-1-terra-review',
-  'gemini-3-8-flash',
-  'grok-4-20-multi-agent',
-  'grok-4-5',
-  'grok-4-6',
-  'grok-4-7',
-  'kimi-k3-2-flash-route-3',
-  'kimi-k2-7-code',
-  'kimi-k2-6',
-  'gpt-5-6-terra',
-  'sonnet-4-6',
-  'minimax-m4',
-  'minimax-m3-1-flash-preview',
-  'gpt-6-sol-review',
-  'gpt-6-1-sol-route-2',
-  'sonnet-5',
-  'sonnet-5-5',
-  'sonnet-5-6-route-2',
-  'kimi-k3',
-  'gpt-6-2-sol-route-2',
-  'gpt-5-6-sol-review',
-  'opus-4-6',
-  'opus-4-7',
-  'opus-4-8',
-  'gemini-4-carbon-route-3',
-  'gpt-6-3-astra'
-]);
-const WORKFLOW_MAX_TOKENS = 1600;
 const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'glm-5-3-flash', DEFAULT_MODEL];
 const CODER_DIFF_RULE_RU = 'Код — рабочий, без заглушек; точечные правки — diff, полный файл только по явной просьбе.';
 const CODER_DIFF_RULE_EN = 'Write working code without placeholders; use diff for point edits, full file only on explicit request.';
@@ -992,24 +945,6 @@ async function consumeRateLimit(request) {
   timestamps.push(now);
   requestLog.set(key, timestamps);
   return true;
-}
-
-async function isWorkflowGatewayRequest(request, env) {
-  if (request.headers.get('X-Quasar-Workflow') !== '1') return false;
-  const provided = String(request.headers.get('X-Gateway-Key') || '').trim();
-  const expected = String(env.GATEWAY_API_KEY || '').trim();
-  if (!provided || !expected || provided.length !== expected.length) return false;
-  if (!globalThis.crypto || !globalThis.crypto.subtle) return provided === expected;
-  const encoder = new TextEncoder();
-  const [left, right] = await Promise.all([
-    globalThis.crypto.subtle.digest('SHA-256', encoder.encode(provided)),
-    globalThis.crypto.subtle.digest('SHA-256', encoder.encode(expected))
-  ]);
-  const leftHash = new Uint8Array(left);
-  const rightHash = new Uint8Array(right);
-  let difference = 0;
-  for (let index = 0; index < leftHash.length; index += 1) difference |= leftHash[index] ^ rightHash[index];
-  return difference === 0;
 }
 
 function gatewayEndpoint(env, name, fallback) {
@@ -2098,22 +2033,6 @@ export default {
 
     const gatewayAction = payload && typeof payload === 'object'
       && ['autoSearch', 'readSite', 'webSearch'].includes(payload.action);
-    const workflowRequest = payload && typeof payload === 'object' && payload.workflowRun === true;
-    const agentStudioEnabled = ['1', 'true', 'yes', 'on'].includes(String(env.AGENT_STUDIO_ENABLED || 'false').trim().toLowerCase());
-    if (workflowRequest && !agentStudioEnabled) {
-      return jsonResponse({ error: { code: 'STUDIO_DISABLED', message: 'Конструктор агентов временно отключён.' } }, 404);
-    }
-    let workflowAccess = null;
-    if (workflowRequest) {
-      if (!await isWorkflowGatewayRequest(request, env)) {
-        return jsonResponse({ error: { code: 'WORKFLOW_FORBIDDEN', message: 'Доступ запрещён.' } }, 403);
-      }
-      workflowAccess = await resolveGatewayAccess(request, env);
-      if (workflowAccess.error) return jsonResponse(workflowAccess.error.body, workflowAccess.error.status);
-      if (!workflowAccess.token) {
-        return jsonResponse({ error: { code: 'UNAUTHORIZED', message: 'Требуется авторизация.' } }, 401);
-      }
-    }
     if (gatewayAction) {
       const gatewayAccess = await resolveGatewayAccess(request, env);
       if (gatewayAccess.error) return jsonResponse(gatewayAccess.error.body, gatewayAccess.error.status);
@@ -2137,9 +2056,7 @@ export default {
     if (!payload || typeof payload !== 'object' || !Array.isArray(payload.messages)) {
       return jsonResponse({ error: 'Field "messages" must be an array' }, 400);
     }
-    const gatewayAccess = workflowRequest
-      ? workflowAccess
-      : await consumeGatewayAccess(request, env, payload);
+    const gatewayAccess = await consumeGatewayAccess(request, env, payload);
     if (gatewayAccess.error) return jsonResponse(gatewayAccess.error.body, gatewayAccess.error.status);
     const clientMode = typeof payload.model === 'string' ? payload.model : '';
     const proRequested = clientMode === CLIENT_MODE_PRO || clientMode === 'quasar-pro';
@@ -2149,25 +2066,15 @@ export default {
     const gatewayImageCount = countRequestImages(payload.messages);
     const vision = extractCurrentVision(payload.messages);
     const visionRequested = Boolean(vision) || clientVisionRequested;
-    const automaticSource = workflowRequest ? null : await maybeAutoSearch(payload.messages, request, env, limits);
+    const automaticSource = await maybeAutoSearch(payload.messages, request, env, limits);
     if (automaticSource) payload.messages.push(automaticSource);
-    if (!workflowRequest) injectServerSystemPrompt(payload);
+    injectServerSystemPrompt(payload);
     payload.messages = trimMessages(payload.messages, limits);
     if (!payload.messages) {
       return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
     }
-    if (!workflowRequest) ensureModelPrivacyInstruction(payload);
-    const requestedWorkflowModel = workflowRequest ? String(payload.workflowModel || payload.model || '') : '';
-    const requestedWorkflowTokens = workflowRequest ? Number(payload.max_tokens) : 0;
+    ensureModelPrivacyInstruction(payload);
     const tierResult = applyTierLimits(payload, limits, clientMode);
-    if (workflowRequest) {
-      if (!WORKFLOW_MODEL_IDS.has(requestedWorkflowModel)) {
-        return jsonResponse({ error: { code: 'WORKFLOW_MODEL_INVALID', message: 'Недоступная модель.' } }, 400);
-      }
-      payload.model = requestedWorkflowModel;
-      tierResult.modelChain = [requestedWorkflowModel];
-      payload.max_tokens = Math.max(1, Math.min(WORKFLOW_MAX_TOKENS, requestedWorkflowTokens || limits.maxTokens || NORMAL_MAX_TOKENS));
-    }
     payload.messages = trimMessages(payload.messages, limits, true);
     if (!payload.messages) {
       return jsonResponse({ error: 'Field "messages" must contain a user or assistant message' }, 400);
@@ -2549,7 +2456,7 @@ export default {
               settlementUsage = fallbackUsage;
               enqueueText(`data: ${JSON.stringify({ usage: fallbackUsage })}\n\n`);
             }
-            if (!workflowRequest) await settleGatewayUsage(gatewayAccess, env, {
+            await settleGatewayUsage(gatewayAccess, env, {
               usage: settlementUsage,
               inputCharacters: gatewayInputCharacters,
               outputCharacters: streamedOutputCharacters,
@@ -2584,7 +2491,7 @@ export default {
             enqueueText(`data: ${filtered}\n\n`);
           }
           enqueueText('data: [DONE]\n\n');
-          if (!workflowRequest) await settleGatewayUsage(gatewayAccess, env, {
+          await settleGatewayUsage(gatewayAccess, env, {
             usage: responsePayload.usage,
             inputCharacters: gatewayInputCharacters,
             outputCharacters: getResponseUsageCharacters(responsePayload),
