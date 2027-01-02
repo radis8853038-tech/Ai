@@ -131,7 +131,7 @@ const TIER_LIMITS = {
     maxTokens: 8000,
     deepThinkMaxTokens: 6000,
     userMessageCharacters: 4000,
-    sourceContextCharacters: 6000,
+    sourceContextCharacters: 32000,
     dynamicContextCharacters: 4000,
     systemPromptCharacters: 12000,
     maxMessages: 100
@@ -142,7 +142,7 @@ const TIER_LIMITS = {
     maxTokens: 8000,
     deepThinkMaxTokens: 6000,
     userMessageCharacters: 12000,
-    sourceContextCharacters: 12000,
+    sourceContextCharacters: 32000,
     dynamicContextCharacters: 8000,
     systemPromptCharacters: 16000,
     maxMessages: 200
@@ -153,7 +153,7 @@ const TIER_LIMITS = {
     maxTokens: 8000,
     deepThinkMaxTokens: 6000,
     userMessageCharacters: 20000,
-    sourceContextCharacters: 16000,
+    sourceContextCharacters: 32000,
     dynamicContextCharacters: 12000,
     systemPromptCharacters: 20000,
     maxMessages: 300
@@ -179,13 +179,16 @@ const SITE_READER_MAX_REDIRECTS = 5;
 const SITE_READER_MAX_HTML_BYTES = 5242880;
 const SITE_READER_MAX_URL_LENGTH = 2048;
 const SITE_READER_MAX_TEXT_CHARACTERS = 15000;
-const SITE_READER_MAX_TOKENS = 8000;
+const SITE_READER_MAX_TOKENS = 10000;
 const SITE_READER_COMPRESSION_RATIO = 4;
 const SITE_READER_MAX_CHARACTERS = Math.floor(SITE_READER_MAX_TOKENS * 3.2);
+const SITE_READER_SUMMARY_CHARACTERS = 4000;
+const SITE_READER_MAX_CANDIDATES = 100;
+const SITE_READER_TOTAL_TIMEOUT_MS = 60000;
 const SITE_READER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 const SEARCH_USER_AGENT = 'Mozilla/5.0';
 const SEARCH_TIMEOUT_MS = 8000;
-const SEARCH_MAX_RESULTS = 4;
+const SEARCH_MAX_RESULTS = 100;
 
 function siteReaderError(message, status, code) {
   const error = new Error(message);
@@ -730,36 +733,110 @@ async function handleWebSearch(request, payload, jsonResponse, limits = TIER_LIM
   }
 }
 
-async function performAutoSearch(query, request, env, limits) {
-  const rawResults = await webSearch(query, request.signal);
-  const results = fitSearchResults(rawResults, Math.min(3000, Math.max(1000, Math.floor(sourceContextBudget(limits) * 0.25))));
-  const settled = await Promise.all(results.map(async (result) => {
-    try {
-      const serverReader = serverReaderForRequest(request, env, result.url);
-      const read = await fetchSitePage(result.url, request.signal, { serverReader });
-      return { result, read };
-    } catch (error) {
-      if (request.signal.aborted) throw error;
-      return { result, error };
-    }
-  }));
+const SITE_QUERY_STOPWORDS = new Set([
+  'что', 'как', 'где', 'когда', 'почему', 'зачем', 'этот', 'этой', 'этом', 'эту', 'этого',
+  'для', 'сайт', 'сайте', 'сайтов', 'ссылка', 'ссылки', 'прочитай', 'открой', 'найди', 'поищи',
+  'новости', 'новость', 'интернет', 'http', 'https', 'www', 'the', 'and', 'for', 'with'
+]);
+
+function siteQueryTerms(query) {
+  const withoutUrls = String(query || '').replace(/https?:\/\/\S+/gi, ' ');
+  const terms = withoutUrls.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
+  return [...new Set(terms.filter((term) => !SITE_QUERY_STOPWORDS.has(term)))];
+}
+
+function rankSiteCandidates(candidates, query) {
+  const terms = siteQueryTerms(query);
+  return (Array.isArray(candidates) ? candidates : [])
+    .map((candidate, index) => {
+      const haystack = `${candidate && candidate.url || ''} ${candidate && candidate.title || ''} ${candidate && candidate.snippet || ''}`.toLowerCase();
+      const score = terms.reduce((total, term) => total + (haystack.includes(term) ? 1 : 0), 0);
+      return { candidate, index, score };
+    })
+    .filter((item) => !terms.length || item.score > 0)
+    .sort((left, right) => right.score - left.score || left.index - right.index)
+    .slice(0, SITE_READER_MAX_CANDIDATES)
+    .map((item) => item.candidate);
+}
+
+function summarizeSiteText(text, query, maximumCharacters) {
+  const original = String(text || '').trim();
+  const maximum = Math.max(0, Math.floor(Number(maximumCharacters) || 0));
+  if (!original || !maximum) return '';
+  if (original.length <= maximum) return original;
+  const terms = siteQueryTerms(query);
+  const sentences = original
+    .split(/[.!?]\s+|\n+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= 40);
+  if (!sentences.length) return shortenContextText(original, maximum);
+  const ranked = sentences
+    .map((sentence, index) => ({
+      sentence,
+      index,
+      score: terms.reduce((total, term) => total + (sentence.toLowerCase().includes(term) ? 2 : 0), 0) + (index === 0 ? 1 : 0)
+    }))
+    .sort((left, right) => right.score - left.score || left.index - right.index);
+  const selected = [];
+  let length = 0;
+  for (const item of ranked) {
+    if (length >= maximum) break;
+    const remaining = maximum - length;
+    const sentence = item.sentence.length > remaining ? item.sentence.slice(0, remaining) : item.sentence;
+    selected.push({ index: item.index, text: sentence });
+    length += sentence.length + 1;
+  }
+  selected.sort((left, right) => left.index - right.index);
+  return shortenContextText(selected.map((item) => item.text).join(' '), maximum) || shortenContextText(original, maximum);
+}
+
+async function readSiteCandidates(candidates, query, request, env, limits) {
+  const ranked = rankSiteCandidates(candidates, query);
+  const budget = sourceContextBudget(limits);
+  const deadline = Date.now() + SITE_READER_TOTAL_TIMEOUT_MS;
   const sources = [];
   const errors = [];
-  let remaining = sourceContextBudget(limits);
-  settled.forEach(({ result, read, error }) => {
-    if (error) {
-      errors.push({ url: result.url, code: error.code || 'SITE_READ_FAILED', message: String(error.message || '').slice(0, 300) });
-      return;
+  let remaining = budget;
+  if (!ranked.length && Array.isArray(candidates) && candidates.length) {
+    errors.push({ code: 'NO_RELEVANT_SOURCES', message: 'Найденные источники не относятся к контексту пользователя.' });
+  }
+  for (const candidate of ranked) {
+    if (request.signal.aborted) {
+      const error = new Error('Запрос отменён');
+      error.name = 'AbortError';
+      throw error;
     }
-    const text = compressSiteReaderText(read.text, Math.max(0, remaining));
-    if (text.length < SITE_READER_MIN_TEXT_CHARACTERS) {
-      errors.push({ url: result.url, code: 'SITE_BUDGET_EXCEEDED', message: 'Бюджет чтения источников исчерпан.' });
-      return;
+    if (Date.now() >= deadline) {
+      errors.push({ url: candidate.url, code: 'SITE_READ_TIMEOUT', message: 'Общий лимит времени чтения источников исчерпан.' });
+      break;
     }
-    sources.push({ url: read.url || result.url, title: result.title, text });
-    remaining -= text.length;
-  });
-  return { query, results, sources, errors };
+    if (remaining < SITE_READER_MIN_TEXT_CHARACTERS) {
+      errors.push({ url: candidate.url, code: 'SITE_BUDGET_EXCEEDED', message: 'Бюджет чтения источников исчерпан.' });
+      break;
+    }
+    try {
+      const serverReader = serverReaderForRequest(request, env, candidate.url);
+      const read = await fetchSitePage(candidate.url, request.signal, { serverReader });
+      const text = summarizeSiteText(read.text, query, Math.min(SITE_READER_SUMMARY_CHARACTERS, remaining));
+      if (text.length < SITE_READER_MIN_TEXT_CHARACTERS) {
+        errors.push({ url: candidate.url, code: 'EMPTY_SITE', message: 'Недостаточно текста для пересказа.' });
+        continue;
+      }
+      sources.push({ url: read.url || candidate.url, title: candidate.title || candidate.url, text });
+      remaining -= text.length;
+    } catch (error) {
+      if (request.signal.aborted) throw error;
+      errors.push({ url: candidate.url, code: error.code || 'SITE_READ_FAILED', message: String(error.message || '').slice(0, 300) });
+    }
+  }
+  return { sources, errors: errors.slice(0, 20), charactersUsed: budget - remaining };
+}
+
+async function performAutoSearch(query, request, env, limits) {
+  const rawResults = await webSearch(query, request.signal);
+  const results = fitSearchResults(rawResults, Math.min(12000, Math.max(4000, Math.floor(sourceContextBudget(limits) * 0.5))));
+  const read = await readSiteCandidates(results, query, request, env, limits);
+  return { query, results, sources: read.sources, errors: read.errors, charactersUsed: read.charactersUsed };
 }
 
 async function handleAutoSearch(request, payload, jsonResponse, limits = TIER_LIMITS[ACTIVE_TIER], env = {}) {
@@ -784,7 +861,8 @@ function isAutoSearchText(text) {
   const strongCurrent = /(?:сейчас|сегодня|вчера|новости|происходит|случилось|breaking\s+news|current\s+news)/iu.test(source);
   const explicitCurrent = /(?:сейчас|сегодня|вчера|последние\s+(?:новости|события)|свежие\s+новости|актуальные\s+новости|что\s+(?:сейчас\s+)?происходит|что\s+случилось|погода|курс\s+(?:доллар|евро|рубл)|валют|цена|стоимость|цена\s+биткоина|биткоин|биткойн|расписани|кто\s+выиграл|вышел\s+ли|релиз|актуально|breaking\s+news|current\s+news)/iu.test(source);
   if (ordinaryCreation && !strongCurrent) return false;
-  return explicitCurrent || /\b2026\b/u.test(source) || /(?:москв|санкт-петербург|казан|росси[ии]).*(?:сейчас|сегодня|новости|происходит|погода|что)/iu.test(source);
+  const siteRequest = /(?:прочитай|прочитать|открой|открыть|изучи|изучить|посмотри|посмотреть|смотреть|просмотр|найди|найти).*(?:сайт|ссылк|страниц|интернет|web|site|page)/iu.test(source);
+  return explicitCurrent || siteRequest || /\b2026\b/u.test(source) || /(?:москв|санкт-петербург|казан|росси[ии]).*(?:сейчас|сегодня|новости|происходит|погода|что)/iu.test(source);
 }
 
 function formatAutoSearchContext(result, limits) {
@@ -793,7 +871,7 @@ function formatAutoSearchContext(result, limits) {
   const results = result.results.map((item, index) => `${index + 1}. ${item.title || ''}\nURL: ${item.url || ''}\n${item.snippet || ''}`).join('\n\n');
   const errors = result.errors.map((error, index) => `Источник ${index + 1}: ${error.code}`).join('\n');
   const body = [
-    'Обязательно опирайся на свежие данные и указывай источники с прямыми ссылками в основном ответе. Если факт взят из источника, добавь ссылку рядом с ним.',
+    'Обязательно опирайся на свежие данные и указывай источники с прямыми ссылками в основном ответе. Если факт взят из источника, добавь ссылку рядом с ним. Каждый источник уже кратко пересказан по запросу; используй только пересказ и не выдумывай отсутствующие факты.',
     `Текущая дата: ${date}`,
     sources || results || 'Актуальные источники не найдены.',
     errors ? `Ошибки чтения: ${errors}` : '',
@@ -812,35 +890,10 @@ async function maybeAutoSearch(messages, request, env, limits) {
   const directUrls = (text.match(/https?:\/\/[^\s<>"']+/gi) || [])
     .map((url) => url.replace(/[.,!?;:)\]}]+$/g, ''))
     .filter((url, index, array) => array.indexOf(url) === index)
-    .slice(0, 3);
+    .slice(0, SITE_READER_MAX_CANDIDATES);
   if (directUrls.length) {
-    const settled = await Promise.all(directUrls.map(async (url) => {
-      try {
-        const serverReader = serverReaderForRequest(request, env, url);
-        const read = await fetchSitePage(url, request.signal, { serverReader });
-        return { url, read };
-      } catch (error) {
-        if (request.signal.aborted) throw error;
-        return { url, error };
-      }
-    }));
-    const sources = [];
-    const errors = [];
-    let remaining = sourceContextBudget(limits);
-    settled.forEach(({ url, read, error }) => {
-      if (error) {
-        errors.push({ url, code: error.code || 'SITE_READ_FAILED', message: String(error.message || '').slice(0, 300) });
-        return;
-      }
-      const sourceText = compressSiteReaderText(read.text, Math.max(0, remaining));
-      if (sourceText.length < SITE_READER_MIN_TEXT_CHARACTERS) {
-        errors.push({ url, code: 'SITE_BUDGET_EXCEEDED', message: 'Бюджет чтения источников исчерпан.' });
-        return;
-      }
-      sources.push({ url: read.url || url, text: sourceText });
-      remaining -= sourceText.length;
-    });
-    return formatAutoSearchContext({ results: [], sources, errors }, limits);
+    const read = await readSiteCandidates(directUrls.map((url) => ({ url })), text, request, env, limits);
+    return formatAutoSearchContext({ results: [], sources: read.sources, errors: read.errors }, limits);
   }
   if (!isAutoSearchText(text)) return null;
   const query = text.trim().slice(0, 500);
@@ -1653,8 +1706,7 @@ function compressSiteReaderText(text, maximumCharacters) {
   const maximum = Math.max(0, Math.floor(maximumCharacters));
   if (original.length <= maximum) return original;
   if (!maximum) return '';
-  const target = Math.max(1, Math.min(maximum, Math.floor(original.length / SITE_READER_COMPRESSION_RATIO)));
-  return shortenContextText(original, target);
+  return shortenContextText(original, maximum);
 }
 
 function sourceContextBudget(limits, maximumCharacters = Number.POSITIVE_INFINITY) {
@@ -2067,7 +2119,7 @@ export default {
     const proRequested = clientMode === CLIENT_MODE_PRO || clientMode === 'quasar-pro';
     const clientVisionRequested = clientMode === CLIENT_MODE_VISION || clientMode === 'quasar-vision';
     const limits = TIER_LIMITS[gatewayAccess.tier] || TIER_LIMITS[ACTIVE_TIER];
-    const gatewayInputCharacters = getRequestUsageCharacters(payload.messages);
+    let gatewayInputCharacters = 0;
     const gatewayImageCount = countRequestImages(payload.messages);
     const vision = extractCurrentVision(payload.messages);
     const visionRequested = Boolean(vision) || clientVisionRequested;
@@ -2109,6 +2161,7 @@ export default {
     }
 
     const upstreamPayload = createUpstreamPayload(payload, tierResult);
+    gatewayInputCharacters = getRequestUsageCharacters(upstreamPayload.messages);
     let omitStreamOptions = false;
     const primaryChatUrl = buildUpstreamChatUrl(rawUpstreamBase);
     const apiChatUrl = withApiSubdomain(primaryChatUrl);

@@ -55,10 +55,10 @@ const READER_MAX_URL_LENGTH = 2048;
 const READER_MIN_TEXT_CHARACTERS = 80;
 const READER_RATE_WINDOW_MS = 60000;
 const READER_RATE_MAX_REQUESTS = 10;
-const READER_MAX_TOKENS = 8000;
+const READER_MAX_TOKENS = 10000;
 const READER_COMPRESSION_RATIO = 4;
 const READER_MAX_CHARACTERS = Math.floor(READER_MAX_TOKENS * 3.2);
-const READER_BUDGET_CHARACTERS = { free: 6000, day: 12000, pro: 16000 };
+const READER_BUDGET_CHARACTERS = { free: 32000, day: 32000, pro: 32000 };
 const FREE_TOKEN_POOL_INITIAL = 200000;
 const FREE_TOKEN_POOL_LOW_THRESHOLD = 30000;
 const FREE_IMAGE_TOKEN_COST = 1500;
@@ -591,13 +591,12 @@ function compressReaderText(text, maximumCharacters) {
   const maximum = Math.max(0, Math.floor(maximumCharacters));
   if (original.length <= maximum) return original;
   if (!maximum) return '';
-  const target = Math.max(1, Math.min(maximum, Math.floor(original.length / READER_COMPRESSION_RATIO)));
-  if (target < 80) return original.slice(0, target);
+  if (maximum < 80) return original.slice(0, maximum);
   const separator = '\n… ';
-  const available = Math.max(1, target - separator.length);
+  const available = Math.max(1, maximum - separator.length);
   const headLength = Math.max(1, Math.floor(available * 0.6));
   const tailLength = Math.max(1, available - headLength);
-  return `${original.slice(0, headLength).trimEnd()}${separator}${original.slice(-tailLength).trimStart()}`.slice(0, target);
+  return `${original.slice(0, headLength).trimEnd()}${separator}${original.slice(-tailLength).trimStart()}`.slice(0, maximum);
 }
 
 async function fetchReaderPage(initialUrl, budget) {
