@@ -220,19 +220,20 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const STREAM_REVEAL_CHARS_PER_SECOND = 1200;
   const SITE_FETCH_TIMEOUT_MS = 7000;
   const SITE_WORKER_TIMEOUT_MS = 60000;
-  const SITE_MAX_LINKS = 30;
+  const SITE_MAX_LINKS = 100;
   const SITE_MAX_EXTRACTED_LINKS = 500;
-  const SITE_READ_MAX_SOURCES = 5;
-  const DIRECT_SITE_MAX_SOURCES = 3;
+  const SITE_READ_MAX_SOURCES = 100;
+  const DIRECT_SITE_MAX_SOURCES = 100;
   const SITE_PER_SITE_CHARACTERS = 16000;
+  const SITE_SUMMARY_CHARACTERS = 4000;
   const SITE_READER_MIN_TEXT_CHARACTERS = 80;
-  const SITE_READER_MAX_TOKENS = 8000;
+  const SITE_READER_MAX_TOKENS = 10000;
   const SITE_READER_COMPRESSION_RATIO = 4;
   const SITE_READER_MAX_CHARACTERS = Math.floor(SITE_READER_MAX_TOKENS * ANSWER_STATS_CHARACTERS_PER_TOKEN);
   const SITE_MAX_HTML_CHARACTERS = 1500000;
-  const SEARCH_MAX_RESULTS = 4;
-  const SEARCH_CANDIDATE_RESULTS = 10;
-  const SEARCH_READ_MAX_SOURCES = 4;
+  const SEARCH_MAX_RESULTS = 100;
+  const SEARCH_CANDIDATE_RESULTS = 100;
+  const SEARCH_READ_MAX_SOURCES = 100;
   const SITE_QUERY_STOPWORDS = new Set([
     'что', 'как', 'где', 'когда', 'почему', 'зачем', 'этот', 'этой', 'этом', 'эту', 'этого',
     'для', 'сайт', 'сайте', 'сайтов', 'ссылка', 'ссылки', 'прочитай', 'открой', 'найди', 'поищи',
@@ -293,7 +294,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       thinkLimit: 8,
       uploadLimit: 20,
       customPromptLimit: 1000,
-      siteBudgetCharacters: 6000,
+      siteBudgetCharacters: 32000,
       contextCharacters: 51200,
       contextTokens: 16000,
       maxTokens: 8000,
@@ -312,7 +313,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       thinkLimit: 10,
       uploadLimit: 40,
       customPromptLimit: 3000,
-      siteBudgetCharacters: 12000,
+      siteBudgetCharacters: 32000,
       contextCharacters: 102400,
       contextTokens: 32000,
       maxTokens: 8000,
@@ -331,7 +332,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       thinkLimit: 7,
       uploadLimit: 50,
       customPromptLimit: 5000,
-      siteBudgetCharacters: 16000,
+      siteBudgetCharacters: 32000,
       contextCharacters: 134400,
       contextTokens: 42000,
       maxTokens: 8000,
@@ -8044,7 +8045,7 @@ body{display:grid;place-items:center;padding:24px}
     const search = siteReaderEnabled || isCurrentEventsRequest(source)
       || /(?:поищи|пнайди|найди|найти|поиск|погугли|актуальные новости|последние новости|свежие новости|что нового|search the web|search for|look up)/iu.test(source);
     const read = /https?:\/\//iu.test(source)
-      || (/(?:прочитай|прочитать|открой|открыть|изучи|изучить|посмотри|посмотреть|загляни|заглянуть|read|open|browse)/iu.test(source)
+      || (/(?:прочитай|прочитать|открой|открыть|изучи|изучить|посмотри|посмотреть|смотреть|просмотр|загляни|заглянуть|read|open|browse)/iu.test(source)
         && /(?:сайт|ссылк|страниц|интернет|новост|web|site|page|internet)/iu.test(source));
     return { search, read };
   }
@@ -8067,24 +8068,28 @@ body{display:grid;place-items:center;padding:24px}
 
   function selectRelevantSiteUrls(urls, query, maximum = SITE_READ_MAX_SOURCES) {
     const limit = Number.isFinite(maximum) ? Math.max(0, Math.floor(maximum)) : SITE_READ_MAX_SOURCES;
+    const contextQuery = String(query || '').replace(/https?:\/\/\S+/gi, ' ');
+    const hasTerms = getSiteQueryTerms(contextQuery).length > 0;
     return urls
-      .map((url, index) => ({ url, index, score: scoreSiteRelevance(url, query) }))
+      .map((url, index) => ({ url, index, score: scoreSiteRelevance(url, contextQuery) }))
+      .filter((item) => !hasTerms || item.score > 0)
       .sort((a, b) => b.score - a.score || a.index - b.index)
       .slice(0, limit)
       .map((item) => item.url);
   }
 
   function rankSourcesByRelevance(sources, query) {
+    const contextQuery = String(query || '').replace(/https?:\/\/\S+/gi, ' ');
     return sources
-      .map((source, index) => ({ source, index, score: scoreSiteRelevance(source.url, query, source.text) }))
+      .map((source, index) => ({ source, index, score: scoreSiteRelevance(source.url, contextQuery, source.text) }))
       .sort((a, b) => b.score - a.score || a.index - b.index)
       .map((item) => item.source);
   }
 
-  function fitSourcesToBudget(sources, budget) {
+  function fitSourcesToBudget(sources, budget, query = '') {
     const maximum = Math.max(0, Math.floor(Number(budget) || 0));
     if (!maximum) return [];
-    const selectedSources = sources.slice(0, SITE_READ_MAX_SOURCES + SEARCH_READ_MAX_SOURCES);
+    const selectedSources = sources.slice(0, SITE_READ_MAX_SOURCES);
     const weights = selectedSources.map((source, index) => 1 / (index + 1));
     const totalWeight = weights.reduce((total, weight) => total + weight, 0);
     let totalCharacters = 0;
@@ -8095,7 +8100,7 @@ body{display:grid;place-items:center;padding:24px}
       const share = index === selectedSources.length - 1
         ? remaining
         : Math.min(remaining, Math.max(1, Math.floor(maximum * weights[index] / totalWeight)));
-      const text = compressSiteReaderText(source.text, Math.min(SITE_PER_SITE_CHARACTERS, share, remaining));
+      const text = summarizeSiteText(source.text, query, Math.min(SITE_SUMMARY_CHARACTERS, share, remaining));
       if (!text) return;
       totalCharacters += text.length;
       fitted.push({ ...source, text });
@@ -8122,8 +8127,8 @@ body{display:grid;place-items:center;padding:24px}
   function getSiteContextText(message) {
     const sources = message && message.siteContext;
     if (!Array.isArray(sources) || !sources.length) return '';
-    const content = sources.slice(0, SITE_READ_MAX_SOURCES + SEARCH_READ_MAX_SOURCES).map((source, index) => {
-      const text = compressSiteReaderText(source.text, SITE_PER_SITE_CHARACTERS)
+    const content = sources.slice(0, SITE_READ_MAX_SOURCES).map((source, index) => {
+      const text = summarizeSiteText(source.text, message.content || '', SITE_SUMMARY_CHARACTERS)
         .replaceAll('[СОДЕРЖИМОЕ САЙТА УСПЕШНО ЗАГРУЖЕНО]', '[ СОДЕРЖИМОЕ САЙТА УСПЕШНО ЗАГРУЖЕНО ]')
         .replaceAll('[РЕЗУЛЬТАТЫ ПОИСКА В ИНТЕРНЕТЕ]', '[ РЕЗУЛЬТАТЫ ПОИСКА В ИНТЕРНЕТЕ ]');
       return `SOURCE ${index + 1}:\nTitle: ${source.title || source.url || ''}\nURL: ${source.url || ''}\n${text}`;
@@ -8459,27 +8464,44 @@ body{display:grid;place-items:center;padding:24px}
     throw failure;
   }
 
-  async function readSites(urls, controller, { query = '', maximum = SITE_READ_MAX_SOURCES } = {}) {
+  async function readSites(urls, controller, { query = '', maximum = SITE_READ_MAX_SOURCES, budget: suppliedBudget = null } = {}) {
     const selectedUrls = selectRelevantSiteUrls(urls, query, maximum);
-    const settled = await Promise.allSettled(selectedUrls.map(async (url) => {
-      const cached = webPageCache.get(url);
-      if (cached) return cached;
-      const { text, url: resolvedUrl } = await fetchSiteThroughPublicGateways(url, controller);
-      const cleanText = compressSiteReaderText(text, SITE_PER_SITE_CHARACTERS);
-      if (cleanText.trim().length < SITE_READER_MIN_TEXT_CHARACTERS) throw new Error('EMPTY_SITE');
-      const source = { url: resolvedUrl, domain: getSiteDomain(resolvedUrl), text: cleanText };
-      webPageCache.set(url, source);
-      return source;
-    }));
+    const planBudget = suppliedBudget === null
+      ? Math.max(0, Number(getPlan().siteBudgetCharacters) || 0)
+      : Math.max(0, Number(suppliedBudget) || 0);
+    const budget = Math.min(SITE_READER_MAX_CHARACTERS, planBudget);
     const sources = [];
     const errors = [];
-    settled.forEach((result, index) => {
-      if (result.status === 'fulfilled') sources.push(result.value);
-      else if (!controller.signal.aborted) errors.push(serializeSiteError(result.reason, selectedUrls[index]));
-    });
-    const budget = Math.min(SITE_READER_MAX_CHARACTERS, Math.max(0, Number(getPlan().siteBudgetCharacters) || 0));
-    const rankedSources = rankSourcesByRelevance(sources, query);
-    return { sources: fitSourcesToBudget(rankedSources, budget), errors };
+    let remaining = budget;
+    for (const url of selectedUrls) {
+      if (controller.signal.aborted) {
+        const error = new Error('Запрос отменён');
+        error.name = 'AbortError';
+        throw error;
+      }
+      if (remaining < SITE_READER_MIN_TEXT_CHARACTERS) {
+        errors.push(serializeSiteError({ code: 'SITE_BUDGET_EXCEEDED', message: 'Бюджет чтения источников исчерпан.' }, url));
+        break;
+      }
+      try {
+        let source = webPageCache.get(url);
+        if (!source) {
+          const { text, url: resolvedUrl } = await fetchSiteThroughPublicGateways(url, controller);
+          const cleanText = compressSiteReaderText(text, SITE_PER_SITE_CHARACTERS);
+          if (cleanText.trim().length < SITE_READER_MIN_TEXT_CHARACTERS) throw new Error('EMPTY_SITE');
+          source = { url: resolvedUrl, domain: getSiteDomain(resolvedUrl), text: cleanText };
+          webPageCache.set(url, source);
+        }
+        const text = summarizeSiteText(source.text, query, Math.min(SITE_SUMMARY_CHARACTERS, remaining));
+        if (text.trim().length < SITE_READER_MIN_TEXT_CHARACTERS) throw new Error('EMPTY_SITE');
+        sources.push({ ...source, text });
+        remaining -= text.length;
+      } catch (error) {
+        if (controller.signal.aborted || error.name === 'AbortError') throw error;
+        errors.push(serializeSiteError(error, url));
+      }
+    }
+    return { sources, errors, charactersUsed: budget - remaining };
   }
 
   function normalizeSearchResult(result) {
@@ -8517,12 +8539,14 @@ body{display:grid;place-items:center;padding:24px}
 
   function selectRelevantSearchResults(results, query) {
     const ranked = rankSearchResultsByRelevance(results, query);
+    const contextQuery = String(query || '').replace(/https?:\/\/\S+/gi, ' ');
+    const hasTerms = getSiteQueryTerms(contextQuery).length > 0;
     const relevant = ranked.filter((result) => scoreSiteRelevance(
       result.url,
-      query,
+      contextQuery,
       `${result.title || ''} ${result.snippet || ''}`
     ) > 0);
-    return (relevant.length ? relevant : ranked).slice(0, SEARCH_MAX_RESULTS);
+    return (hasTerms ? relevant : ranked).slice(0, SEARCH_MAX_RESULTS);
   }
 
   async function searchWebWithWikipedia(query, controller) {
@@ -8556,7 +8580,7 @@ body{display:grid;place-items:center;padding:24px}
       message: error && error.message,
       status: error && error.status
     }, error && error.url, 'site')) : [];
-    return { results, sources, errors, workerAttempted: true };
+    return { results, sources, errors, workerAttempted: true, charactersUsed: Number(data.charactersUsed) || 0 };
   }
 
   async function searchWebInBrowser(query, controller) {
@@ -8582,7 +8606,8 @@ body{display:grid;place-items:center;padding:24px}
             results: selectRelevantSearchResults(results, query),
             sources,
             errors,
-            workerAttempted: !Array.isArray(outcome)
+            workerAttempted: !Array.isArray(outcome),
+            charactersUsed: Number(outcome && outcome.charactersUsed) || 0
           };
         }
         lastError = new Error('EMPTY_SEARCH_RESULTS');
@@ -8597,7 +8622,7 @@ body{display:grid;place-items:center;padding:24px}
     failure.code = 'SEARCH_FAILED';
     failure.status = lastError && lastError.status ? lastError.status : null;
     failure.channels = channelErrors;
-    return { results: [], sources: [], errors: [serializeSiteError(failure, 'search', 'search')], workerAttempted: false };
+    return { results: [], sources: [], errors: [serializeSiteError(failure, 'search', 'search')], workerAttempted: false, charactersUsed: 0 };
   }
 
   function getPrimarySiteErrorReason(error) {
@@ -8828,8 +8853,40 @@ body{display:grid;place-items:center;padding:24px}
     const maximum = Math.max(0, Math.floor(maximumCharacters));
     if (original.length <= maximum) return original;
     if (!maximum) return '';
-    const target = Math.max(1, Math.min(maximum, Math.floor(original.length / SITE_READER_COMPRESSION_RATIO)));
-    return compressTextToCharacterBudget(original, target);
+    return compressTextToCharacterBudget(original, maximum);
+  }
+
+  function summarizeSiteText(text, query, maximumCharacters) {
+    const original = String(text || '').trim();
+    const maximum = Math.max(0, Math.floor(Number(maximumCharacters) || 0));
+    if (!original || !maximum) return '';
+    if (original.length <= maximum) return original;
+    const contextQuery = String(query || '').replace(/https?:\/\/\S+/gi, ' ');
+    const terms = getSiteQueryTerms(contextQuery);
+    const sentences = original
+      .split(/[.!?]\s+|\n+/)
+      .map((sentence) => sentence.trim())
+      .filter((sentence) => sentence.length >= 40);
+    if (!sentences.length) return compressTextToCharacterBudget(original, maximum);
+    const ranked = sentences
+      .map((sentence, index) => ({
+        sentence,
+        index,
+        score: terms.reduce((total, term) => total + (sentence.toLowerCase().includes(term) ? 2 : 0), 0) + (index === 0 ? 1 : 0)
+      }))
+      .sort((left, right) => right.score - left.score || left.index - right.index);
+    const selected = [];
+    let length = 0;
+    for (const item of ranked) {
+      if (length >= maximum) break;
+      const remaining = maximum - length;
+      const sentence = item.sentence.length > remaining ? item.sentence.slice(0, remaining) : item.sentence;
+      selected.push({ index: item.index, text: sentence });
+      length += sentence.length + 1;
+    }
+    selected.sort((left, right) => left.index - right.index);
+    return compressTextToCharacterBudget(selected.map((item) => item.text).join(' '), maximum)
+      || compressTextToCharacterBudget(original, maximum);
   }
 
   function prepareUserInputForApi(message) {
@@ -10192,6 +10249,7 @@ body{display:grid;place-items:center;padding:24px}
     const existingSiteErrors = !isContinuation && userMessage && Array.isArray(userMessage.siteReadErrors) ? userMessage.siteReadErrors : [];
     const existingSearchErrors = !isContinuation && userMessage && Array.isArray(userMessage.searchErrors) ? userMessage.searchErrors : [];
     const existingErrors = [...existingSiteErrors, ...existingSearchErrors];
+    let remainingReaderBudget = Math.max(0, readerBudget - existingSources.reduce((total, source) => total + String(source && source.text || '').length, 0));
     const webIntent = !isContinuation && userMessage ? getWebRequestIntent(userMessage.content) : { search: false, read: false };
     const extractedLinks = !isContinuation && userMessage ? extractSiteUrls(userMessage.content) : [];
     const links = userMessage ? selectRelevantSiteUrls(extractedLinks, userMessage.content, DIRECT_SITE_MAX_SOURCES) : [];
@@ -10251,25 +10309,28 @@ body{display:grid;place-items:center;padding:24px}
         let siteErrors = shouldReadSites ? [] : existingSiteErrors;
         let searchErrors = shouldSearch ? [] : existingSearchErrors;
         if (shouldReadSites) {
-          const result = await readSites(links, controller, { query: userMessage.content });
+          const result = await readSites(links, controller, { query: userMessage.content, budget: remainingReaderBudget });
           sources = result.sources;
           siteErrors = result.errors;
+          remainingReaderBudget = Math.max(0, remainingReaderBudget - (Number(result.charactersUsed) || 0));
         }
         if (shouldSearch && !controller.signal.aborted) {
           const result = await searchWebInBrowser(searchQuery, controller);
           searchResults = result.results;
           searchErrors = result.errors;
           sources = [...sources, ...(result.sources || [])];
+          remainingReaderBudget = Math.max(0, remainingReaderBudget - (Number(result.charactersUsed) || 0));
           if (!result.workerAttempted) {
             const readableSearchResults = searchResults.filter((result) => result.readable !== false);
             if (readableSearchResults.length) {
               const readResult = await readSites(
                 readableSearchResults.map((result) => result.url),
                 controller,
-                { query: searchQuery, maximum: SEARCH_READ_MAX_SOURCES }
+                { query: searchQuery, maximum: SEARCH_READ_MAX_SOURCES, budget: remainingReaderBudget }
               );
               sources = [...sources, ...readResult.sources];
               siteErrors = [...siteErrors, ...readResult.errors];
+              remainingReaderBudget = Math.max(0, remainingReaderBudget - (Number(readResult.charactersUsed) || 0));
             }
           }
           assistantMessage.sitePhase = 'reading';
@@ -10287,7 +10348,8 @@ body{display:grid;place-items:center;padding:24px}
         }
         sources = fitSourcesToBudget(
           rankSourcesByRelevance(sources, userMessage.content),
-          readerBudget
+          readerBudget,
+          userMessage.content
         );
         const allErrors = [...siteErrors, ...searchErrors];
         if (shouldReadSites || shouldSearch) setSiteContext(userMessage, sources, siteErrors);
@@ -14260,7 +14322,7 @@ body{display:grid;place-items:center;padding:24px}
       || window.location.protocol === 'https:'
       || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
     if (!secureContext || !('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('/sw.js?v=53', { scope: '/' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=54', { scope: '/' }).catch(() => {});
   }
 
   if (document.readyState === 'complete') registerServiceWorker();
