@@ -26,7 +26,7 @@ function loadRenderer() {
   const context = {
     streamMarkdownStates: new WeakMap(),
     activeGeneration: null,
-    STREAM_REVEAL_CHARS_PER_SECOND: 180,
+    STREAM_REVEAL_CHARS_PER_SECOND: 1200,
     STREAM_MARKDOWN_RENDER_INTERVAL_MS: 32,
     cleanPublicAssistantText: (value) => String(value || ''),
     Date: { now: () => now },
@@ -60,19 +60,19 @@ test('streaming markdown reveals a large chunk gradually and finishes completely
   const target = element();
   const message = { id: 'message-1', content: 'abcdefghijklmnopqrstuvwxyz' };
   let result = context.renderStreamingMarkdown(target, message);
-  assert.equal(target.rendered, 'abc');
+  assert.equal(target.rendered, message.content.slice(0, 20));
   assert.equal(result.pending, true);
   assert.ok(target.rendered.length < message.content.length);
 
   setNow(16);
   result = context.renderStreamingMarkdown(target, message);
-  assert.equal(target.rendered, 'abc');
-  assert.equal(target.tail.textContent, 'def');
+  assert.equal(target.rendered, message.content.slice(0, 20));
+  assert.equal(target.tail.textContent, 'uvwxyz');
   assert.equal(result.pending, true);
 
   setNow(32);
   result = context.renderStreamingMarkdown(target, message);
-  assert.equal(target.rendered, 'abcdefghi');
+  assert.equal(target.rendered, message.content);
 
   message.content += ' split chunk arrives later';
   setNow(48);
@@ -102,6 +102,6 @@ test('continuation keeps the existing answer visible before revealing new text',
   setNow(16);
   result = context.renderStreamingMarkdown(target, message);
   assert.equal(target.rendered, 'hello');
-  assert.equal(target.tail.textContent, ' co');
+  assert.equal(target.tail.textContent, ' continuation answer');
   assert.equal(result.pending, true);
 });

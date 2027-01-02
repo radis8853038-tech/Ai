@@ -226,7 +226,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const INITIAL_STREAM_STALL_TIMEOUT_MS = 150000;
   const COMPLEX_INITIAL_STREAM_STALL_TIMEOUT_MS = 150000;
   const STREAM_MARKDOWN_RENDER_INTERVAL_MS = 32;
-  const STREAM_REVEAL_CHARS_PER_SECOND = 180;
+  const STREAM_REVEAL_CHARS_PER_SECOND = 1200;
   const SITE_FETCH_TIMEOUT_MS = 7000;
   const SITE_WORKER_TIMEOUT_MS = 60000;
   const SITE_MAX_LINKS = 30;
@@ -14361,7 +14361,7 @@ body{display:grid;place-items:center;padding:24px}
       || window.location.protocol === 'https:'
       || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
     if (!secureContext || !('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('/sw.js?v=50', { scope: '/' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=51', { scope: '/' }).catch(() => {});
   }
 
   if (document.readyState === 'complete') registerServiceWorker();
