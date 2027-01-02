@@ -520,6 +520,32 @@ function decodeReaderEntities(value) {
   });
 }
 
+function normalizeReaderCharset(value) {
+  const charset = String(value || '').trim().toLowerCase();
+  if (['1251', 'cp1251', 'windows1251', 'windows-1251'].includes(charset)) return 'windows-1251';
+  if (charset === 'koi8r') return 'koi8-r';
+  if (charset === 'iso8859-5') return 'iso-8859-5';
+  if (charset === 'utf8') return 'utf-8';
+  return charset || 'utf-8';
+}
+
+function decodeReaderBody(body, contentType) {
+  const buffer = Buffer.isBuffer(body) ? body : Buffer.from(body);
+  const headerCharset = String(contentType || '').match(/charset\s*=\s*["']?\s*([a-z0-9._-]+)/i);
+  let charset = headerCharset && headerCharset[1];
+  if (!charset) {
+    const prefix = buffer.toString('latin1', 0, Math.min(buffer.length, 8192));
+    const metaCharset = prefix.match(/<meta\b[^>]*\bcharset\s*=\s*["']?\s*([a-z0-9._-]+)/i);
+    charset = metaCharset && metaCharset[1];
+  }
+  charset = normalizeReaderCharset(charset);
+  try {
+    return new TextDecoder(charset).decode(buffer);
+  } catch {
+    return buffer.toString('utf8');
+  }
+}
+
 function cleanReaderHtml(html) {
   return decodeReaderEntities(String(html || '')
     .replace(/<(script|style|noscript|svg|nav|footer|header)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
@@ -542,6 +568,7 @@ function requestReaderUrl(url) {
       headers: {
         'Accept': 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8',
         'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8',
+        'Accept-Encoding': 'identity',
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36'
       },
       lookup: (hostname, options, callback) => {
@@ -572,7 +599,7 @@ function requestReaderUrl(url) {
       response.on('end', () => resolve({
         status: response.statusCode,
         headers: response.headers,
-        body: Buffer.concat(chunks).toString('utf8')
+        body: decodeReaderBody(Buffer.concat(chunks), response.headers['content-type'])
       }));
       response.on('error', reject);
     });

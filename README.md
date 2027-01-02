@@ -14,12 +14,8 @@ Set `QUASAR_UPSTREAM_MODEL`, `QUASAR_UPSTREAM_API_KEY` and `QUASAR_PRIVACY_BLOCK
 
 ## Site reader
 
-Automatic site reading ranks up to 100 candidates by relevance to the user request, reads them sequentially, and sends extractive summaries to the model. Each summary is capped at 4000 characters and the total source budget is 32000 characters (approximately 10000 tokens). Source tokens are included in the existing usage settlement once, after the final upstream payload is built.
+Automatic site reading ranks up to 200 candidates by relevance to the user request and reads them sequentially with a shared 120000 ms deadline. Extractive summaries are capped at 4000 characters per site, while the budget is distributed across the remaining candidates so more sites can fit within the same 32000-character (approximately 10000-token) total budget. Challenge/CAPTCHA pages and damaged encodings are rejected so another reading channel can be tried. Worker and server readers honor declared charsets, including windows-1251. Source tokens are included in the existing usage settlement once, after the final upstream payload is built.
 
 ## Email authentication
 
 Email code verification is enabled by default. To temporarily allow direct registration and login without email codes, set `EMAIL_AUTH_ENABLED=false` in the server environment. Confirmation endpoints return `EMAIL_AUTH_DISABLED` while it is false. Set it back to `true` to re-enable email verification.
-
-## Site reader
-
-Website source text is compressed to at most 25% of its original size when truncation is needed. The final source context is capped at 8000 estimated tokens (25,600 characters at 3.2 characters per token). Existing lower plan-specific character limits remain in effect. Short public pages are accepted when the extracted text contains at least 80 characters; authorization, paywall, and CAPTCHA pages are not bypassed.

@@ -178,23 +178,49 @@ const LOCAL_PROJECT_CONTEXT_MARKER = '[QUASAR_LOCAL_PROJECT_CONTEXT]';
 const SITE_READER_MAX_REDIRECTS = 5;
 const SITE_READER_MAX_HTML_BYTES = 5242880;
 const SITE_READER_MAX_URL_LENGTH = 2048;
-const SITE_READER_MAX_TEXT_CHARACTERS = 15000;
+const SITE_READER_MAX_TEXT_CHARACTERS = 30000;
 const SITE_READER_MAX_TOKENS = 10000;
 const SITE_READER_COMPRESSION_RATIO = 4;
 const SITE_READER_MAX_CHARACTERS = Math.floor(SITE_READER_MAX_TOKENS * 3.2);
 const SITE_READER_SUMMARY_CHARACTERS = 4000;
-const SITE_READER_MAX_CANDIDATES = 100;
-const SITE_READER_TOTAL_TIMEOUT_MS = 60000;
+const SITE_READER_MAX_CANDIDATES = 200;
+const SITE_READER_TOTAL_TIMEOUT_MS = 120000;
 const SITE_READER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 const SEARCH_USER_AGENT = 'Mozilla/5.0';
 const SEARCH_TIMEOUT_MS = 8000;
-const SEARCH_MAX_RESULTS = 100;
+const SEARCH_MAX_RESULTS = 200;
 
 function siteReaderError(message, status, code) {
   const error = new Error(message);
   error.status = status;
   error.code = code;
   return error;
+}
+
+function isSiteReaderChallengeText(value) {
+  const text = String(value || '');
+  return /<title[^>]*>\s*just a moment|cf-chl|cf-browser-verification|__cf_chl|just a moment\.{0,3}|checking your browser|verify you are human|prove you are human|please enable js and disable ad blocker|attention required!\s*(?:\||-)?\s*cloudflare|access denied[\s\S]{0,200}cloudflare|проверьте, что вы человек|подтвердите, что вы не робот|доступ запрещен[\s\S]{0,200}cloudflare/i.test(text);
+}
+
+function assertSiteReaderTextUsable(value) {
+  const text = String(value || '').trim();
+  if (isSiteReaderChallengeText(text)) {
+    throw siteReaderError('Страница закрыта от автоматического чтения. Скопируйте текст вручную.', 502, 'READER_UNAVAILABLE');
+  }
+  const replacementCount = (text.match(/\uFFFD/g) || []).length;
+  const controlCount = (text.match(/[\u0080-\u009F]/g) || []).length;
+  if ((replacementCount >= 3 && replacementCount / Math.max(1, text.length) >= 0.01) || controlCount >= 10) {
+    throw siteReaderError('Не удалось корректно декодировать текст сайта', 502, 'SITE_ENCODING_FAILED');
+  }
+  return text;
+}
+
+function siteReaderSummaryLimit(remainingCharacters, remainingCandidates) {
+  const remaining = Math.max(0, Math.floor(Number(remainingCharacters) || 0));
+  const count = Math.max(1, Math.floor(Number(remainingCandidates) || 1));
+  if (remaining < SITE_READER_MIN_TEXT_CHARACTERS) return 0;
+  const fairShare = Math.floor(remaining / count);
+  return Math.max(SITE_READER_MIN_TEXT_CHARACTERS, Math.min(SITE_READER_SUMMARY_CHARACTERS, fairShare, remaining));
 }
 
 function isPrivateSiteHostname(hostname) {
@@ -282,22 +308,46 @@ async function assertPublicReaderDns(url, requestSignal) {
   if (readerDnsCache.size > 500) readerDnsCache.delete(readerDnsCache.keys().next().value);
 }
 
+function normalizeSiteReaderCharset(value) {
+  const charset = String(value || '').trim().toLowerCase();
+  if (['1251', 'cp1251', 'windows1251', 'windows-1251'].includes(charset)) return 'windows-1251';
+  if (charset === 'koi8r') return 'koi8-r';
+  if (charset === 'iso8859-5') return 'iso-8859-5';
+  return charset || 'utf-8';
+}
+
+function decodeSiteReaderBytes(bytes, contentType) {
+  const data = new Uint8Array(bytes);
+  const headerCharset = String(contentType || '').match(/charset\s*=\s*["']?\s*([a-z0-9._-]+)/i);
+  let charset = headerCharset && headerCharset[1];
+  if (!charset) {
+    const prefix = new TextDecoder('utf-8').decode(data.slice(0, 8192));
+    const metaCharset = prefix.match(/<meta\b[^>]*\bcharset\s*=\s*["']?\s*([a-z0-9._-]+)/i);
+    charset = metaCharset && metaCharset[1];
+  }
+  charset = normalizeSiteReaderCharset(charset);
+  try {
+    return new TextDecoder(charset).decode(data);
+  } catch {
+    return new TextDecoder('utf-8').decode(data);
+  }
+}
+
 async function readSiteResponseText(response) {
   const contentLength = Number(response.headers.get('content-length'));
   if (Number.isFinite(contentLength) && contentLength > SITE_READER_MAX_HTML_BYTES) {
     throw siteReaderError('Сайт слишком большой', 413, 'SITE_TOO_LARGE');
   }
   if (!response.body) {
-    const text = await response.text();
-    if (text.length > SITE_READER_MAX_HTML_BYTES) {
+    const data = new Uint8Array(await response.arrayBuffer());
+    if (data.byteLength > SITE_READER_MAX_HTML_BYTES) {
       throw siteReaderError('Сайт слишком большой', 413, 'SITE_TOO_LARGE');
     }
-    return text;
+    return decodeSiteReaderBytes(data, response.headers.get('content-type'));
   }
   const reader = response.body.getReader();
-  const decoder = new TextDecoder();
+  const chunks = [];
   let bytes = 0;
-  let text = '';
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -306,9 +356,15 @@ async function readSiteResponseText(response) {
       await reader.cancel().catch(() => {});
       throw siteReaderError('Сайт слишком большой', 413, 'SITE_TOO_LARGE');
     }
-    text += decoder.decode(value, { stream: true });
+    chunks.push(value);
   }
-  return text + decoder.decode();
+  const data = new Uint8Array(bytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    data.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return decodeSiteReaderBytes(data, response.headers.get('content-type'));
 }
 
 function decodeHtmlEntities(value) {
@@ -373,7 +429,8 @@ async function fetchSitePageViaJina(url, requestSignal) {
     'Accept': 'text/plain',
     'X-Return-Format': 'markdown'
   });
-  const cleaned = stripHtmlToText(text).slice(0, SITE_READER_MAX_TEXT_CHARACTERS);
+  assertSiteReaderTextUsable(text);
+  const cleaned = assertSiteReaderTextUsable(stripHtmlToText(text)).slice(0, SITE_READER_MAX_TEXT_CHARACTERS);
   if (cleaned.length < SITE_READER_MIN_TEXT_CHARACTERS) throw siteReaderError('Недостаточно текста в ответе канала чтения', 502, 'SITE_FETCH_FAILED');
   return { url, text: cleaned };
 }
@@ -382,7 +439,8 @@ async function fetchSitePageViaMarkdownNew(url, requestSignal) {
   const text = await fetchTextWithTimeout(`https://markdown.new/${url}`, requestSignal, SITE_READER_USER_AGENT, 6000, {
     'Accept': 'text/plain'
   });
-  const cleaned = stripHtmlToText(text).slice(0, SITE_READER_MAX_TEXT_CHARACTERS);
+  assertSiteReaderTextUsable(text);
+  const cleaned = assertSiteReaderTextUsable(stripHtmlToText(text)).slice(0, SITE_READER_MAX_TEXT_CHARACTERS);
   if (cleaned.length < SITE_READER_MIN_TEXT_CHARACTERS) throw siteReaderError('Недостаточно текста в ответе канала чтения', 502, 'SITE_FETCH_FAILED');
   return { url, text: cleaned };
 }
@@ -420,7 +478,8 @@ async function fetchSitePageViaServer(url, request, env) {
     });
     const data = await response.json().catch(() => null);
     if (!response.ok || !data || typeof data.text !== 'string') throw siteReaderError('Серверный reader недоступен', 502, 'SITE_FETCH_FAILED');
-    const text = stripHtmlToText(data.text).slice(0, SITE_READER_MAX_TEXT_CHARACTERS);
+    assertSiteReaderTextUsable(data.text);
+    const text = assertSiteReaderTextUsable(stripHtmlToText(data.text)).slice(0, SITE_READER_MAX_TEXT_CHARACTERS);
     if (text.length < SITE_READER_MIN_TEXT_CHARACTERS) throw siteReaderError('Недостаточно текста в серверном ответе', 502, 'SITE_FETCH_FAILED');
     return { url: String(data.url || url).slice(0, SITE_READER_MAX_URL_LENGTH), text };
   } catch (error) {
@@ -504,7 +563,7 @@ async function fetchSitePage(initialUrl, requestSignal, options = {}) {
   };
   const runLevel = async (level) => {
     const result = await level();
-    const text = String(result.text || '').trim();
+    const text = assertSiteReaderTextUsable(String(result.text || ''));
     if (text.length < SITE_READER_MIN_TEXT_CHARACTERS) throw siteReaderError('Недостаточно текста', 502, 'SITE_FETCH_FAILED');
     return {
       url: String(result.url || parsed.href).slice(0, SITE_READER_MAX_URL_LENGTH),
@@ -536,7 +595,8 @@ async function fetchSitePage(initialUrl, requestSignal, options = {}) {
     }
   }
   if (result) return result;
-  const blocked = errors.some((error) => [403, 451].includes(Number(error.status))
+  const blocked = errors.some((error) => error.code === 'READER_UNAVAILABLE'
+    || [403, 451].includes(Number(error.status))
     || /HTTP\s*(403|451)|captcha|authorization|payment|paid|subscription/i.test(String(error.message || '')));
   const failure = siteReaderError(
     blocked ? 'Страница закрыта от автоматического чтения. Скопируйте текст вручную.' : 'Не удалось прочитать страницу через доступные каналы',
@@ -800,7 +860,8 @@ async function readSiteCandidates(candidates, query, request, env, limits) {
   if (!ranked.length && Array.isArray(candidates) && candidates.length) {
     errors.push({ code: 'NO_RELEVANT_SOURCES', message: 'Найденные источники не относятся к контексту пользователя.' });
   }
-  for (const candidate of ranked) {
+  for (let index = 0; index < ranked.length; index += 1) {
+    const candidate = ranked[index];
     if (request.signal.aborted) {
       const error = new Error('Запрос отменён');
       error.name = 'AbortError';
@@ -810,14 +871,15 @@ async function readSiteCandidates(candidates, query, request, env, limits) {
       errors.push({ url: candidate.url, code: 'SITE_READ_TIMEOUT', message: 'Общий лимит времени чтения источников исчерпан.' });
       break;
     }
-    if (remaining < SITE_READER_MIN_TEXT_CHARACTERS) {
+    const summaryLimit = siteReaderSummaryLimit(remaining, ranked.length - index);
+    if (!summaryLimit) {
       errors.push({ url: candidate.url, code: 'SITE_BUDGET_EXCEEDED', message: 'Бюджет чтения источников исчерпан.' });
       break;
     }
     try {
       const serverReader = serverReaderForRequest(request, env, candidate.url);
       const read = await fetchSitePage(candidate.url, request.signal, { serverReader });
-      const text = summarizeSiteText(read.text, query, Math.min(SITE_READER_SUMMARY_CHARACTERS, remaining));
+      const text = summarizeSiteText(read.text, query, Math.min(summaryLimit, remaining));
       if (text.length < SITE_READER_MIN_TEXT_CHARACTERS) {
         errors.push({ url: candidate.url, code: 'EMPTY_SITE', message: 'Недостаточно текста для пересказа.' });
         continue;
