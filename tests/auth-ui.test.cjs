@@ -95,8 +95,8 @@ test('authenticated state hides login and registration actions', () => {
 });
 
 test('service worker registration and cache use the new version', () => {
-  assert.match(appSource, /serviceWorker\.register\('\/sw\.js\?v=50'/);
-  assert.match(swSource, /quasar-shell-v50/);
-  assert.match(indexSource, /app\.js\?v=168/);
+  assert.match(appSource, /serviceWorker\.register\('\/sw\.js\?v=51'/);
+  assert.match(swSource, /quasar-shell-v51/);
+  assert.match(indexSource, /app\.js\?v=169/);
   assert.ok(!workerSource.includes('without fluff, greetings or signatures'));
 });
