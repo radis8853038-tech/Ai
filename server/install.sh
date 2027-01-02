@@ -165,10 +165,13 @@ if [[ -d "${HOOK_DIR}" ]]; then
     if [[ -f "${HOOK}" && ! -f "${BACKUP}" ]]; then
         mv "${HOOK}" "${BACKUP}"
     fi
+    if [[ -f "${BACKUP}" ]] && grep -qF "${BACKUP}" "${BACKUP}"; then
+        mv "${BACKUP}" "${BACKUP}.recursive-disabled-$(date +%Y%m%d%H%M%S)"
+    fi
     cat > "${HOOK}" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ -f '${BACKUP}' ]]; then
+if [[ -f '${BACKUP}' ]] && ! grep -qF '${BACKUP}' '${BACKUP}'; then
     bash '${BACKUP}' "\$@"
 fi
 if [[ -x '${SERVER_DIR}/deploy.sh' ]]; then
