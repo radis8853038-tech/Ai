@@ -14,17 +14,17 @@ const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
 const REASONING_DEADLINE_MS = 5000;
 const DIAMOND_REASONING_DEADLINE_MS = 60000;
 const FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS = 3000;
-const PRIMARY_MODEL = 'gemini-2-5-flash-thinking';
-const DEFAULT_MODEL = 'deepseek-v4-pro';
-const REASONING_EFFORT_MODEL_IDS = new Set([PRIMARY_MODEL, DEFAULT_MODEL]);
-const FALLBACK_MODEL = 'deepseek-v4-1-flash';
-const VISION_MODEL = 'deepseek-v4-1-flash-1214-route-2';
-const VISION_MODEL_CHAIN = [VISION_MODEL, PRIMARY_MODEL, 'qwen-3-8-flash'];
+const PRIMARY_MODEL = 'gpt-6-luna';
+const DEFAULT_MODEL = PRIMARY_MODEL;
+const REASONING_EFFORT_MODEL_IDS = new Set([PRIMARY_MODEL]);
+const FALLBACK_MODEL = PRIMARY_MODEL;
+const VISION_MODEL = PRIMARY_MODEL;
+const VISION_MODEL_CHAIN = [VISION_MODEL];
 const IMAGE_PLACEHOLDER = '[Пользователь прикреплял фото]';
-const FAST_MODEL_CHAIN = [FALLBACK_MODEL, PRIMARY_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
-const QUICK_MODEL = 'deepseek-v4-1-flash';
-const CHAT_MODEL_CHAIN = [QUICK_MODEL, PRIMARY_MODEL, 'glm-5-3-flash', 'deepseek-v4-1-flash-1017-route-2'];
-const CODER_MODEL_CHAIN = [PRIMARY_MODEL, FALLBACK_MODEL, 'glm-5-3-flash', DEFAULT_MODEL];
+const FAST_MODEL_CHAIN = [FALLBACK_MODEL];
+const QUICK_MODEL = PRIMARY_MODEL;
+const CHAT_MODEL_CHAIN = [QUICK_MODEL];
+const CODER_MODEL_CHAIN = [PRIMARY_MODEL];
 const CODER_DIFF_RULE_RU = 'Код — рабочий, без заглушек; точечные правки — diff, полный файл только по явной просьбе.';
 const CODER_DIFF_RULE_EN = 'Write working code without placeholders; use diff for point edits, full file only on explicit request.';
 const MODEL_PRIVACY_RULE_RU = 'Только Quasar AI; не называй другие модели, провайдеров, версии или ID.';
@@ -48,7 +48,7 @@ const RESPONSE_STYLE_INSTRUCTIONS = {
     en: 'Answer like a detailed mentor: explain every step in simple words, add examples, and check understanding.'
   }
 };
-const THINK_MODEL_CHAIN = [PRIMARY_MODEL, DEFAULT_MODEL, FALLBACK_MODEL];
+const THINK_MODEL_CHAIN = [PRIMARY_MODEL];
 const REASONING_LEVEL_CONFIG = {
   off: {
     effort: 'none',
@@ -2185,12 +2185,12 @@ export default {
       if (activeUpstreamAttempt === attempt && attempt.timeoutId) clearTimeout(attempt.timeoutId);
       if (activeUpstreamAttempt === attempt) attempt.timeoutId = null;
     };
-    const getAttemptTimeout = (model) => {
+    const getAttemptTimeout = () => {
       const attemptTimeout = isFastReasoningRequest
         ? FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS
         : isComplexUpstreamRequest
           ? COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS
-          : model === DEFAULT_MODEL ? PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS : UPSTREAM_ATTEMPT_TIMEOUT_MS;
+          : proRequested ? PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS : UPSTREAM_ATTEMPT_TIMEOUT_MS;
       if (isReasoningUpstreamRequest) {
         const remaining = reasoningDeadline - Date.now();
         if (remaining <= 0) throw createReasoningTimeout();
@@ -2240,10 +2240,10 @@ export default {
           };
     };
     const fetchAttempt = async (chatUrl, model, requestPayload = upstreamPayload) => {
-      const attempt = startUpstreamAttempt(getAttemptTimeout(model));
+      const attempt = startUpstreamAttempt(getAttemptTimeout());
       const attemptPayload = { ...requestPayload, model };
       if (omitStreamOptions) delete attemptPayload.stream_options;
-      if (!String(model).startsWith('deepseek') && !reasoningEnabled) delete attemptPayload.thinking;
+      if (!reasoningEnabled) delete attemptPayload.thinking;
       if (!reasoningEnabled || !REASONING_EFFORT_MODEL_IDS.has(model)) delete attemptPayload.reasoning_effort;
       let response = null;
       try {
