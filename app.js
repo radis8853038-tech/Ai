@@ -220,20 +220,21 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   const STREAM_REVEAL_CHARS_PER_SECOND = 1200;
   const SITE_FETCH_TIMEOUT_MS = 7000;
   const SITE_WORKER_TIMEOUT_MS = 60000;
-  const SITE_MAX_LINKS = 100;
-  const SITE_MAX_EXTRACTED_LINKS = 500;
-  const SITE_READ_MAX_SOURCES = 100;
-  const DIRECT_SITE_MAX_SOURCES = 100;
-  const SITE_PER_SITE_CHARACTERS = 16000;
+  const SITE_MAX_LINKS = 200;
+  const SITE_MAX_EXTRACTED_LINKS = 1000;
+  const SITE_READ_MAX_SOURCES = 200;
+  const DIRECT_SITE_MAX_SOURCES = 200;
+  const SITE_PER_SITE_CHARACTERS = 30000;
   const SITE_SUMMARY_CHARACTERS = 4000;
   const SITE_READER_MIN_TEXT_CHARACTERS = 80;
   const SITE_READER_MAX_TOKENS = 10000;
+  const SITE_READER_TOTAL_TIMEOUT_MS = 120000;
   const SITE_READER_COMPRESSION_RATIO = 4;
   const SITE_READER_MAX_CHARACTERS = Math.floor(SITE_READER_MAX_TOKENS * ANSWER_STATS_CHARACTERS_PER_TOKEN);
   const SITE_MAX_HTML_CHARACTERS = 1500000;
-  const SEARCH_MAX_RESULTS = 100;
-  const SEARCH_CANDIDATE_RESULTS = 100;
-  const SEARCH_READ_MAX_SOURCES = 100;
+  const SEARCH_MAX_RESULTS = 200;
+  const SEARCH_CANDIDATE_RESULTS = 200;
+  const SEARCH_READ_MAX_SOURCES = 200;
   const SITE_QUERY_STOPWORDS = new Set([
     'что', 'как', 'где', 'когда', 'почему', 'зачем', 'этот', 'этой', 'этом', 'эту', 'этого',
     'для', 'сайт', 'сайте', 'сайтов', 'ссылка', 'ссылки', 'прочитай', 'открой', 'найди', 'поищи',
@@ -8090,21 +8091,18 @@ body{display:grid;place-items:center;padding:24px}
     const maximum = Math.max(0, Math.floor(Number(budget) || 0));
     if (!maximum) return [];
     const selectedSources = sources.slice(0, SITE_READ_MAX_SOURCES);
-    const weights = selectedSources.map((source, index) => 1 / (index + 1));
-    const totalWeight = weights.reduce((total, weight) => total + weight, 0);
     let totalCharacters = 0;
     const fitted = [];
-    selectedSources.forEach((source, index) => {
+    for (let index = 0; index < selectedSources.length; index += 1) {
+      const source = selectedSources[index];
       const remaining = maximum - totalCharacters;
-      if (remaining <= 0) return;
-      const share = index === selectedSources.length - 1
-        ? remaining
-        : Math.min(remaining, Math.max(1, Math.floor(maximum * weights[index] / totalWeight)));
-      const text = summarizeSiteText(source.text, query, Math.min(SITE_SUMMARY_CHARACTERS, share, remaining));
-      if (!text) return;
+      const summaryLimit = siteSummaryCharacterLimit(remaining, selectedSources.length - index);
+      if (!summaryLimit) break;
+      const text = summarizeSiteText(source.text, query, Math.min(summaryLimit, remaining));
+      if (!text) continue;
       totalCharacters += text.length;
       fitted.push({ ...source, text });
-    });
+    }
     return fitted;
   }
 
@@ -8193,6 +8191,38 @@ body{display:grid;place-items:center;padding:24px}
     headings.forEach((heading) => parts.push(heading));
     if (body) parts.push(body);
     return parts.join('\n').slice(0, maxCharacters).trim();
+  }
+
+  function isSiteReaderChallengeText(value) {
+    const text = String(value || '');
+    return /<title[^>]*>\s*just a moment|cf-chl|cf-browser-verification|__cf_chl|just a moment\.{0,3}|checking your browser|verify you are human|prove you are human|please enable js and disable ad blocker|attention required!\s*(?:\||-)?\s*cloudflare|access denied[\s\S]{0,200}cloudflare|проверьте, что вы человек|подтвердите, что вы не робот|доступ запрещен[\s\S]{0,200}cloudflare/i.test(text);
+  }
+
+  function assertSiteReaderTextUsable(value) {
+    const text = String(value || '').trim();
+    if (isSiteReaderChallengeText(text)) {
+      const error = new Error('Страница закрыта от автоматического чтения. Скопируйте текст вручную.');
+      error.code = 'READER_UNAVAILABLE';
+      error.status = 502;
+      throw error;
+    }
+    const replacementCount = (text.match(/\uFFFD/g) || []).length;
+    const controlCount = (text.match(/[\u0080-\u009F]/g) || []).length;
+    if ((replacementCount >= 3 && replacementCount / Math.max(1, text.length) >= 0.01) || controlCount >= 10) {
+      const error = new Error('Не удалось корректно декодировать текст сайта');
+      error.code = 'SITE_ENCODING_FAILED';
+      error.status = 502;
+      throw error;
+    }
+    return text;
+  }
+
+  function siteSummaryCharacterLimit(remainingCharacters, remainingSources) {
+    const remaining = Math.max(0, Math.floor(Number(remainingCharacters) || 0));
+    const count = Math.max(1, Math.floor(Number(remainingSources) || 1));
+    if (remaining < SITE_READER_MIN_TEXT_CHARACTERS) return 0;
+    const fairShare = Math.floor(remaining / count);
+    return Math.max(SITE_READER_MIN_TEXT_CHARACTERS, Math.min(SITE_SUMMARY_CHARACTERS, fairShare, remaining));
   }
 
   function annotateConnectionError(error, url, startedAt, waitMs) {
@@ -8317,6 +8347,8 @@ body{display:grid;place-items:center;padding:24px}
     if (code === 'NETWORK_ERROR') return t('Не удалось установить соединение. Возможно, блокировка CORS, сайта или интернета.');
     if (code === 'EMPTY_SITE' || code === 'EMPTY_RESPONSE') return t('Страница открылась, но не содержала доступного текста.');
     if (code === 'SITE_BUDGET_EXCEEDED') return t('Бюджет чтения источников исчерпан, поэтому текст этой страницы не включён в контекст.');
+    if (code === 'SITE_READ_TIMEOUT') return t('Общий лимит времени чтения источников исчерпан. Попробуйте выбрать меньше источников или повторите запрос позже.');
+    if (code === 'SITE_ENCODING_FAILED') return t('Не удалось корректно декодировать текст сайта. Попробуйте другой канал чтения или скопируйте текст вручную.');
     if (code === 'EMPTY_SEARCH_RESULTS') return t('Поиск не вернул доступных результатов.');
     if (code === 'INVALID_RESPONSE') return t('Сервис вернул некорректный ответ.');
     if (code === 'ABORTED') return t('Загрузка отменена.');
@@ -8446,7 +8478,7 @@ body{display:grid;place-items:center;padding:24px}
       }
       try {
         const result = await channels[index]();
-        const text = String(result.text || '').trim();
+        const text = assertSiteReaderTextUsable(String(result.text || ''));
         if (text.length < SITE_READER_MIN_TEXT_CHARACTERS) throw new Error('EMPTY_SITE');
         return { text: compressSiteReaderText(text, SITE_PER_SITE_CHARACTERS), url: result.url };
       } catch (error) {
@@ -8472,14 +8504,21 @@ body{display:grid;place-items:center;padding:24px}
     const budget = Math.min(SITE_READER_MAX_CHARACTERS, planBudget);
     const sources = [];
     const errors = [];
+    const deadline = Date.now() + SITE_READER_TOTAL_TIMEOUT_MS;
     let remaining = budget;
-    for (const url of selectedUrls) {
+    for (let index = 0; index < selectedUrls.length; index += 1) {
+      const url = selectedUrls[index];
       if (controller.signal.aborted) {
         const error = new Error('Запрос отменён');
         error.name = 'AbortError';
         throw error;
       }
-      if (remaining < SITE_READER_MIN_TEXT_CHARACTERS) {
+      if (Date.now() >= deadline) {
+        errors.push(serializeSiteError({ code: 'SITE_READ_TIMEOUT', message: 'Общий лимит времени чтения источников исчерпан.' }, url));
+        break;
+      }
+      const summaryLimit = siteSummaryCharacterLimit(remaining, selectedUrls.length - index);
+      if (!summaryLimit) {
         errors.push(serializeSiteError({ code: 'SITE_BUDGET_EXCEEDED', message: 'Бюджет чтения источников исчерпан.' }, url));
         break;
       }
@@ -8487,12 +8526,12 @@ body{display:grid;place-items:center;padding:24px}
         let source = webPageCache.get(url);
         if (!source) {
           const { text, url: resolvedUrl } = await fetchSiteThroughPublicGateways(url, controller);
-          const cleanText = compressSiteReaderText(text, SITE_PER_SITE_CHARACTERS);
-          if (cleanText.trim().length < SITE_READER_MIN_TEXT_CHARACTERS) throw new Error('EMPTY_SITE');
+          const cleanText = assertSiteReaderTextUsable(compressSiteReaderText(text, SITE_PER_SITE_CHARACTERS));
+          if (cleanText.length < SITE_READER_MIN_TEXT_CHARACTERS) throw new Error('EMPTY_SITE');
           source = { url: resolvedUrl, domain: getSiteDomain(resolvedUrl), text: cleanText };
           webPageCache.set(url, source);
         }
-        const text = summarizeSiteText(source.text, query, Math.min(SITE_SUMMARY_CHARACTERS, remaining));
+        const text = summarizeSiteText(source.text, query, Math.min(summaryLimit, remaining));
         if (text.trim().length < SITE_READER_MIN_TEXT_CHARACTERS) throw new Error('EMPTY_SITE');
         sources.push({ ...source, text });
         remaining -= text.length;
@@ -14322,7 +14361,7 @@ body{display:grid;place-items:center;padding:24px}
       || window.location.protocol === 'https:'
       || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
     if (!secureContext || !('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('/sw.js?v=54', { scope: '/' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=55', { scope: '/' }).catch(() => {});
   }
 
   if (document.readyState === 'complete') registerServiceWorker();
