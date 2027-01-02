@@ -1,14 +1,5 @@
 const PROXY_URL = "https://myquasar.ru/v1/chat/completions";
 const APP_NAME = "Quasar AI";
-const THIRD_PARTY_AI_BRAND_PATTERN = String.raw`(?:deepseek|дипсик|openai|chatgpt|чат[\s-]?gpt|gpt|claude|клод|anthropic|gemini|гемини|qwen|кьюэн|alibaba|keydealer|polza|neuraldeep|nemotron|laguna|лагуна|haiku|grok|грок|glm|llama|mistral|gigachat|яндекс(?:\s*gpt)?|yandex(?:\s*gpt)?)`;
-const THIRD_PARTY_AI_MODEL_TOKEN_PATTERN = String.raw`(?:\d+b|v?\d+(?:[._-]\d+)*(?:[-_][a-z0-9.]+)*|flash|pro|thinking|route|lite|nano|omni|max|ultra|carbon|luna|haiku|grok|nemotron|laguna|glm|xs|lightning|multi-agent|model|модель|version|версия|ai|ИИ)`;
-const THIRD_PARTY_AI_BRAND_RE = new RegExp(String.raw`(^|[^\p{L}\p{N}_])${THIRD_PARTY_AI_BRAND_PATTERN}(?:[-_\s·:]+${THIRD_PARTY_AI_MODEL_TOKEN_PATTERN})*(?![\p{L}\p{N}_])`, 'giu');
-const QUASAR_AI_MODEL_SUFFIX_RE = new RegExp(String.raw`(Quasar AI)(?:[-_\s·:]+${THIRD_PARTY_AI_MODEL_TOKEN_PATTERN})+`, 'giu');
-function filterQuasarPublicModelText(value) {
-  return String(value ?? '')
-    .replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}Quasar AI`)
-    .replace(QUASAR_AI_MODEL_SUFFIX_RE, '$1');
-}
 const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" class="qa-logo" aria-hidden="true"><path d="M56 60L65 68L60 74L68 80L75 76L82 82L73 89L64 83L69 77L59 70L64 65Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/> <circle cx="42" cy="45" r="25" stroke="currentColor" stroke-width="11" opacity="0.34"/> <circle cx="42" cy="45" r="28" stroke="currentColor" stroke-width="1.5"/> <circle cx="42" cy="45" r="22" stroke="currentColor" stroke-width="1.2" opacity="0.9"/> <circle cx="42" cy="45" r="25" stroke="currentColor" stroke-width="0.8" opacity="0.42"/> <circle class="qa-shimmer" cx="42" cy="45" r="25" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="26 131.1" opacity="0.42"/> <path d="M17 45A25 25 0 0 1 42 20" stroke="currentColor" stroke-opacity="0.72" stroke-width="1.8" stroke-linecap="round"/> <path d="M67 45A25 25 0 0 1 42 70" stroke="currentColor" stroke-opacity="0.42" stroke-width="1.6" stroke-linecap="round"/> <path d="M25 73L44 49L48 43L52 47L56 43L85 5L60 40L56 46L52 50L48 54L44 58Z" fill="currentColor" opacity="0.24"/> <path d="M25 73L44 49L48 43L52 47L56 43L85 5L60 40L56 46L52 50L48 54L44 58Z" fill="currentColor"/> <path d="M44 49L48 43L52 47L48 53Z" fill="currentColor" opacity="0.78"/> <path d="M25 73L48 50M52 47L85 5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity="0.72"/> <path class="qa-beam-glint" d="M25 73L85 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="14 88"/> <path class="qa-spark" d="M70 11Q71.5 20.5 81 22Q71.5 23.5 70 33Q68.5 23.5 59 22Q68.5 20.5 70 11Z" fill="currentColor"/> <path d="M27 64Q27.5 69.5 33 70Q27.5 70.5 27 76Q26.5 70.5 21 70Q26.5 69.5 27 64Z" fill="currentColor" opacity="0.82"/></svg>';
 
 (() => {
@@ -9199,7 +9190,7 @@ body{display:grid;place-items:center;padding:24px}
     });
   }
   function cleanPublicAssistantText(text) {
-    return filterQuasarPublicModelText(cleanStreamText(text));
+    return cleanStreamText(text);
   }
 
   function partialTagSuffix(text, tag) {
@@ -14269,7 +14260,7 @@ body{display:grid;place-items:center;padding:24px}
       || window.location.protocol === 'https:'
       || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
     if (!secureContext || !('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('/sw.js?v=52', { scope: '/' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=53', { scope: '/' }).catch(() => {});
   }
 
   if (document.readyState === 'complete') registerServiceWorker();

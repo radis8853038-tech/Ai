@@ -13,7 +13,7 @@ const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 12000;
 const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
 const REASONING_DEADLINE_MS = 5000;
 const DIAMOND_REASONING_DEADLINE_MS = 60000;
-const PRIMARY_MODEL = 'deepseek-v4.1-flash-1017';
+const PRIMARY_MODEL = 'quasar';
 const DEFAULT_MODEL = PRIMARY_MODEL;
 const REASONING_EFFORT_MODEL_IDS = new Set([PRIMARY_MODEL]);
 const FALLBACK_MODEL = PRIMARY_MODEL;
@@ -79,10 +79,22 @@ const RATE_LIMIT_MAX_REQUESTS = 40;
 const MAX_RATE_LIMIT_CLIENTS = 1000;
 const MAX_REQUEST_BODY_BYTES = 15728640;
 const ALLOWED_FIELDS = ['model', 'messages', 'stream', 'temperature', 'max_tokens', 'thinking', 'reasoning_effort', 'stream_options'];
-const THIRD_PARTY_AI_BRAND_PATTERN = String.raw`(?:deepseek|дипсик|openai|chatgpt|чат[\s-]?gpt|gpt|claude|клод|anthropic|gemini|гемини|qwen|кьюэн|alibaba|keydealer|polza|neuraldeep|nemotron|laguna|лагуна|haiku|grok|грок|glm|llama|mistral|gigachat|яндекс(?:\s*gpt)?|yandex(?:\s*gpt)?)`;
-const THIRD_PARTY_AI_MODEL_TOKEN_PATTERN = String.raw`(?:\d+b|v?\d+(?:[._-]\d+)*(?:[-_][a-z0-9.]+)*|flash|pro|thinking|route|lite|nano|omni|max|ultra|carbon|luna|haiku|grok|nemotron|laguna|glm|xs|lightning|multi-agent|model|модель|version|версия|ai|ИИ)`;
-const THIRD_PARTY_AI_BRAND_RE = new RegExp(String.raw`(^|[^\p{L}\p{N}_])${THIRD_PARTY_AI_BRAND_PATTERN}(?:[-_\s·:]+${THIRD_PARTY_AI_MODEL_TOKEN_PATTERN})*(?![\p{L}\p{N}_])`, 'giu');
-const QUASAR_AI_MODEL_SUFFIX_RE = new RegExp(String.raw`(Quasar AI)(?:[-_\s·:]+${THIRD_PARTY_AI_MODEL_TOKEN_PATTERN})+`, 'giu');
+const QUASAR_MODEL_TOKEN_PATTERN = String.raw`(?:\d+b|v?\d+(?:[._-]\d+)*(?:[-_][a-z0-9.]+)*|flash|pro|thinking|route|lite|nano|omni|max|ultra|carbon|xs|lightning|multi-agent|model|модель|version|версия|ai|ИИ)`;
+let thirdPartyAiBrandRe = /$^/;
+let quasarAiModelSuffixRe = new RegExp(String.raw`(Quasar AI)(?:[-_\s·:]+${QUASAR_MODEL_TOKEN_PATTERN})+`, 'giu');
+
+function configurePrivacyFilters(env) {
+  const blocklist = String(env.QUASAR_PRIVACY_BLOCKLIST || '').trim();
+  if (!blocklist) return false;
+  try {
+    thirdPartyAiBrandRe = new RegExp(String.raw`(^|[^\p{L}\p{N}_])(?:${blocklist})(?:[-_\s·:]+${QUASAR_MODEL_TOKEN_PATTERN})*(?![\p{L}\p{N}_])`, 'giu');
+    return true;
+  } catch (error) {
+    thirdPartyAiBrandRe = /$^/;
+    return false;
+  }
+}
+
 function buildUpstreamChatUrl(rawUrl) {
   const base = String(rawUrl || '').replace(/\s+/g, '').replace(/\/+$/, '');
   if (!base) return '';
@@ -1172,16 +1184,14 @@ function extractCurrentVision(messages) {
 
 function filterThirdPartyAiBrands(value) {
   return String(value ?? '')
-    .replace(THIRD_PARTY_AI_BRAND_RE, (match, prefix) => `${prefix}Quasar AI`)
-    .replace(QUASAR_AI_MODEL_SUFFIX_RE, '$1')
-    .replace(/\b(?:keydealer|neuraldeep|polza)[\w-]*/gi, 'Quasar AI');
+    .replace(thirdPartyAiBrandRe, (match, prefix) => `${prefix}Quasar AI`)
+    .replace(quasarAiModelSuffixRe, '$1');
 }
 
 function sanitizeUpstreamErrorText(value) {
   const stripped = String(value ?? '')
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g, '')
-    .replace(/\b(?:keydealer|neuraldeep|polza)[\w-]*/gi, '')
     .replace(/\bkd_[a-z0-9_-]+/gi, '');
   return filterThirdPartyAiBrands(stripped).replace(/\s{2,}/g, ' ').trim();
 }
@@ -1394,7 +1404,7 @@ function flushReasoningPayloads(states, allowReasoning) {
 }
 
 const PROVIDER_METADATA_FIELDS = new Set([
-  'keydealer_billing', 'billing', 'policy_url', 'route_context', 'system_fingerprint',
+  'billing', 'policy_url', 'route_context', 'system_fingerprint',
   'estimated_route_context_tokens', 'context_value_is_estimate',
   'estimated_user_tokens', 'user_value_is_estimate'
 ]);
@@ -1403,7 +1413,7 @@ function stripProviderMetadata(target) {
   if (!target || typeof target !== 'object') return;
   for (const [field, value] of Object.entries(target)) {
     const lower = field.toLowerCase();
-    if (PROVIDER_METADATA_FIELDS.has(lower) || lower.includes('keydealer') || lower.endsWith('_billing')) {
+    if (PROVIDER_METADATA_FIELDS.has(lower) || lower.includes('provider') || lower.endsWith('_billing')) {
       delete target[field];
       continue;
     }
@@ -1951,6 +1961,7 @@ function createUpstreamPayload(payload, { isDeepThinkRequest = false } = {}) {
   // чтобы воркер никогда не отдавал собственный 404 из-за лишнего или недостающего слеша.
 export default {
   async fetch(request, env, ctx) {
+    const privacyConfigured = configurePrivacyFilters(env);
     const allowedOrigins = getAllowedOrigins(env);
     const strictOriginCheck = String(env.STRICT_ORIGIN_CHECK === undefined ? 'true' : env.STRICT_ORIGIN_CHECK).toLowerCase() !== 'false';
     const corsOrigin = getCorsOrigin(request, allowedOrigins, strictOriginCheck);
@@ -2000,11 +2011,17 @@ export default {
       return jsonResponse({ error: 'Method not allowed' }, 405);
     }
 
+    if (!privacyConfigured) {
+      return jsonResponse({ error: 'AI service is not configured' }, 500);
+    }
+
     if (!await consumeRateLimit(request)) {
       return jsonResponse({ error: 'Too many requests', code: 'RATE_LIMITED' }, 429, { 'Retry-After': '60' });
     }
 
     const rawUpstreamBase = String(env.UPSTREAM_API_URL || '').trim();
+    const upstreamApiKey = String(env.QUASAR_UPSTREAM_API_KEY || '').trim();
+    const upstreamModel = String(env.QUASAR_UPSTREAM_MODEL || '').trim();
     const contentLength = Number(request.headers.get('content-length'));
     if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BODY_BYTES) {
       return jsonResponse({ error: 'Request body too large' }, 413);
@@ -2037,10 +2054,7 @@ export default {
       return handleWebSearch(request, payload, jsonResponse, actionLimits);
     }
 
-    if (!env.NEURALDEEP_API_KEY) {
-      return jsonResponse({ error: 'AI service is not configured' }, 500);
-    }
-    if (!rawUpstreamBase) {
+    if (!upstreamApiKey || !upstreamModel || !rawUpstreamBase) {
       return jsonResponse({ error: 'AI service is not configured' }, 500);
     }
 
@@ -2101,7 +2115,8 @@ export default {
     const chatUrls = isComplexUpstreamRequest && apiChatUrl && apiChatUrl !== primaryChatUrl
       ? [primaryChatUrl, apiChatUrl]
       : [primaryChatUrl];
-    const modelChain = visionRequested ? VISION_MODEL_CHAIN : tierResult.modelChain;
+    const modelChain = (visionRequested ? VISION_MODEL_CHAIN : tierResult.modelChain)
+      .map((model) => model === PRIMARY_MODEL ? upstreamModel : model);
     const encoder = new TextEncoder();
     let activeUpstreamAttempt = null;
     let streamController = null;
@@ -2192,7 +2207,7 @@ export default {
         'Content-Type': 'application/json',
         'Accept': 'text/event-stream',
         'Cache-Control': 'no-cache',
-        'Authorization': 'Bearer ' + env.NEURALDEEP_API_KEY
+        'Authorization': 'Bearer ' + upstreamApiKey
       },
       body: JSON.stringify(requestBody),
       signal,
@@ -2229,7 +2244,7 @@ export default {
       const attemptPayload = { ...requestPayload, model };
       if (omitStreamOptions) delete attemptPayload.stream_options;
       if (!reasoningEnabled) delete attemptPayload.thinking;
-      if (!reasoningEnabled || !REASONING_EFFORT_MODEL_IDS.has(model)) delete attemptPayload.reasoning_effort;
+      if (!reasoningEnabled || (model !== PRIMARY_MODEL && model !== upstreamModel)) delete attemptPayload.reasoning_effort;
       let response = null;
       try {
         response = await Promise.race([
