@@ -1815,7 +1815,9 @@ app.post('/api/user/consume', requireGatewayKey, requireAuth, (req, res) => {
   }
   const mode = body.mode || 'quick';
   const model = body.model || 'v1';
-  const reasoningLevel = body.reasoningLevel || null;
+  const reasoningLevel = body.reasoningLevel === 'fast' || body.reasoningLevel === 'smart'
+    ? 'diamond'
+    : body.reasoningLevel || null;
   const rawUploads = Array.isArray(body.attachments) ? body.attachments.length : body.uploads ?? body.attachments ?? 0;
   const uploads = Number(rawUploads) || 0;
   if (!Number.isInteger(uploads) || uploads < 0 || uploads > 10) {

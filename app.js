@@ -259,16 +259,21 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
   };
   const REASONING_LEVEL_CONFIG = {
     off: { label: 'Выкл', statusLabel: 'Выкл', enabled: false, emoji: '⏻' },
-    fast: { label: '⚡ Быстрый', statusLabel: 'Быстрый', enabled: true, emoji: '⚡' },
-    smart: { label: '🧠 Умный', statusLabel: 'Умный', enabled: true, emoji: '🧠' },
     diamond: { label: '💎 Бриллиант', statusLabel: 'Бриллиант', enabled: true, emoji: '💎' }
   };
+  function normalizeReasoningLevel(level) {
+    if (level === 'off') return 'off';
+    if (level === 'fast' || level === 'smart' || level === 'diamond') return 'diamond';
+    return null;
+  }
   function isReasoningEnabled(level = reasoningLevel) {
-    return Boolean(REASONING_LEVEL_CONFIG[level] && REASONING_LEVEL_CONFIG[level].enabled);
+    const normalized = normalizeReasoningLevel(level);
+    return Boolean(normalized && REASONING_LEVEL_CONFIG[normalized] && REASONING_LEVEL_CONFIG[normalized].enabled);
   }
   function getMessageReasoningLevel(message) {
     if (!message) return 'off';
-    if (REASONING_LEVEL_CONFIG[message.reasoningLevel]) return message.reasoningLevel;
+    const normalized = normalizeReasoningLevel(message.reasoningLevel);
+    if (normalized) return normalized;
     if (message.mode === 'think' || message.generationMode === 'DeepThink'
       || (!message.mode && message.finishReason === 'length')) return 'diamond';
     return 'off';
@@ -1195,12 +1200,7 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     cameraInput: $('camera-input'),
     siteReaderToggle: $('site-reader-toggle'),
     reasoningToggleButton: $('reasoning-toggle-button'),
-    reasoningLevelPicker: $('reasoning-level-picker'),
-    reasoningMenuButton: $('reasoning-menu-button'),
-    reasoningMenu: $('reasoning-menu'),
     reasoningStateLabel: $('reasoning-state-label'),
-    reasoningLevelLabel: $('reasoning-level-label'),
-    reasoningLevelEmoji: $('reasoning-level-emoji'),
     attachmentPreview: $('attachment-preview'),
     localProjectNotice: $('local-project-notice'),
     localProjectNoticeText: $('local-project-notice-text'),
@@ -2507,10 +2507,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
             compressed: message.compressed === true,
             compressedContent: String(message.compressedContent || ''),
             finishReason: typeof message.finishReason === 'string' && message.finishReason ? message.finishReason : null,
-            mode: message.reasoningLevel === 'off' ? 'quick' : message.mode === 'think' || (!message.mode && message.finishReason === 'length') ? 'think' : 'quick',
-            reasoningLevel: REASONING_LEVEL_CONFIG[message.reasoningLevel]
-              ? message.reasoningLevel
-              : message.mode === 'think' || (!message.mode && message.finishReason === 'length') ? 'diamond' : 'off',
+            mode: getMessageReasoningLevel(message) === 'off' ? 'quick' : 'think',
+            reasoningLevel: getMessageReasoningLevel(message),
             selectedModel: message.selectedModel === 'coder' ? 'coder' : 'v1',
             language: message.language === 'en' ? 'en' : 'ru',
             model: String(message.model || ''),
@@ -2531,10 +2529,9 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     activeChatId = null;
   }
   let currentMode = readStorage(STORAGE.mode, 'quick') === 'think' ? 'think' : 'quick';
-  let reasoningLevel = readStorage(STORAGE.reasoningLevel, currentMode === 'think' ? 'diamond' : 'off');
-  if (!REASONING_LEVEL_CONFIG[reasoningLevel]) reasoningLevel = currentMode === 'think' ? 'diamond' : 'off';
+  let reasoningLevel = normalizeReasoningLevel(readStorage(STORAGE.reasoningLevel, currentMode === 'think' ? 'diamond' : 'off'))
+    || (currentMode === 'think' ? 'diamond' : 'off');
   currentMode = reasoningLevel === 'diamond' ? 'think' : 'quick';
-  let lastReasoningLevel = reasoningLevel === 'off' ? 'fast' : reasoningLevel;
   let siteReaderEnabled = WEB_SEARCH_ENABLED && readStorage(STORAGE.siteReader, false) === true;
   let currentLanguage = readStorage(STORAGE.language, 'ru') === 'en' ? 'en' : 'ru';
   let selectedModel = readStorage(STORAGE.model, 'v1') === 'coder' ? 'coder' : 'v1';
@@ -2754,7 +2751,6 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
     premiumCommand('legal', 'scale', 'О сервисе|About Quasar', 'Правовая информация|Legal information', () => openSettings('legal'), 'legal'),
     premiumCommand('hotkeys', 'command', 'Горячие клавиши|Keyboard shortcuts', 'Управляйте быстрее|Move faster', () => openModal('hotkeys-modal'), 'keyboard'),
     premiumCommand('auth', 'log-in', 'Аккаунт|Account', 'Войти или выйти|Sign in or sign out', () => getAuthSession() ? logout() : openAuth('login'), 'profile'),
-    premiumCommand('deepthink', 'brain', 'DeepThink|DeepThink', 'Включить глубокое рассуждение|Toggle deep reasoning', () => setMode(currentMode === 'think' ? 'quick' : 'think'), 'reasoning'),
     premiumCommand('aurora', 'sparkles', 'Aurora-фон|Aurora background', 'Живое свечение фона|Live ambient glow', () => updateSetting('aurora', !appSettings.aurora), 'visual'),
     premiumCommand('compact-code', 'code', 'Компактный код|Compact code', 'Свернуть высокие блоки кода|Collapse tall code blocks', () => updateSetting('compactCode', !appSettings.compactCode), 'code'),
     premiumCommand('playground', 'terminal', 'Песочница кода|Code playground', 'Локальный запуск JavaScript с консолью|Run JavaScript locally with console', () => openPlayground(), 'code'),
@@ -3028,7 +3024,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
         });
         if (settingsData.settings.defaultModel === 'v1' || settingsData.settings.defaultModel === 'coder') selectedModel = settingsData.settings.defaultModel;
         if (settingsData.settings.defaultMode === 'quick' || settingsData.settings.defaultMode === 'think') currentMode = settingsData.settings.defaultMode;
-        if (REASONING_LEVEL_CONFIG[settingsData.settings.defaultReasoningLevel]) reasoningLevel = settingsData.settings.defaultReasoningLevel;
+        const defaultReasoningLevel = normalizeReasoningLevel(settingsData.settings.defaultReasoningLevel);
+        if (defaultReasoningLevel) reasoningLevel = defaultReasoningLevel;
         else if (settingsData.settings.defaultMode === 'think') reasoningLevel = 'diamond';
         else if (settingsData.settings.defaultMode === 'quick' && reasoningLevel === 'diamond') reasoningLevel = 'off';
         currentMode = reasoningLevel === 'diamond' ? 'think' : 'quick';
@@ -3049,7 +3046,8 @@ const QUASAR_LOGO_SVG = '<svg viewBox="0 0 96 96" fill="none" xmlns="http://www.
       const preferences = ownerChanged ? remotePreferences : { ...localPreferences, ...remotePreferences };
       if (preferences.mode === 'quick' || preferences.mode === 'think') currentMode = preferences.mode;
       else if (ownerChanged) currentMode = 'quick';
-      if (REASONING_LEVEL_CONFIG[preferences.reasoningLevel]) reasoningLevel = preferences.reasoningLevel;
+      const preferredReasoningLevel = normalizeReasoningLevel(preferences.reasoningLevel);
+      if (preferredReasoningLevel) reasoningLevel = preferredReasoningLevel;
       else if (preferences.mode === 'think') reasoningLevel = 'diamond';
       else if (preferences.mode === 'quick' && reasoningLevel === 'diamond') reasoningLevel = 'off';
       else if (ownerChanged) reasoningLevel = currentMode === 'think' ? 'diamond' : 'off';
@@ -5676,43 +5674,20 @@ body{display:grid;place-items:center;padding:24px}
 
   function renderReasoningLevel() {
     const enabled = isReasoningEnabled(reasoningLevel);
-    if (enabled) lastReasoningLevel = reasoningLevel;
-    const levelConfig = REASONING_LEVEL_CONFIG[lastReasoningLevel] || REASONING_LEVEL_CONFIG.fast;
     const status = enabled ? t('Вкл') : t('Выкл');
-    document.querySelectorAll('[data-reasoning-level]').forEach((button) => {
-      const active = enabled && button.dataset.reasoningLevel === reasoningLevel;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-checked', String(active));
-    });
     if (refs.reasoningToggleButton) {
       const label = `${t('Рассуждение')}: ${status}`;
       refs.reasoningToggleButton.setAttribute('aria-label', label);
       refs.reasoningToggleButton.title = label;
       refs.reasoningToggleButton.classList.toggle('active', enabled);
       refs.reasoningToggleButton.setAttribute('aria-pressed', String(enabled));
-      refs.reasoningToggleButton.dataset.reasoningState = reasoningLevel;
+      refs.reasoningToggleButton.dataset.reasoningState = enabled ? 'diamond' : 'off';
     }
     if (refs.reasoningStateLabel) refs.reasoningStateLabel.textContent = status;
-    if (refs.reasoningLevelPicker) refs.reasoningLevelPicker.hidden = !enabled;
-    if (refs.reasoningLevelLabel) refs.reasoningLevelLabel.textContent = t(levelConfig.statusLabel || levelConfig.label);
-    if (refs.reasoningLevelEmoji) refs.reasoningLevelEmoji.textContent = levelConfig.emoji || '🧠';
-    if (refs.reasoningMenuButton) {
-      const levelLabel = t(levelConfig.statusLabel || levelConfig.label);
-      const label = `${t('Уровень рассуждения')}: ${levelLabel}`;
-      refs.reasoningMenuButton.setAttribute('aria-label', label);
-      refs.reasoningMenuButton.title = label;
-      refs.reasoningMenuButton.classList.toggle('active', enabled);
-    }
-    if (!enabled) closeReasoningMenu();
   }
 
   function renderMode() {
     renderReasoningLevel();
-    document.querySelectorAll('[data-mode]').forEach((button) => {
-      const active = button.dataset.mode === currentMode;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
     refs.topModelPill.textContent = MODE_CONFIG[currentMode].label;
     renderSiteReader();
     renderAmbientMode();
@@ -5808,12 +5783,10 @@ body{display:grid;place-items:center;padding:24px}
       button.disabled = !authenticated || (!refs.messageInput.value.trim() && !pendingAttachments.length && !pendingLocalProject);
       button.innerHTML = `<i data-lucide="arrow-up"></i><span>${t('Отправить')}</span>`;
     }
-    document.querySelectorAll('[data-mode], [data-reasoning-level], [data-site-reader]').forEach((modeButton) => {
+    document.querySelectorAll('[data-site-reader]').forEach((modeButton) => {
       modeButton.disabled = generationActive || !authenticated;
     });
-    [refs.reasoningToggleButton, refs.reasoningMenuButton].forEach((modeButton) => {
-      if (modeButton) modeButton.disabled = generationActive || !authenticated;
-    });
+    if (refs.reasoningToggleButton) refs.reasoningToggleButton.disabled = generationActive || !authenticated;
     refs.attachButton.disabled = generationActive || !authenticated;
     refs.fileInput.disabled = generationActive || !authenticated;
     refs.cameraInput.disabled = generationActive || !authenticated;
@@ -5823,7 +5796,6 @@ body{display:grid;place-items:center;padding:24px}
     renderLocalProjectNotice();
     if (generationActive) {
       closeAttachmentMenu();
-      closeReasoningMenu();
       closeChatMoreMenu();
     }
     updateSlashPopup();
@@ -6711,7 +6683,6 @@ body{display:grid;place-items:center;padding:24px}
     const messageReasoningLevel = getMessageReasoningLevel(message);
     if (isReasoningEnabled(messageReasoningLevel)) {
       if (messageReasoningLevel === 'diamond') return t('Глубокий анализ задачи...');
-      if (messageReasoningLevel === 'smart') return t('Изучаю детали задачи...');
       return t('Анализирую запрос...');
     }
     if (message.selectedModel === 'coder') return t('Пишу и проверяю код...');
@@ -9077,26 +9048,12 @@ body{display:grid;place-items:center;padding:24px}
     renderComposerState();
   }
 
-  function setMode(mode) {
-    if (isGenerating || !MODE_CONFIG[mode]) return;
-    const previousMode = currentMode;
-    currentMode = mode;
-    if (mode === 'think') {
-      reasoningLevel = 'diamond';
-      lastReasoningLevel = 'diamond';
-    } else if (reasoningLevel === 'diamond' || previousMode === 'think') reasoningLevel = 'off';
-    writeStorage(STORAGE.mode, currentMode);
-    writeStorage(STORAGE.reasoningLevel, reasoningLevel);
-    renderMode();
-    renderComposerState();
-  }
-
   function setReasoningLevel(level) {
-    if (isGenerating || !REASONING_LEVEL_CONFIG[level]) return;
-    if (level !== 'off') lastReasoningLevel = level;
-    reasoningLevel = level;
+    const normalized = normalizeReasoningLevel(level);
+    if (isGenerating || !normalized) return;
+    reasoningLevel = normalized;
     writeStorage(STORAGE.reasoningLevel, reasoningLevel);
-    const mode = level === 'diamond' ? 'think' : 'quick';
+    const mode = normalized === 'diamond' ? 'think' : 'quick';
     if (currentMode !== mode) {
       currentMode = mode;
       writeStorage(STORAGE.mode, currentMode);
@@ -9107,8 +9064,7 @@ body{display:grid;place-items:center;padding:24px}
 
   function toggleReasoning() {
     if (isGenerating) return;
-    closeReasoningMenu();
-    setReasoningLevel(isReasoningEnabled(reasoningLevel) ? 'off' : lastReasoningLevel || 'fast');
+    setReasoningLevel(isReasoningEnabled(reasoningLevel) ? 'off' : 'diamond');
   }
 
   function setSiteReader(enabled) {
@@ -9117,30 +9073,6 @@ body{display:grid;place-items:center;padding:24px}
     writeStorage(STORAGE.siteReader, siteReaderEnabled);
     renderMode();
     renderComposerState();
-  }
-
-  function closeReasoningMenu(restoreFocus = false) {
-    if (!refs.reasoningMenu || !refs.reasoningMenuButton) return;
-    refs.reasoningMenu.hidden = true;
-    refs.reasoningMenuButton.setAttribute('aria-expanded', 'false');
-    if (restoreFocus) refs.reasoningMenuButton.focus();
-  }
-
-  function toggleReasoningMenu(force) {
-    if (!refs.reasoningMenu || !refs.reasoningMenuButton || !isReasoningEnabled(reasoningLevel)) return;
-    const open = typeof force === 'boolean' ? force : refs.reasoningMenu.hidden;
-    if (open) {
-      closeModelDropdown();
-      closeAttachmentMenu();
-      closeChatMoreMenu();
-      toggleProfileMenu(false);
-    }
-    refs.reasoningMenu.hidden = !open;
-    refs.reasoningMenuButton.setAttribute('aria-expanded', String(open));
-    if (open) {
-      const active = refs.reasoningMenu.querySelector('[data-reasoning-level].active');
-      if (active) active.focus();
-    }
   }
 
   function closeAttachmentMenu() {
@@ -10162,13 +10094,9 @@ body{display:grid;place-items:center;padding:24px}
         ? regenerationMessage.selectedModel || 'v1'
         : selectedModel;
     const requestReasoningLevel = isContinuation
-      ? REASONING_LEVEL_CONFIG[continuationMessage.reasoningLevel]
-        ? continuationMessage.reasoningLevel
-        : continuationMessage.mode === 'think' ? 'diamond' : 'off'
+      ? getMessageReasoningLevel(continuationMessage)
       : isRegeneration
-        ? REASONING_LEVEL_CONFIG[regenerationMessage.reasoningLevel]
-          ? regenerationMessage.reasoningLevel
-          : regenerationMessage.mode === 'think' ? 'diamond' : 'off'
+        ? getMessageReasoningLevel(regenerationMessage)
         : reasoningLevel;
     const requestReasoningEnabled = isReasoningEnabled(requestReasoningLevel);
     const requestLanguage = isContinuation || isRegeneration
@@ -11986,7 +11914,6 @@ body{display:grid;place-items:center;padding:24px}
     document.addEventListener('click', (event) => {
       if (!event.target.closest('#model-selector')) closeModelDropdown();
       if (!event.target.closest('.attachment-picker')) closeAttachmentMenu();
-      if (!event.target.closest('.reasoning-level-picker')) closeReasoningMenu();
       document.querySelectorAll('.chat-context-menu').forEach((menu) => {
         if (!event.target.closest('.chat-actions')) menu.hidden = true;
       });
@@ -12305,28 +12232,10 @@ body{display:grid;place-items:center;padding:24px}
       event.preventDefault();
       handleFileSelection(file, true);
     });
-    document.querySelectorAll('[data-reasoning-level]').forEach((button) => {
-      button.addEventListener('click', () => {
-        setReasoningLevel(button.dataset.reasoningLevel);
-        closeReasoningMenu(true);
-      });
-    });
-    document.querySelectorAll('[data-mode]').forEach((button) => {
-      button.addEventListener('click', () => {
-        if (button.dataset.mode === 'think') setMode(currentMode === 'think' ? 'quick' : 'think');
-        else setMode(button.dataset.mode);
-      });
-    });
     if (refs.reasoningToggleButton) {
       refs.reasoningToggleButton.addEventListener('click', (event) => {
         event.stopPropagation();
         toggleReasoning();
-      });
-    }
-    if (refs.reasoningMenuButton) {
-      refs.reasoningMenuButton.addEventListener('click', (event) => {
-        event.stopPropagation();
-        toggleReasoningMenu();
       });
     }
     if (refs.siteReaderToggle) refs.siteReaderToggle.addEventListener('click', () => setSiteReader(!siteReaderEnabled));
@@ -12716,7 +12625,6 @@ body{display:grid;place-items:center;padding:24px}
         closeMobileSidebar();
         closeModelDropdown();
         closeAttachmentMenu();
-        closeReasoningMenu(true);
         closeChatMoreMenu();
         closeScratchpad();
         toggleProfileMenu(false);
@@ -14361,7 +14269,7 @@ body{display:grid;place-items:center;padding:24px}
       || window.location.protocol === 'https:'
       || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
     if (!secureContext || !('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('/sw.js?v=51', { scope: '/' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=52', { scope: '/' }).catch(() => {});
   }
 
   if (document.readyState === 'complete') registerServiceWorker();

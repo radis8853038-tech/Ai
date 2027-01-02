@@ -13,8 +13,7 @@ const UPSTREAM_STREAM_STALL_TIMEOUT_MS = 12000;
 const COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS = 20000;
 const REASONING_DEADLINE_MS = 5000;
 const DIAMOND_REASONING_DEADLINE_MS = 60000;
-const FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS = 3000;
-const PRIMARY_MODEL = 'gpt-6-luna';
+const PRIMARY_MODEL = 'deepseek-v4.1-flash-1017';
 const DEFAULT_MODEL = PRIMARY_MODEL;
 const REASONING_EFFORT_MODEL_IDS = new Set([PRIMARY_MODEL]);
 const FALLBACK_MODEL = PRIMARY_MODEL;
@@ -55,22 +54,18 @@ const REASONING_LEVEL_CONFIG = {
     ru: 'Выкл: без `<think>`, только итоговый ответ.',
     en: 'Off: no `<think>`, final answer only.'
   },
-  fast: {
-    effort: 'low',
-    ru: '⚡ Быстрый: `<think>...</think>` → ответ ≥30 токенов, без воды.',
-    en: 'Fast: `<think>...</think>` → answer ≥30 tokens, no fluff.'
-  },
-  smart: {
-    effort: 'medium',
-    ru: '🧠 Умный: `<think>...</think>` → структурированный ответ ≥80 токенов.',
-    en: 'Smart: `<think>...</think>` → structured answer ≥80 tokens.'
-  },
   diamond: {
     effort: 'high',
     ru: '💎 Бриллиант: глубокое рассуждение в `<think>...</think>` или поле reasoning ≥150 токенов (цель 200+), затем итог.',
     en: 'Diamond: deep reasoning in `<think>...</think>` or reasoning field ≥150 tokens (target 200+), then final answer.'
   }
 };
+
+function normalizeReasoningLevel(level) {
+  if (level === 'off') return 'off';
+  if (level === 'fast' || level === 'smart' || level === 'diamond') return 'diamond';
+  return null;
+}
 const CLIENT_MODE_PRO = 'pro';
 const CLIENT_MODE_VISION = 'vision';
 const NORMAL_MAX_TOKENS = 8000;
@@ -1002,9 +997,7 @@ function countRequestImages(messages) {
 }
 
 function gatewayRequestMetadata(payload) {
-  const reasoningLevel = ['off', 'fast', 'smart', 'diamond'].includes(payload.reasoningLevel)
-    ? payload.reasoningLevel
-    : null;
+  const reasoningLevel = normalizeReasoningLevel(payload.reasoningLevel);
   const legacyDeepThink = payload.deep_thinking === true
     || payload.thinking === 'enabled'
     || Boolean(payload.thinking && typeof payload.thinking === 'object' && payload.thinking.type === 'enabled')
@@ -1897,8 +1890,8 @@ function ensureModelPrivacyInstruction(payload) {
 }
 
 function applyTierLimits(payload, limits, clientMode = payload.model) {
-  const hasReasoningLevel = ['off', 'fast', 'smart', 'diamond'].includes(payload.reasoningLevel);
-  const reasoningLevel = hasReasoningLevel ? payload.reasoningLevel : null;
+  const reasoningLevel = normalizeReasoningLevel(payload.reasoningLevel);
+  const hasReasoningLevel = reasoningLevel !== null;
   const isLegacyDeepThinkRequest = payload.deep_thinking === true
     || payload.thinking === 'enabled'
     || Boolean(payload.thinking && typeof payload.thinking === 'object' && payload.thinking.type === 'enabled')
@@ -1915,9 +1908,7 @@ function applyTierLimits(payload, limits, clientMode = payload.model) {
     ? THINK_MODEL_CHAIN
     : isCoderRequest
       ? CODER_MODEL_CHAIN
-      : reasoningEnabled
-        ? FAST_MODEL_CHAIN
-        : CHAT_MODEL_CHAIN;
+      : CHAT_MODEL_CHAIN;
   payload.model = modelChain[0];
   const tokenLimit = hasReasoningLevel
     ? limits.maxTokens || NORMAL_MAX_TOKENS
@@ -2082,7 +2073,6 @@ export default {
     const { isDeepThinkRequest, isCoderRequest, reasoningEnabled: tierReasoningEnabled } = tierResult;
     const reasoningEnabled = vision ? false : tierReasoningEnabled;
     const isReasoningUpstreamRequest = !vision && (tierResult.isDeepThinkRequest || tierReasoningEnabled);
-    const isFastReasoningRequest = isReasoningUpstreamRequest && !visionRequested && !isCoderRequest && (tierResult.reasoningLevel === 'fast' || tierResult.reasoningLevel === 'smart');
     const isComplexUpstreamRequest = !vision && (tierResult.isDeepThinkRequest || tierResult.isCoderRequest || proRequested);
 
     if (vision) {
@@ -2186,18 +2176,13 @@ export default {
       if (activeUpstreamAttempt === attempt) attempt.timeoutId = null;
     };
     const getAttemptTimeout = () => {
-      const attemptTimeout = isFastReasoningRequest
-        ? FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS
-        : isComplexUpstreamRequest
-          ? COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS
-          : proRequested ? PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS : UPSTREAM_ATTEMPT_TIMEOUT_MS;
+      const attemptTimeout = isComplexUpstreamRequest
+        ? COMPLEX_UPSTREAM_ATTEMPT_TIMEOUT_MS
+        : proRequested ? PRO_UPSTREAM_ATTEMPT_TIMEOUT_MS : UPSTREAM_ATTEMPT_TIMEOUT_MS;
       if (isReasoningUpstreamRequest) {
         const remaining = reasoningDeadline - Date.now();
         if (remaining <= 0) throw createReasoningTimeout();
-        const timeoutMs = isFastReasoningRequest
-          ? Math.min(attemptTimeout, FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS)
-          : attemptTimeout;
-        return Math.min(timeoutMs, remaining);
+        return Math.min(attemptTimeout, remaining);
       }
       return attemptTimeout;
     };
@@ -2355,10 +2340,8 @@ export default {
         streamController.close();
       } catch (error) {}
     };
-    const getStreamTimeout = (hasOutput = false) => {
-      const timeoutMs = isFastReasoningRequest && !hasOutput
-        ? FAST_REASONING_FIRST_TOKEN_TIMEOUT_MS
-        : tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS;
+    const getStreamTimeout = () => {
+      const timeoutMs = tierResult.isDeepThinkRequest ? COMPLEX_UPSTREAM_STREAM_STALL_TIMEOUT_MS : UPSTREAM_STREAM_STALL_TIMEOUT_MS;
       if (isReasoningUpstreamRequest) {
         const remaining = reasoningDeadline - Date.now();
         if (remaining <= 0) throw createReasoningTimeout();
@@ -2429,7 +2412,7 @@ export default {
             const reader = filteredBody.getReader();
             activeReader = reader;
             while (true) {
-              const { done, value } = await readWithStreamTimeout(reader.read(), getStreamTimeout(streamedOutputCharacters > 0));
+              const { done, value } = await readWithStreamTimeout(reader.read(), getStreamTimeout());
               if (done) break;
               if (value && value.byteLength > 0) {
                 sseLineBuffer += sseDecoder.decode(value, { stream: true });
